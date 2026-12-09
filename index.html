@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>سامانه ارزیابی و داوری هوشمند چکیده‌های کنگره سلامت همراه</title>
+  <link rel="stylesheet" href="css/variables.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="app-title-group">
+      <h1>سامانه داوری هوشمند چکیده‌های کنگره سلامت همراه</h1>
+      <p>ارزیابی خودکار بر اساس چک‌لیست رسمی داوری چکیده‌های ارسالی (خروجی ساختاریافته JSON)</p>
+    </div>
+    <div class="header-actions">
+      <button id="btn-evaluate-all" class="btn btn-secondary" disabled>ارزیابی همه مقالات</button>
+      <button id="btn-export-json" class="btn btn-secondary" disabled>خروجی JSON کل نتایج</button>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <!-- ستون کناری: تنظیمات API، آپلود اکسل، لیست مقالات -->
+    <aside class="sidebar-col">
+      <section class="card">
+        <div class="card-header">
+          <h2>۱. تنظیمات API هوش مصنوعی</h2>
+          <span id="api-status-badge" class="badge badge-neutral">آماده</span>
+        </div>
+        <div class="card-body">
+          <div class="form-group">
+            <label for="api-endpoint">آدرس Endpoint</label>
+            <input id="api-endpoint" class="input input-ltr" type="url" value="https://api.gapgpt.ir/v1/chat/completions" />
+          </div>
+          <div class="form-group">
+            <label for="api-model">مدل</label>
+            <input id="api-model" class="input input-ltr" type="text" value="gapgpt-deepseek-v4.1-flash" list="model-presets" />
+            <datalist id="model-presets">
+              <option value="gapgpt-deepseek-v4.1-flash"></option>
+              <option value="deepseek-chat"></option>
+              <option value="deepseek-reasoner"></option>
+              <option value="gpt-4o-mini"></option>
+            </datalist>
+          </div>
+          <div class="form-group">
+            <label for="api-key">کلید API (Bearer Token)</label>
+            <input id="api-key" class="input input-ltr" type="password" placeholder="sk-..." autocomplete="off" />
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>۲. بارگذاری فایل اکسل مقالات</h2>
+          <span id="file-count-badge" class="badge badge-neutral">۰ مقاله</span>
+        </div>
+        <div class="card-body">
+          <div id="excel-dropzone" class="dropzone" tabindex="0" role="button" aria-label="آپلود فایل اکسل">
+            <p>فایل اکسل (.xlsx / .xls / .csv) را اینجا رها کنید</p>
+            <span>یا کلیک کنید تا فایل را انتخاب نمایید</span>
+            <input id="excel-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+          </div>
+          <div id="upload-status" class="status-banner info hidden" style="margin-top: 10px; margin-bottom: 0;"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>۳. فهرست چکیده‌ها</h2>
+        </div>
+        <div class="card-body">
+          <div id="abstract-list" class="abstract-list">
+            <div class="empty-state">ابتدا فایل اکسل مقالات را بارگذاری کنید.</div>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- ستون اصلی: نمایش چکیده و نتیجه داوری -->
+    <section class="main-col">
+      <section class="card">
+        <div class="card-header">
+          <h2>مشخصات و متن چکیده انتخاب‌شده</h2>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <select id="override-study-type" class="select" style="width: auto;" disabled>
+              <option value="auto">تشخیص خودکار نوع مطالعه</option>
+              <option value="original">اریجینال / اصیل (سقف ۱۰۰)</option>
+              <option value="meta_analysis">فراتحلیل / متاآنالیز (سقف ۸۰)</option>
+              <option value="systematic_review">مروری سیستماتیک / نظام‌مند (سقف ۷۵)</option>
+              <option value="scoping_review">مروری حوزه‌ای / اسکوپینگ (سقف ۷۱)</option>
+            </select>
+            <button id="btn-evaluate-one" class="btn btn-primary" disabled>ارزیابی با هوش مصنوعی</button>
+          </div>
+        </div>
+        <div class="card-body" id="abstract-detail-body">
+          <div class="empty-state">یک چکیده را از فهرست سمت راست انتخاب کنید تا جزئیات آن نمایش داده شود.</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>نتیجه داوری و خروجی JSON</h2>
+          <div style="display: flex; gap: 8px;">
+            <button id="btn-copy-json" class="btn btn-secondary btn-sm" disabled>کپی JSON</button>
+            <button id="btn-download-json" class="btn btn-secondary btn-sm" disabled>دانلود JSON</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div id="eval-banner" class="status-banner hidden"></div>
+
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="tab-scorecard">کارنامه چک‌لیست</button>
+            <button class="tab-btn" data-tab="tab-json">خروجی خام JSON</button>
+            <button class="tab-btn" data-tab="tab-prompt">پرامپت ارسالی</button>
+          </div>
+
+          <div id="tab-scorecard" class="tab-panel active">
+            <div class="empty-state">هنوز ارزیابی برای این چکیده انجام نشده است.</div>
+          </div>
+
+          <div id="tab-json" class="tab-panel">
+            <pre id="json-output" class="json-viewer">{}</pre>
+          </div>
+
+          <div id="tab-prompt" class="tab-panel">
+            <pre id="prompt-preview" class="json-viewer">پرامپت پس از انتخاب چکیده نمایش داده می‌شود.</pre>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script defer src="vendor/xlsx.full.min.js"></script>
+  <script defer src="js/config.js"></script>
+  <script defer src="js/rubric.js"></script>
+  <script defer src="js/excelParser.js"></script>
+  <script defer src="js/promptBuilder.js"></script>
+  <script defer src="js/apiClient.js"></script>
+  <script defer src="js/ui.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
