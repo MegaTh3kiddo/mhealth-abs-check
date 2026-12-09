@@ -241,7 +241,7 @@
       el.apiStatusBadge.className = `badge ${busy ? 'badge-info' : 'badge-neutral'}`;
     }
 
-    async function evaluateItem(item) {
+    async function evaluateItem(item, onProgress) {
       persistSettings();
       const built = PromptBuilder.buildEvaluationPrompt(item, getActiveStudyType(item));
       const result = await ApiClient.evaluateAbstract({
@@ -251,6 +251,7 @@
         systemPrompt: built.systemPrompt,
         userPrompt: built.userPrompt,
         studyType: built.studyType,
+        onProgress,
       });
       state.resultsByCode[item.code] = result;
       return result;
@@ -262,7 +263,14 @@
       setBusy(true, 'در حال داوری...');
       showBanner(el.evalBanner, 'info', `در حال ارسال چکیده ${item.code} به هوش مصنوعی...`);
       try {
-        await evaluateItem(item);
+        await evaluateItem(item, ({ phase, reasoningChars, contentChars, contentText }) => {
+          if (phase === 'reasoning') {
+            showBanner(el.evalBanner, 'info', `مدل در حال تحلیل چکیده ${item.code}... (${reasoningChars} کاراکتر)`);
+          } else {
+            showBanner(el.evalBanner, 'info', `در حال دریافت خروجی JSON چکیده ${item.code}... (${contentChars} کاراکتر)`);
+            el.jsonOutput.textContent = contentText;
+          }
+        });
         showBanner(el.evalBanner, 'success', `ارزیابی چکیده ${item.code} با موفقیت انجام شد.`);
         UI.renderAbstractList(el.abstractList, state.abstracts, state.selectedIndex, state.resultsByCode, selectAbstract);
         syncResultViews();
@@ -280,12 +288,15 @@
       try {
         for (let i = 0; i < state.abstracts.length; i++) {
           const item = state.abstracts[i];
-          showBanner(
-            el.evalBanner,
-            'info',
-            `در حال ارزیابی مقاله ${i + 1} از ${state.abstracts.length} (${item.code})...`
-          );
-          await evaluateItem(item);
+          const prefix = `مقاله ${i + 1} از ${state.abstracts.length} (${item.code})`;
+          showBanner(el.evalBanner, 'info', `در حال ارسال ${prefix}...`);
+          await evaluateItem(item, ({ phase, reasoningChars, contentChars }) => {
+            const msg =
+              phase === 'reasoning'
+                ? `${prefix}: در حال تحلیل... (${reasoningChars} کاراکتر)`
+                : `${prefix}: در حال دریافت JSON... (${contentChars} کاراکتر)`;
+            showBanner(el.evalBanner, 'info', msg);
+          });
           done += 1;
           UI.renderAbstractList(el.abstractList, state.abstracts, state.selectedIndex, state.resultsByCode, selectAbstract);
           syncResultViews();

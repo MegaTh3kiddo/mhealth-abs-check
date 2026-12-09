@@ -54,7 +54,68 @@
     return cleanModel;
   }
 
-  async function evaluateAbstract({ endpoint, apiKey, model, systemPrompt, userPrompt, studyType }) {
+  async function readSseStream(response, onProgress, onChunkActivity) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+    let contentText = '';
+    let reasoningText = '';
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+
+      if (typeof onChunkActivity === 'function') {
+        onChunkActivity();
+      }
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || !trimmed.startsWith('data:')) continue;
+
+        const dataStr = trimmed.slice(5).trim();
+        if (dataStr === '[DONE]') continue;
+
+        let chunk;
+        try {
+          chunk = JSON.parse(dataStr);
+        } catch (_) {
+          continue;
+        }
+
+        if (chunk?.error) {
+          throw new Error(`خطای API: ${chunk.error.message || JSON.stringify(chunk.error)}`);
+        }
+
+        const delta = chunk?.choices?.[0]?.delta;
+        if (!delta) continue;
+
+        if (delta.reasoning_content) {
+          reasoningText += delta.reasoning_content;
+        }
+        if (delta.content) {
+          contentText += delta.content;
+        }
+
+        if (typeof onProgress === 'function') {
+          onProgress({
+            phase: contentText ? 'streaming_json' : 'reasoning',
+            reasoningChars: reasoningText.length,
+            contentChars: contentText.length,
+            contentText,
+          });
+        }
+      }
+    }
+
+    return contentText;
+  }
+
+  async function evaluateAbstract({ endpoint, apiKey, model, systemPrompt, userPrompt, studyType, onProgress }) {
     const { Config } = global.MHealthApp;
     if (!apiKey) {
       throw new Error('لطفاً کلید API (Bearer Token) را وارد کنید.');
@@ -62,7 +123,11 @@
 
     const resolvedModel = normalizeModelForEndpoint(endpoint, model);
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), Config.REQUEST_TIMEOUT_MS);
+    let timeoutId = setTimeout(() => controller.abort(), Config.REQUEST_TIMEOUT_MS);
+    const resetInactivityTimer = () => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => controller.abort(), Config.REQUEST_TIMEOUT_MS);
+    };
 
     try {
       const response = await fetch(endpoint, {
@@ -74,6 +139,7 @@
         body: JSON.stringify({
           model: resolvedModel,
           temperature: Config.TEMPERATURE,
+          stream: true,
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userPrompt },
@@ -82,20 +148,34 @@
         signal: controller.signal,
       });
 
-      const responseText = await response.text();
-      let payload;
-      try {
-        payload = JSON.parse(responseText);
-      } catch (_) {
-        throw new Error(`پاسخ غیرمنتظره از سرور (HTTP ${response.status}): ${responseText.slice(0, 220)}`);
-      }
-
       if (!response.ok) {
-        const errMsg = payload?.error?.message || payload?.message || `HTTP ${response.status}`;
+        const errText = await response.text();
+        let errMsg = `HTTP ${response.status}`;
+        try {
+          const errJson = JSON.parse(errText);
+          errMsg = errJson?.error?.message || errJson?.message || errMsg;
+        } catch (_) {
+          if (errText) errMsg = `${errMsg}: ${errText.slice(0, 220)}`;
+        }
         throw new Error(`خطای API: ${errMsg}`);
       }
 
-      const content = payload?.choices?.[0]?.message?.content;
+      const contentType = response.headers.get('content-type') || '';
+      let content = '';
+
+      if (response.body && contentType.includes('text/event-stream')) {
+        content = await readSseStream(response, onProgress, resetInactivityTimer);
+      } else {
+        const responseText = await response.text();
+        let payload;
+        try {
+          payload = JSON.parse(responseText);
+        } catch (_) {
+          throw new Error(`پاسخ غیرمنتظره از سرور (HTTP ${response.status}): ${responseText.slice(0, 220)}`);
+        }
+        content = payload?.choices?.[0]?.message?.content || '';
+      }
+
       const parsedJson = extractJsonFromText(content);
       return normalizeScores(parsedJson, studyType);
     } catch (err) {
