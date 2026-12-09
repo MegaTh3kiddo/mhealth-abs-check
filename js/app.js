@@ -141,8 +141,10 @@
     }
 
     function getActiveStudyType(item) {
-      const override = el.overrideStudyType.value;
-      return override === 'auto' ? item.detectedStudyType : override;
+      if (item.selectedStudyType && item.selectedStudyType !== 'auto') {
+        return item.selectedStudyType;
+      }
+      return item.detectedStudyType;
     }
 
     function updatePromptPreview() {
@@ -171,13 +173,20 @@
       UI.renderAbstractList(el.abstractList, state.abstracts, state.selectedIndex, state.resultsByCode, selectAbstract);
       UI.renderAbstractDetail(el.abstractDetailBody, item);
       el.overrideStudyType.disabled = !item;
+      el.overrideStudyType.value = item ? (item.selectedStudyType || item.detectedStudyType || 'auto') : 'auto';
       el.btnEvaluateOne.disabled = !item || state.isBusy;
       hideBanner(el.evalBanner);
       updatePromptPreview();
       syncResultViews();
     }
 
-    el.overrideStudyType.addEventListener('change', updatePromptPreview);
+    el.overrideStudyType.addEventListener('change', () => {
+      const item = state.abstracts[state.selectedIndex];
+      if (item) {
+        item.selectedStudyType = el.overrideStudyType.value;
+      }
+      updatePromptPreview();
+    });
 
     async function handleFile(file) {
       if (!file) return;

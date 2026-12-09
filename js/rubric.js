@@ -112,25 +112,35 @@
     return [...COMMON_HEAD_ITEMS, ...methods, ...results, ...COMMON_TAIL_ITEMS];
   }
 
-  function detectStudyType(declaredType, titleFa, titleEn, abstractText) {
-    const haystack = [declaredType, titleFa, titleEn, abstractText]
-      .filter(Boolean)
-      .join(' ')
+  function matchStudyTypeText(text) {
+    const normalized = String(text || '')
+      .replace(/ي/g, 'ی')
+      .replace(/ك/g, 'ک')
+      .replace(/\u200c/g, ' ')
       .toLowerCase();
+    if (!normalized) return null;
 
-    if (/meta-analysis|meta analysis|فراتحلیل|متا آنالیز|متاآنالیز/.test(haystack)) {
+    if (/meta-analysis|meta analysis|فراتحلیل|متا آنالیز|متاآنالیز/.test(normalized)) {
       return 'meta_analysis';
     }
-    if (/scoping review|مروری حوزه|اسکوپینگ/.test(haystack)) {
+    if (/scoping review|مروری حوزه|اسکوپینگ/.test(normalized)) {
       return 'scoping_review';
     }
-    if (/systematic review|مروری نظام|مروری سیستماتیک|مرور نظام/.test(haystack)) {
+    if (/systematic review|مروری نظام|مروری سیستماتیک|مرور نظام/.test(normalized)) {
       return 'systematic_review';
     }
-    if (/original|observational|trial|cohort|cross-sectional|اصیل|اریجینال|مشاهده/.test(haystack)) {
+    if (/original|observational|trial|cohort|cross-sectional|اصیل|اریجینال|مشاهده/.test(normalized)) {
       return 'original';
     }
-    return 'original';
+    return null;
+  }
+
+  function detectStudyType(declaredType, titleFa, titleEn, abstractText) {
+    return (
+      matchStudyTypeText(declaredType) ||
+      matchStudyTypeText([titleFa, titleEn, abstractText].filter(Boolean).join(' ')) ||
+      'original'
+    );
   }
 
   global.MHealthApp = global.MHealthApp || {};
