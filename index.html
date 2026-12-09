@@ -45,7 +45,16 @@
           </div>
           <div class="form-group">
             <label for="api-key">کلید API (Bearer Token)</label>
-            <input id="api-key" class="input input-ltr" type="password" placeholder="sk-..." autocomplete="off" />
+            <div style="display: flex; gap: 6px; align-items: center;">
+              <input id="api-key" class="input input-ltr" type="password" placeholder="sk-..." autocomplete="off" />
+              <button id="btn-toggle-key" type="button" class="btn btn-secondary btn-sm" title="نمایش / مخفی کردن کلید">نمایش</button>
+              <button id="btn-clear-key" type="button" class="btn btn-secondary btn-sm" title="پاک کردن کلید ذخیره‌شده">پاک</button>
+            </div>
+            <label style="display: flex; align-items: center; gap: 6px; margin-top: 6px; font-weight: 500; cursor: pointer;">
+              <input id="remember-api-key" type="checkbox" checked />
+              <span>به خاطر سپردن کلید API در مرورگر</span>
+            </label>
+            <div id="api-key-hint" style="font-size: 11.5px; color: var(--text-muted);"></div>
           </div>
         </div>
       </section>

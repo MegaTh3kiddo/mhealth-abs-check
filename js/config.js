@@ -8,6 +8,7 @@
       ENDPOINT: 'mhealth_abs_api_endpoint',
       MODEL: 'mhealth_abs_api_model',
       API_KEY: 'mhealth_abs_api_key',
+      REMEMBER_KEY: 'mhealth_abs_remember_api_key',
     },
     REQUEST_TIMEOUT_MS: 90000,
     TEMPERATURE: 0.1,

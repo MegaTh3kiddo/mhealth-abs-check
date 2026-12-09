@@ -15,6 +15,10 @@
       endpoint: document.getElementById('api-endpoint'),
       model: document.getElementById('api-model'),
       apiKey: document.getElementById('api-key'),
+      rememberApiKey: document.getElementById('remember-api-key'),
+      btnToggleKey: document.getElementById('btn-toggle-key'),
+      btnClearKey: document.getElementById('btn-clear-key'),
+      apiKeyHint: document.getElementById('api-key-hint'),
       apiStatusBadge: document.getElementById('api-status-badge'),
       dropzone: document.getElementById('excel-dropzone'),
       fileInput: document.getElementById('excel-file-input'),
@@ -34,17 +38,87 @@
       promptPreview: document.getElementById('prompt-preview'),
     };
 
+    function safeStorageGet(key) {
+      try {
+        return localStorage.getItem(key);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function safeStorageSet(key, val) {
+      try {
+        localStorage.setItem(key, val);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function safeStorageRemove(key) {
+      try {
+        localStorage.removeItem(key);
+      } catch (_) {
+        // ignore
+      }
+    }
+
     // بازیابی تنظیمات ذخیره‌شده
-    el.endpoint.value = localStorage.getItem(Config.STORAGE_KEYS.ENDPOINT) || Config.DEFAULT_ENDPOINT;
-    el.model.value = localStorage.getItem(Config.STORAGE_KEYS.MODEL) || Config.DEFAULT_MODEL;
-    el.apiKey.value = localStorage.getItem(Config.STORAGE_KEYS.API_KEY) || '';
+    const savedRemember = safeStorageGet(Config.STORAGE_KEYS.REMEMBER_KEY);
+    const shouldRemember = savedRemember === null ? true : savedRemember === 'true';
+    el.rememberApiKey.checked = shouldRemember;
+
+    el.endpoint.value = safeStorageGet(Config.STORAGE_KEYS.ENDPOINT) || Config.DEFAULT_ENDPOINT;
+    el.model.value = safeStorageGet(Config.STORAGE_KEYS.MODEL) || Config.DEFAULT_MODEL;
+    el.apiKey.value = shouldRemember ? safeStorageGet(Config.STORAGE_KEYS.API_KEY) || '' : '';
+
+    function updateApiKeyHint() {
+      const hasKey = Boolean(el.apiKey.value.trim());
+      if (!el.rememberApiKey.checked) {
+        el.apiKeyHint.textContent = 'ذخیره‌سازی کلید غیرفعال است (فقط برای همین نشست).';
+      } else if (hasKey) {
+        el.apiKeyHint.textContent = 'کلید API در مرورگر ذخیره شد و در مراجعات بعدی بازیابی می‌شود.';
+      } else {
+        el.apiKeyHint.textContent = 'پس از وارد کردن کلید، به‌صورت خودکار در مرورگر ذخیره می‌شود.';
+      }
+    }
 
     const persistSettings = () => {
-      localStorage.setItem(Config.STORAGE_KEYS.ENDPOINT, el.endpoint.value.trim());
-      localStorage.setItem(Config.STORAGE_KEYS.MODEL, el.model.value.trim());
-      localStorage.setItem(Config.STORAGE_KEYS.API_KEY, el.apiKey.value.trim());
+      safeStorageSet(Config.STORAGE_KEYS.ENDPOINT, el.endpoint.value.trim());
+      safeStorageSet(Config.STORAGE_KEYS.MODEL, el.model.value.trim());
+      safeStorageSet(Config.STORAGE_KEYS.REMEMBER_KEY, String(el.rememberApiKey.checked));
+      if (el.rememberApiKey.checked) {
+        const keyVal = el.apiKey.value.trim();
+        if (keyVal) {
+          safeStorageSet(Config.STORAGE_KEYS.API_KEY, keyVal);
+        } else {
+          safeStorageRemove(Config.STORAGE_KEYS.API_KEY);
+        }
+      } else {
+        safeStorageRemove(Config.STORAGE_KEYS.API_KEY);
+      }
+      updateApiKeyHint();
     };
-    [el.endpoint, el.model, el.apiKey].forEach((input) => input.addEventListener('change', persistSettings));
+
+    [el.endpoint, el.model, el.apiKey].forEach((input) => {
+      input.addEventListener('input', persistSettings);
+      input.addEventListener('change', persistSettings);
+    });
+    el.rememberApiKey.addEventListener('change', persistSettings);
+
+    el.btnToggleKey.addEventListener('click', () => {
+      const isPassword = el.apiKey.type === 'password';
+      el.apiKey.type = isPassword ? 'text' : 'password';
+      el.btnToggleKey.textContent = isPassword ? 'مخفی' : 'نمایش';
+    });
+
+    el.btnClearKey.addEventListener('click', () => {
+      el.apiKey.value = '';
+      safeStorageRemove(Config.STORAGE_KEYS.API_KEY);
+      updateApiKeyHint();
+    });
+
+    updateApiKeyHint();
 
     // مدیریت تب‌ها
     document.querySelectorAll('.tab-btn').forEach((btn) => {
