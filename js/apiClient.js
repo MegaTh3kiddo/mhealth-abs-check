@@ -46,12 +46,21 @@
     return parsedJson;
   }
 
+  function normalizeModelForEndpoint(endpoint, model) {
+    const cleanModel = String(model || '').trim();
+    if (String(endpoint || '').includes('api.gapgpt.ir') && cleanModel === 'deepseek-v4.1-flash') {
+      return 'gapgpt-deepseek-v4.1-flash';
+    }
+    return cleanModel;
+  }
+
   async function evaluateAbstract({ endpoint, apiKey, model, systemPrompt, userPrompt, studyType }) {
     const { Config } = global.MHealthApp;
     if (!apiKey) {
       throw new Error('لطفاً کلید API (Bearer Token) را وارد کنید.');
     }
 
+    const resolvedModel = normalizeModelForEndpoint(endpoint, model);
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), Config.REQUEST_TIMEOUT_MS);
 
@@ -63,7 +72,7 @@
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model,
+          model: resolvedModel,
           temperature: Config.TEMPERATURE,
           messages: [
             { role: 'system', content: systemPrompt },
@@ -89,6 +98,11 @@
       const content = payload?.choices?.[0]?.message?.content;
       const parsedJson = extractJsonFromText(content);
       return normalizeScores(parsedJson, studyType);
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        throw new Error('زمان انتظار برای پاسخ سرور به پایان رسید (Timeout). لطفاً نام مدل و اتصال اینترنت را بررسی کنید.');
+      }
+      throw err;
     } finally {
       clearTimeout(timeoutId);
     }

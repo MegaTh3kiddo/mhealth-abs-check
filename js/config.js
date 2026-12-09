@@ -2,7 +2,7 @@
   'use strict';
 
   const AppConfig = {
-    APP_VERSION: '1.0.2',
+    APP_VERSION: '1.0.3',
     DEFAULT_ENDPOINT: 'https://api.gapgpt.ir/v1/chat/completions',
     DEFAULT_MODEL: 'gapgpt-deepseek-v4.1-flash',
     STORAGE_KEYS: {
@@ -11,7 +11,7 @@
       API_KEY: 'mhealth_abs_api_key',
       REMEMBER_KEY: 'mhealth_abs_remember_api_key',
     },
-    REQUEST_TIMEOUT_MS: 90000,
+    REQUEST_TIMEOUT_MS: 150000,
     TEMPERATURE: 0.1,
   };
 
