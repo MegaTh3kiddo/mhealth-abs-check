@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Sun,
   UserCheck,
+  Users,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -59,6 +60,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/', label: t.nav.dashboard, icon: LayoutDashboard, show: true },
     { href: '/submit', label: t.nav.submit, icon: FilePlus2, show: hasPermission('article:create') },
     { href: '/articles', label: t.nav.articles, icon: Files, show: true },
+    { href: '/assignments', label: t.nav.assignments, icon: Users, show: hasPermission('review:invite') },
     { href: '/decisions', label: t.nav.decisions, icon: Scale, show: hasPermission('article:view_all') },
     { href: '/reviewer', label: t.nav.reviewer, icon: UserCheck, show: hasPermission('review:submit') },
     {

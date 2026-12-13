@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { labelDecision } from '@/i18n/dictionaries';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { Badge, Button, Card, CardContent, CardHeader, Input, Select } from '@/components/ui';
@@ -72,17 +73,17 @@ export default function DecisionCenterPage() {
               <option value="Scoping Review">Scoping Review</option>
             </Select>
             <Select className="w-44" value={decisionFilter} onChange={(e) => setDecisionFilter(e.target.value)}>
-              <option value="">All Decisions</option>
-              <option value="PENDING_COMMITTEE">PENDING_COMMITTEE</option>
-              <option value="ACCEPT_ORAL">ACCEPT_ORAL</option>
-              <option value="ACCEPT_POSTER">ACCEPT_POSTER</option>
-              <option value="ACCEPT_WITH_REVISION">ACCEPT_WITH_REVISION</option>
-              <option value="REJECT">REJECT</option>
+              <option value="">{lang === 'fa' ? 'همه تصمیم‌ها' : 'All Decisions'}</option>
+              <option value="PENDING_COMMITTEE">{labelDecision('PENDING_COMMITTEE', lang)}</option>
+              <option value="ACCEPT_ORAL">{labelDecision('ACCEPT_ORAL', lang)}</option>
+              <option value="ACCEPT_POSTER">{labelDecision('ACCEPT_POSTER', lang)}</option>
+              <option value="ACCEPT_WITH_REVISION">{labelDecision('ACCEPT_WITH_REVISION', lang)}</option>
+              <option value="REJECT">{labelDecision('REJECT', lang)}</option>
             </Select>
             <Select className="w-44" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)}>
-              <option value="normalized">Sort: Normalized (100)</option>
-              <option value="raw">Sort: Raw Score</option>
-              <option value="disagreement">Sort: Disagreement</option>
+              <option value="normalized">{lang === 'fa' ? 'مرتب‌سازی: نمره نرمال (۱۰۰)' : 'Sort: Normalized (100)'}</option>
+              <option value="raw">{lang === 'fa' ? 'مرتب‌سازی: نمره خام' : 'Sort: Raw Score'}</option>
+              <option value="disagreement">{lang === 'fa' ? 'مرتب‌سازی: اختلاف نظر' : 'Sort: Disagreement'}</option>
             </Select>
           </div>
         </CardHeader>
@@ -90,15 +91,15 @@ export default function DecisionCenterPage() {
           <table className="w-full text-start text-xs">
             <thead>
               <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800">
-                <th className="py-2 text-start">Sel</th>
-                <th className="py-2 text-start">Tracking ID</th>
-                <th className="py-2 text-start">Title</th>
-                <th className="py-2 text-start">Study Type</th>
-                <th className="py-2 text-start">Reviews</th>
-                <th className="py-2 text-start">Raw Avg</th>
+                <th className="py-2 text-start">{lang === 'fa' ? 'انتخاب' : 'Sel'}</th>
+                <th className="py-2 text-start">{lang === 'fa' ? 'کد رهگیری' : 'Tracking ID'}</th>
+                <th className="py-2 text-start">{lang === 'fa' ? 'عنوان مقاله' : 'Title'}</th>
+                <th className="py-2 text-start">{lang === 'fa' ? 'نوع مطالعه' : 'Study Type'}</th>
+                <th className="py-2 text-start">{lang === 'fa' ? 'داوری‌ها' : 'Reviews'}</th>
+                <th className="py-2 text-start">{lang === 'fa' ? 'میانگین خام' : 'Raw Avg'}</th>
                 <th className="py-2 text-start">Normalized / 100</th>
-                <th className="py-2 text-start">Disagreement</th>
-                <th className="py-2 text-start">Decision</th>
+                <th className="py-2 text-start">{lang === 'fa' ? 'اختلاف نظر' : 'Disagreement'}</th>
+                <th className="py-2 text-start">{lang === 'fa' ? 'تصمیم نهایی' : 'Decision'}</th>
               </tr>
             </thead>
             <tbody>
@@ -128,7 +129,7 @@ export default function DecisionCenterPage() {
                   <td className="py-2 font-mono">{r.stats?.disagreement ?? 0}</td>
                   <td className="py-2">
                     <Badge tone={r.committeeDecision.startsWith('ACCEPT') ? 'success' : r.committeeDecision === 'REJECT' ? 'danger' : 'info'}>
-                      {r.committeeDecision}
+                      {labelDecision(r.committeeDecision, lang)}
                     </Badge>
                   </td>
                 </tr>

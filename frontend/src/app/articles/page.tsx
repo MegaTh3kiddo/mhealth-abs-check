@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { labelStatus } from '@/i18n/dictionaries';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { formatDate } from '@/lib/date';
@@ -60,7 +61,7 @@ export default function ArticlesListPage() {
               'IN_PRODUCTION', 'PUBLISHED', 'ARCHIVED',
             ].map((s) => (
               <option key={s} value={s}>
-                {s}
+                {labelStatus(s, lang)}
               </option>
             ))}
           </Select>
@@ -71,11 +72,11 @@ export default function ArticlesListPage() {
           <table className="w-full text-start text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-800">
-                <th className="py-2.5 text-start">Tracking ID</th>
-                <th className="py-2.5 text-start">Title</th>
-                <th className="py-2.5 text-start">Type</th>
-                <th className="py-2.5 text-start">Status</th>
-                <th className="py-2.5 text-start">Updated</th>
+                <th className="py-2.5 text-start">{t.common.trackingId}</th>
+                <th className="py-2.5 text-start">{t.common.title}</th>
+                <th className="py-2.5 text-start">{t.common.studyType}</th>
+                <th className="py-2.5 text-start">{t.common.status}</th>
+                <th className="py-2.5 text-start">{t.common.updatedAt}</th>
               </tr>
             </thead>
             <tbody>
@@ -87,12 +88,12 @@ export default function ArticlesListPage() {
                     </Link>
                   </td>
                   <td className="py-3 font-medium">
-                    <Link href={`/articles/${a.id}`}>{a.title}</Link>
+                    <Link href={`/articles/${a.id}`}>{lang === 'fa' ? a.titleFa || a.title : a.title}</Link>
                   </td>
                   <td className="py-3 text-xs text-slate-500">{a.articleType}</td>
                   <td className="py-3">
                     <Badge tone={a.status === 'ACCEPTED' || a.status === 'PUBLISHED' ? 'success' : a.status === 'REJECTED' ? 'danger' : 'info'}>
-                      {a.status}
+                      {labelStatus(a.status, lang)}
                     </Badge>
                   </td>
                   <td className="py-3 text-xs text-slate-500">{formatDate(a.updatedAt, lang)}</td>
@@ -109,10 +110,10 @@ export default function ArticlesListPage() {
           </table>
         </div>
         <div className="mt-4 flex items-center justify-between text-xs text-slate-500">
-          <span>Total: {data.total}</span>
+          <span>{t.common.total}: {data.total}</span>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-              Prev
+              {t.common.prev}
             </Button>
             <Button
               variant="outline"
@@ -120,7 +121,7 @@ export default function ArticlesListPage() {
               disabled={page * data.limit >= data.total}
               onClick={() => setPage((p) => p + 1)}
             >
-              Next
+              {t.common.next}
             </Button>
           </div>
         </div>

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { labelDecision, labelStatus } from '@/i18n/dictionaries';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { formatDate } from '@/lib/date';
@@ -75,9 +76,9 @@ export default function ArticleDetailPage() {
         <CardHeader className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <span className="font-mono text-xs text-slate-500">{article.trackingCode}</span>
-            <h1 className="text-lg font-bold">{article.title}</h1>
+            <h1 className="text-lg font-bold">{lang === 'fa' ? article.titleFa || article.title : article.title}</h1>
           </div>
-          <Badge tone="info">{article.status}</Badge>
+          <Badge tone="info">{labelStatus(article.status, lang)}</Badge>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
           <p className="whitespace-pre-wrap text-slate-700 dark:text-slate-300">{article.abstract}</p>

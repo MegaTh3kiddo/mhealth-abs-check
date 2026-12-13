@@ -35,15 +35,15 @@ export default function SettingsPage() {
 
       <Card>
         <CardHeader>
-          <h1 className="text-base font-bold">Research Profile</h1>
+          <h1 className="text-base font-bold">{lang === 'fa' ? 'پروفایل پژوهشی و حساب کاربری' : 'Research Profile'}</h1>
         </CardHeader>
         <CardContent className="grid max-w-xl gap-3">
           <div>
-            <label className="mb-1 block text-xs font-semibold">University / Affiliation</label>
+            <label className="mb-1 block text-xs font-semibold">{lang === 'fa' ? 'دانشگاه / وابستگی سازمانی' : 'University / Affiliation'}</label>
             <Input value={university} onChange={(e) => setUniversity(e.target.value)} />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold">ORCID</label>
+            <label className="mb-1 block text-xs font-semibold">{lang === 'fa' ? 'شناسه ORCID' : 'ORCID'}</label>
             <Input dir="ltr" value={orcid} onChange={(e) => setOrcid(e.target.value)} />
           </div>
           <Button
@@ -54,19 +54,19 @@ export default function SettingsPage() {
                 body: JSON.stringify({ university, orcid }),
               });
               await refreshMe();
-              setMsg('Profile updated');
+              setMsg(lang === 'fa' ? 'پروفایل با موفقیت بروزرسانی شد' : 'Profile updated');
             }}
           >
-            Save Profile
+            {lang === 'fa' ? 'ذخیره پروفایل' : 'Save Profile'}
           </Button>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader className="flex items-center justify-between">
-          <h2 className="text-sm font-bold">Two-Factor Authentication (2FA)</h2>
+          <h2 className="text-sm font-bold">{lang === 'fa' ? 'احراز هویت دو مرحله‌ای (2FA)' : 'Two-Factor Authentication (2FA)'}</h2>
           <Badge tone={user?.twoFactorEnabled ? 'success' : 'neutral'}>
-            {user?.twoFactorEnabled ? 'Enabled' : 'Disabled'}
+            {user?.twoFactorEnabled ? (lang === 'fa' ? 'فعال' : 'Enabled') : (lang === 'fa' ? 'غیرفعال' : 'Disabled')}
           </Badge>
         </CardHeader>
         <CardContent className="space-y-3">

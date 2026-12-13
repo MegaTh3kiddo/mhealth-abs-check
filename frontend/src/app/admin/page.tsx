@@ -6,10 +6,17 @@ import { useAuth } from '@/lib/auth-context';
 import { ExcelImportWizard } from '@/components/ExcelImportWizard';
 import { Badge, Button, Card, CardContent, CardHeader, Input, Select, Textarea } from '@/components/ui';
 
-type TabKey = 'users' | 'rbac' | 'tenants' | 'forms' | 'templates' | 'reports' | 'system';
+type TabKey = 'users' | 'rbac' | 'tenants' | 'forms' | 'automations' | 'templates' | 'reports' | 'system';
+
+const REMINDER_EVENTS = [
+  { key: 'INVITATION_PENDING', labelFa: 'یادآور دعوت‌نامه داوری معوق', labelEn: 'Pending Reviewer Invitation', defaultDays: 2 },
+  { key: 'REVIEW_DUE_SOON', labelFa: 'نزدیک شدن به مهلت داوری', labelEn: 'Review Deadline Approaching', defaultDays: 3 },
+  { key: 'REVIEW_OVERDUE', labelFa: 'گذشتن مهلت داوری', labelEn: 'Review Overdue', defaultDays: 0 },
+  { key: 'DECISION_PENDING', labelFa: 'تأخیر در ثبت تصمیم نهایی دبیر', labelEn: 'Editorial Decision Pending', defaultDays: 3 },
+];
 
 export default function AdminPage() {
-  const { activeTenantId, tenants, hasPermission, refreshMe } = useAuth();
+  const { activeTenantId, tenants, hasPermission, refreshMe, lang } = useAuth();
   const [tab, setTab] = useState<TabKey>('users');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
@@ -23,6 +30,10 @@ export default function AdminPage() {
   const [templates, setTemplates] = useState<any[]>([]);
   const [logs, setLogs] = useState<any[]>([]);
   const [settings, setSettings] = useState<any[]>([]);
+  const [reminderRules, setReminderRules] = useState<any[]>([]);
+  const [reminderLogs, setReminderLogs] = useState<any[]>([]);
+  const [scanLogs, setScanLogs] = useState<any[]>([]);
+  const [ruleDrafts, setRuleDrafts] = useState<Record<string, { daysOffset: number; isEnabled: boolean }>>({});
 
   // Forms states
   const [newUser, setNewUser] = useState({
@@ -65,6 +76,23 @@ export default function AdminPage() {
       if (hasPermission('system:manage')) {
         apiFetch<any[]>('/audit-logs/system-settings').then(setSettings).catch(() => {});
       }
+      if (hasPermission('tenant:manage') && activeTenantId) {
+        apiFetch<any[]>('/reminders/rules', { tenantId: activeTenantId })
+          .then((rules) => {
+            setReminderRules(rules);
+            const map: Record<string, { daysOffset: number; isEnabled: boolean }> = {};
+            for (const ev of REMINDER_EVENTS) {
+              const found = rules.find((r) => r.eventType === ev.key);
+              map[ev.key] = { daysOffset: found?.daysOffset ?? ev.defaultDays, isEnabled: found?.isEnabled ?? true };
+            }
+            setRuleDrafts(map);
+          })
+          .catch(() => {});
+        apiFetch<any[]>('/reminders/logs', { tenantId: activeTenantId }).then(setReminderLogs).catch(() => {});
+      }
+      if (hasPermission('audit:read')) {
+        apiFetch<any[]>('/audit-logs/scan-logs').then(setScanLogs).catch(() => {});
+      }
     } catch (e: any) {
       setErr(e.message || 'Failed to load admin data');
     }
@@ -97,13 +125,14 @@ export default function AdminPage() {
   };
 
   const tabs: Array<{ key: TabKey; label: string }> = [
-    { key: 'users', label: 'Users & Roles' },
-    { key: 'rbac', label: 'RBAC & Permissions' },
-    { key: 'tenants', label: 'Conferences & Categories' },
-    { key: 'forms', label: 'Review Forms & MHealth Import' },
-    { key: 'templates', label: 'Email Templates' },
-    { key: 'reports', label: 'Reports & Audit Logs' },
-    { key: 'system', label: 'System Settings' },
+    { key: 'users', label: lang === 'fa' ? 'کاربران و نقش‌ها' : 'Users & Roles' },
+    { key: 'rbac', label: lang === 'fa' ? 'سطوح دسترسی (RBAC)' : 'RBAC & Permissions' },
+    { key: 'tenants', label: lang === 'fa' ? 'دوره‌ها و محورها' : 'Conferences & Categories' },
+    { key: 'forms', label: lang === 'fa' ? 'فرم‌های داوری و ورود اکسل' : 'Review Forms & MHealth Import' },
+    { key: 'automations', label: lang === 'fa' ? 'اتوماسیون، یادآورها و اسکن' : 'Automations & Reminders' },
+    { key: 'templates', label: lang === 'fa' ? 'قالب‌های ایمیل' : 'Email Templates' },
+    { key: 'reports', label: lang === 'fa' ? 'گزارش‌ها و ممیزی' : 'Reports & Audit Logs' },
+    { key: 'system', label: lang === 'fa' ? 'تنظیمات سامانه' : 'System Settings' },
   ];
 
   return (
@@ -431,6 +460,164 @@ export default function AdminPage() {
               </CardContent>
             </Card>
           ))}
+        </div>
+      )}
+
+      {tab === 'automations' && (
+        <div className="space-y-4">
+          <Card>
+            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold">
+                  {lang === 'fa' ? 'قوانین خودکار یادآوری مهلت‌ها' : 'Automated Deadline & Reminder Rules'}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {lang === 'fa'
+                    ? 'زمان‌بندی ارسال خودکار اعلان و ایمیل با جلوگیری از ارسال تکراری'
+                    : 'Configure automated Redis-backed reminder schedules with idempotent delivery'}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                onClick={async () => {
+                  const res = await apiFetch<any>('/reminders/run-sweep', { method: 'POST' });
+                  notify(
+                    lang === 'fa'
+                      ? `اسکن یادآورها انجام شد: ${res.remindersSent} یادآور ارسال گردید.`
+                      : `Reminder sweep completed: ${res.remindersSent} reminders sent.`,
+                  );
+                  await loadAll();
+                }}
+              >
+                {lang === 'fa' ? 'اجرای فوری یادآورها' : 'Run Reminder Sweep Now'}
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-2.5 text-xs">
+              {REMINDER_EVENTS.map((ev) => {
+                const draft = ruleDrafts[ev.key] || { daysOffset: ev.defaultDays, isEnabled: true };
+                return (
+                  <div
+                    key={ev.key}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800"
+                  >
+                    <label className="flex cursor-pointer items-center gap-2 font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={draft.isEnabled}
+                        onChange={(e) =>
+                          setRuleDrafts({ ...ruleDrafts, [ev.key]: { ...draft, isEnabled: e.target.checked } })
+                        }
+                      />
+                      <span>{lang === 'fa' ? ev.labelFa : ev.labelEn}</span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <span>{lang === 'fa' ? 'بازه (روز):' : 'Days:'}</span>
+                      <Input
+                        type="number"
+                        className="w-20"
+                        value={draft.daysOffset}
+                        onChange={(e) =>
+                          setRuleDrafts({ ...ruleDrafts, [ev.key]: { ...draft, daysOffset: Number(e.target.value) } })
+                        }
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                          await apiFetch(`/reminders/rules/${ev.key}`, {
+                            method: 'PUT',
+                            body: JSON.stringify(draft),
+                          });
+                          notify(lang === 'fa' ? `قانون ${ev.labelFa} ذخیره شد.` : `Saved rule ${ev.key}`);
+                          await loadAll();
+                        }}
+                      >
+                        {lang === 'fa' ? 'ذخیره' : 'Save'}
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
+
+          {activeTenant && (
+            <Card>
+              <CardHeader>
+                <h2 className="text-sm font-bold">
+                  {lang === 'fa' ? 'سیاست‌های هوشمند کنگره' : 'Conference Automation & AI Policies'}
+                </h2>
+              </CardHeader>
+              <CardContent className="flex flex-wrap items-center gap-3 text-xs">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={async () => {
+                    const current = (activeTenant as any).aiAssistantEnabled ?? false;
+                    await apiFetch(`/tenants/${activeTenant.id}`, {
+                      method: 'PATCH',
+                      body: JSON.stringify({ aiAssistantEnabled: !current }),
+                    });
+                    notify(lang === 'fa' ? 'تنظیم دستیار هوشمند بروزرسانی شد.' : 'Updated AI assistant policy');
+                    await refreshMe();
+                  }}
+                >
+                  {lang === 'fa' ? 'تغییر وضعیت دستیار هوشمند (AI)' : 'Toggle AI Assistant Opt-In'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    await apiFetch(`/tenants/${activeTenant.id}`, {
+                      method: 'PATCH',
+                      body: JSON.stringify({ defaultReviewDays: 14 }),
+                    });
+                    notify(lang === 'fa' ? 'مهلت پیش‌فرض داوری ۱۴ روز تنظیم شد.' : 'Set default review window to 14 days');
+                  }}
+                >
+                  {lang === 'fa' ? 'تنظیم مهلت پیش‌فرض داوری (۱۴ روز)' : 'Reset Review Window (14d)'}
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <h2 className="text-sm font-bold">
+                  {lang === 'fa' ? `تاریخچه ارسال یادآورها (${reminderLogs.length})` : `Reminder Delivery Logs (${reminderLogs.length})`}
+                </h2>
+              </CardHeader>
+              <CardContent className="max-h-64 space-y-1.5 overflow-y-auto text-xs">
+                {reminderLogs.map((rl) => (
+                  <div key={rl.id} className="flex justify-between border-b border-slate-100 pb-1 dark:border-slate-800">
+                    <span>{rl.eventType}</span>
+                    <Badge tone={rl.status === 'SENT' ? 'success' : 'danger'}>{rl.status}</Badge>
+                  </div>
+                ))}
+                {!reminderLogs.length && <p className="text-slate-400">{lang === 'fa' ? 'موردی ثبت نشده است.' : 'No reminder logs yet.'}</p>}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <h2 className="text-sm font-bold">
+                  {lang === 'fa' ? `گزارش اسکن آنتی‌ویروس ClamAV (${scanLogs.length})` : `ClamAV Malware Scan Logs (${scanLogs.length})`}
+                </h2>
+              </CardHeader>
+              <CardContent className="max-h-64 space-y-1.5 overflow-y-auto text-xs">
+                {scanLogs.map((sl) => (
+                  <div key={sl.id} className="flex justify-between border-b border-slate-100 pb-1 dark:border-slate-800">
+                    <span>{sl.file?.originalName || sl.fileId} ({sl.engine})</span>
+                    <Badge tone={sl.status === 'CLEAN' ? 'success' : sl.status === 'INFECTED' ? 'danger' : 'warning'}>
+                      {sl.status}
+                    </Badge>
+                  </div>
+                ))}
+                {!scanLogs.length && <p className="text-slate-400">{lang === 'fa' ? 'موردی ثبت نشده است.' : 'No scan logs yet.'}</p>}
+              </CardContent>
+            </Card>
+          </div>
         </div>
       )}
 
