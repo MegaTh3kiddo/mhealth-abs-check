@@ -96,6 +96,18 @@ enum ScanStatus {
   FAILED
 }
 
+enum AiPrecedence {
+  AI_FIRST
+  AI_SECOND
+  AI_ADVISORY
+}
+
+enum AiRevealPolicy {
+  ALWAYS_SHOW
+  SHOW_AFTER_HUMAN_CHECK
+  NEVER_SHOW
+}
+
 // ==========================================
 // 1. Users, Auth, Sessions & Dynamic RBAC
 // ==========================================
@@ -285,6 +297,9 @@ model Tenant {
   reminderLogs   ReminderLog[]
   certificates   Certificate[]
   importJobs     ImportJob[]
+  aiConfig       AiConfiguration?
+  aiEvaluations  AiEvaluation[]
+  reviewEvents   ReviewEvent[]
 
   @@index([type, isActive])
 }
@@ -392,6 +407,8 @@ model Article {
   conflicts       ConflictOfInterest[]
   revisionReqs    RevisionRequest[]
   authorResponses AuthorResponse[]
+  aiEvaluations   AiEvaluation[]
+  stageAssigns    ReviewStageAssignment[]
 
   @@index([tenantId, status])
   @@index([submitterId])
@@ -741,6 +758,102 @@ model ImportJob {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, createdAt])
+}
+
+// ==========================================
+// 6. Configurable Review Events & AI Evaluation
+// ==========================================
+
+model AiConfiguration {
+  id                 String       @id @default(uuid())
+  tenantId           String       @unique
+  endpoint           String       @default("https://api.gapgpt.ir/v1/chat/completions")
+  model              String       @default("gapgpt-deepseek-v4.1-flash")
+  encryptedApiKey    String?
+  temperature        Float        @default(0.1)
+  precedence         AiPrecedence @default(AI_FIRST)
+  customSystemPrompt String?
+  isEnabled          Boolean      @default(true)
+  updatedAt          DateTime     @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+model AiEvaluation {
+  id                 String       @id @default(uuid())
+  tenantId           String
+  articleId          String
+  studyTypeKey       String
+  modelUsed          String
+  precedence         AiPrecedence
+  rawScore           Float
+  ceilingScore       Float
+  percentage         Float
+  criteriaScoresJson Json
+  summaryJson        Json
+  rawResponseJson    Json
+  evaluatedById      String
+  createdAt          DateTime     @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, articleId, createdAt])
+}
+
+model ReviewEvent {
+  id           String       @id @default(uuid())
+  tenantId     String
+  name         String
+  nameFa       String?
+  description  String?
+  aiPrecedence AiPrecedence @default(AI_FIRST)
+  isActive     Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stages ReviewStage[]
+
+  @@index([tenantId, isActive])
+}
+
+model ReviewStage {
+  id                 String         @id @default(uuid())
+  eventId            String
+  order              Int
+  name               String
+  nameFa             String?
+  targetRoleCode     String         @default("TRANSLATOR")
+  showAuthorIdentity Boolean        @default(false)
+  aiRevealPolicy     AiRevealPolicy @default(SHOW_AFTER_HUMAN_CHECK)
+  visibleFields      String[]       @default(["titleFa", "titleEn", "abstract", "keywords", "category"])
+  requirePreCheck    Boolean        @default(true)
+
+  event       ReviewEvent             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  assignments ReviewStageAssignment[]
+
+  @@index([eventId, order])
+}
+
+model ReviewStageAssignment {
+  id                   String    @id @default(uuid())
+  stageId              String
+  articleId            String
+  assigneeId           String
+  status               String    @default("PENDING")
+  firstPassCheckedAt   DateTime?
+  translatedTitleFa    String?
+  translatedAbstractFa String?
+  notes                String?
+  completedAt          DateTime?
+  createdAt            DateTime  @default(now())
+
+  stage   ReviewStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  article Article     @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([stageId, articleId, assigneeId])
+  @@index([assigneeId, status])
 }
 
 model EditorialDecision {

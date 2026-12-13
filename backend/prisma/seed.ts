@@ -20,6 +20,7 @@ const PERMISSIONS = [
   { code: 'article:decide', module: 'reviews', description: 'Record final editorial decision' },
   { code: 'review:invite', module: 'reviews', description: 'Invite and manage reviewers' },
   { code: 'review:submit', module: 'reviews', description: 'Accept/decline invitations and submit reviews' },
+  { code: 'stage:check', module: 'review-events', description: 'Perform translator/first-pass stage checks' },
   { code: 'ai:use', module: 'ai', description: 'Use optional AI assistant tools' },
 ];
 
@@ -69,7 +70,13 @@ const ROLES: Array<{ code: string; name: string; nameFa: string; perms: string[]
     code: 'REVIEWER',
     name: 'Reviewer',
     nameFa: 'داور',
-    perms: ['article:create', 'article:view_assigned', 'review:submit'],
+    perms: ['article:create', 'article:view_assigned', 'review:submit', 'stage:check'],
+  },
+  {
+    code: 'TRANSLATOR',
+    name: 'Translator / First-Pass Checker',
+    nameFa: 'مترجم / ارزیاب اولیه',
+    perms: ['article:create', 'article:view_assigned', 'stage:check'],
   },
   {
     code: 'AUTHOR',
@@ -181,6 +188,7 @@ async function main() {
       { email: 'editor@peerreview.local', firstName: 'Associate', lastName: 'Editor', firstNameFa: 'دبیر', lastNameFa: 'علمی', role: 'ASSOCIATE_EDITOR', global: false },
       { email: 'tech@peerreview.local', firstName: 'Technical', lastName: 'Editor', firstNameFa: 'ویراستار', lastNameFa: 'فنی', role: 'TECHNICAL_EDITOR', global: false },
       { email: 'reviewer@peerreview.local', firstName: 'Peer', lastName: 'Reviewer', firstNameFa: 'داور', lastNameFa: 'علمی', role: 'REVIEWER', global: false },
+      { email: 'translator@peerreview.local', firstName: 'Academic', lastName: 'Translator', firstNameFa: 'مترجم', lastNameFa: 'علمی', role: 'TRANSLATOR', global: false },
       { email: 'author@peerreview.local', firstName: 'Research', lastName: 'Author', firstNameFa: 'نویسنده', lastNameFa: 'پژوهشگر', role: 'AUTHOR', global: false },
     ];
 

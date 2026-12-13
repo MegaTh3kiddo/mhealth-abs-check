@@ -361,4 +361,107 @@ describe('Academic Peer Review Platform (E2E)', () => {
       .expect(201);
     expect(sweep2.body.remindersSent).toBe(0);
   });
+
+  it('enforces ReviewEvent field visibility, blind identity, and SHOW_AFTER_HUMAN_CHECK for TRANSLATOR', async () => {
+    const translatorToken = (await loginAs('translator@peerreview.local')).accessToken;
+    const translatorMe = await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${translatorToken}`)
+      .expect(200);
+
+    // Admin configures AI config (without exposing key)
+    const cfgRes = await request(app.getHttpServer())
+      .put('/api/v1/ai-evaluation/config')
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .set('x-tenant-id', tenantId)
+      .send({ precedence: 'AI_FIRST', model: 'gapgpt-deepseek-v4.1-flash', apiKey: 'sk-test-dummy-1234' })
+      .expect(200);
+    expect(cfgRes.body.hasApiKey).toBe(true);
+    expect(cfgRes.body.maskedApiKey).toBe('sk-••••••••••••');
+
+    // Create ReviewEvent + Stage with showAuthorIdentity: false & SHOW_AFTER_HUMAN_CHECK
+    const evRes = await request(app.getHttpServer())
+      .post('/api/v1/review-events')
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .set('x-tenant-id', tenantId)
+      .send({ name: 'MHealth Stage Gate', nameFa: 'رویداد بررسی سلامت همراه', aiPrecedence: 'AI_FIRST' })
+      .expect(201);
+
+    const stageRes = await request(app.getHttpServer())
+      .post(`/api/v1/review-events/${evRes.body.id}/stages`)
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .set('x-tenant-id', tenantId)
+      .send({
+        order: 1,
+        name: 'Translator First Pass',
+        nameFa: 'بررسی اولیه مترجم',
+        targetRoleCode: 'TRANSLATOR',
+        showAuthorIdentity: false,
+        aiRevealPolicy: 'SHOW_AFTER_HUMAN_CHECK',
+        visibleFields: ['titleFa', 'titleEn', 'abstract', 'authors'],
+      })
+      .expect(201);
+
+    // Create an article + seed an AiEvaluation record directly to test reveal gate
+    const artRes = await request(app.getHttpServer())
+      .post('/api/v1/articles')
+      .set('Authorization', `Bearer ${authorToken}`)
+      .set('x-tenant-id', tenantId)
+      .send({
+        title: 'Bilingual Visibility Test',
+        titleFa: 'آزمون نمایش فیلدها',
+        abstract: 'Testing stage visibility rules.',
+        articleType: 'Original Article',
+        authors: [
+          { order: 1, firstName: 'Hidden', lastName: 'Author', email: 'hidden@test.edu', isCorresponding: true },
+        ],
+      })
+      .expect(201);
+
+    await prisma.aiEvaluation.create({
+      data: {
+        tenantId,
+        articleId: artRes.body.id,
+        studyTypeKey: 'original',
+        modelUsed: 'gapgpt-deepseek-v4.1-flash',
+        precedence: 'AI_FIRST',
+        rawScore: 90,
+        ceilingScore: 100,
+        percentage: 90,
+        criteriaScoresJson: [{ title: 'Title', awarded_score: 3, max_score: 3 }],
+        summaryJson: {},
+        rawResponseJson: { total_score: 90 },
+        evaluatedById: translatorMe.body.id,
+      },
+    });
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/review-events/stages/${stageRes.body.id}/assign`)
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .set('x-tenant-id', tenantId)
+      .send({ articleIds: [artRes.body.id], assigneeIds: [translatorMe.body.id] })
+      .expect(201);
+
+    // Before check: author is hidden AND AI is locked
+    const tasksBefore = await request(app.getHttpServer())
+      .get('/api/v1/review-events/my-tasks')
+      .set('Authorization', `Bearer ${translatorToken}`)
+      .set('x-tenant-id', tenantId)
+      .expect(200);
+    const task = tasksBefore.body.find((t: any) => t.article.id === artRes.body.id);
+    expect(task.article.authors).toEqual([]);
+    expect(task.article.authorIdentityHidden).toBe(true);
+    expect(task.aiAccessState).toBe('LOCKED_UNTIL_CHECK');
+    expect(task.aiEvaluation).toBeNull();
+
+    // Complete first-pass check -> AI unlocks immediately while author stays hidden
+    const completeRes = await request(app.getHttpServer())
+      .post(`/api/v1/review-events/assignments/${task.assignmentId}/complete`)
+      .set('Authorization', `Bearer ${translatorToken}`)
+      .set('x-tenant-id', tenantId)
+      .send({ translatedTitleFa: 'عنوان ترجمه‌شده', notes: 'Checked terminology.' })
+      .expect(201);
+    expect(completeRes.body.aiAccessState).toBe('VISIBLE');
+    expect(completeRes.body.aiEvaluation.rawScore).toBe(90);
+  });
 });

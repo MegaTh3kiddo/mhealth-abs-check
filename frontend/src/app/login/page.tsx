@@ -26,6 +26,7 @@ const DEV_ACCOUNTS = [
   { label: 'Associate Editor', email: 'editor@peerreview.local' },
   { label: 'Technical Editor', email: 'tech@peerreview.local' },
   { label: 'Reviewer', email: 'reviewer@peerreview.local' },
+  { label: 'Translator', email: 'translator@peerreview.local' },
   { label: 'Author', email: 'author@peerreview.local' },
 ];
 

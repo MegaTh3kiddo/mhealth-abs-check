@@ -18,6 +18,8 @@ import { AuditModule } from './modules/audit/audit.module';
 import { LegacyImportModule } from './modules/legacy-import/legacy-import.module';
 import { RemindersModule } from './modules/reminders/reminders.module';
 import { CertificatesModule } from './modules/certificates/certificates.module';
+import { AiEvaluationModule } from './modules/ai-evaluation/ai-evaluation.module';
+import { ReviewEventsModule } from './modules/review-events/review-events.module';
 import { HealthController } from './health.controller';
 
 @Module({
@@ -40,6 +42,8 @@ import { HealthController } from './health.controller';
     LegacyImportModule,
     RemindersModule,
     CertificatesModule,
+    AiEvaluationModule,
+    ReviewEventsModule,
   ],
   controllers: [HealthController],
   providers: [

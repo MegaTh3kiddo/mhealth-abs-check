@@ -1,0 +1,114 @@
+export const MHEALTH_STUDY_TYPES: Record<string, { key: string; labelFa: string; maxScore: number }> = {
+  original: { key: 'original', labelFa: 'اریجینال (اصیل)', maxScore: 100 },
+  meta_analysis: { key: 'meta_analysis', labelFa: 'فراتحلیل (متا آنالیز)', maxScore: 80 },
+  systematic_review: { key: 'systematic_review', labelFa: 'مروری سیستماتیک (نظام‌مند)', maxScore: 75 },
+  scoping_review: { key: 'scoping_review', labelFa: 'مروری حوزه‌ای (اسکوپینگ)', maxScore: 71 },
+};
+
+const COMMON_HEAD = [
+  { id: 'title_study_type', section: 'عنوان', title: 'تطابق عنوان با راهنمای ارسال مقاله: بیان نوع مطالعه', maxScore: 3 },
+  { id: 'introduction', section: 'مقدمه', title: 'مقدمه (بیان اهمیت موضوع)', maxScore: 7 },
+];
+
+const COMMON_TAIL = [
+  { id: 'discussion_conclusion', section: 'نتیجه‌گیری و بحث', title: 'نتیجه‌گیری / بحث / تفسیر و بیان پیشنهادات', maxScore: 20 },
+  { id: 'keywords', section: 'کلیدواژه‌ها', title: 'کلید واژه', maxScore: 5 },
+];
+
+const REVIEW_METHODS = [
+  { id: 'rev_study_type', section: 'متد (جمع ۳۰)', title: 'نوع مطالعه: مروری سیستماتیک یا حوزه‌ای یا فراتحلیل', maxScore: 2 },
+  { id: 'rev_search_strategy', section: 'متد (جمع ۳۰)', title: 'سرچ استراتژی', maxScore: 5 },
+  { id: 'rev_databases', section: 'متد (جمع ۳۰)', title: 'منابع مورد جستجو', maxScore: 5 },
+  { id: 'rev_eligibility', section: 'متد (جمع ۳۰)', title: 'ضوابط ورود و خروج مقالات', maxScore: 5 },
+  { id: 'rev_checklist', section: 'متد (جمع ۳۰)', title: 'ذکر چک‌لیست (پریزما و...)', maxScore: 5 },
+  { id: 'rev_reviewers_count', section: 'متد (جمع ۳۰)', title: 'ذکر تعداد مرورگران مطالعات', maxScore: 3 },
+  { id: 'rev_ai_usage', section: 'متد (جمع ۳۰)', title: 'نوع هوش مصنوعی مورد استفاده (یا تصریح عدم استفاده/شفافیت)', maxScore: 5 },
+];
+
+const ORIGINAL_METHODS = [
+  { id: 'orig_study_design', section: 'متد (جمع ۳۰)', title: 'مطالعه اریجینال (طراحی و نوع مطالعه اصیل)', maxScore: 7 },
+  { id: 'orig_population', section: 'متد (جمع ۳۰)', title: 'جامعه آماری', maxScore: 2 },
+  { id: 'orig_sample_size', section: 'متد (جمع ۳۰)', title: 'حجم نمونه', maxScore: 3 },
+  { id: 'orig_sampling_method', section: 'متد (جمع ۳۰)', title: 'روش نمونه‌گیری', maxScore: 5 },
+  { id: 'orig_eligibility', section: 'متد (جمع ۳۰)', title: 'ضوابط ورود و خروج', maxScore: 2 },
+  { id: 'orig_tools', section: 'متد (جمع ۳۰)', title: 'ابزار مورد استفاده', maxScore: 3 },
+  { id: 'orig_procedure', section: 'متد (جمع ۳۰)', title: 'روش اجرا', maxScore: 5 },
+  { id: 'orig_statistics', section: 'متد (جمع ۳۰)', title: 'نرم‌افزار و روش آماری', maxScore: 3 },
+];
+
+const RESULTS_BY_TYPE: Record<string, Array<{ id: string; section: string; title: string; maxScore: number }>> = {
+  original: [
+    { id: 'orig_key_findings', section: 'نتایج / یافته‌ها (جمع ۳۵)', title: 'ذکر یافته‌های کلیدی با ارقام و درصد', maxScore: 15 },
+    { id: 'orig_stat_comparisons', section: 'نتایج / یافته‌ها (جمع ۳۵)', title: 'ذکر مقایسه‌های آماری مهم با فاصله اطمینان و پی‌والیو', maxScore: 20 },
+  ],
+  meta_analysis: [
+    { id: 'pico_p', section: 'نتایج / یافته‌ها (سقف ۱۵)', title: 'جمعیت مورد مطالعه (P)', maxScore: 2.5 },
+    { id: 'pico_i', section: 'نتایج / یافته‌ها (سقف ۱۵)', title: 'نوع مداخله (I)', maxScore: 2.5 },
+    { id: 'pico_c', section: 'نتایج / یافته‌ها (سقف ۱۵)', title: 'مقایسه (C)', maxScore: 2.5 },
+    { id: 'pico_o', section: 'نتایج / یافته‌ها (سقف ۱۵)', title: 'یافته‌ها (O)', maxScore: 2.5 },
+    { id: 'meta_stat', section: 'نتایج / یافته‌ها (سقف ۱۵)', title: 'فراتحلیل آماری', maxScore: 5 },
+  ],
+  systematic_review: [
+    { id: 'pico_p', section: 'نتایج / یافته‌ها (سقف ۱۰)', title: 'جمعیت مورد مطالعه (P)', maxScore: 2.5 },
+    { id: 'pico_i', section: 'نتایج / یافته‌ها (سقف ۱۰)', title: 'نوع مداخله (I)', maxScore: 2.5 },
+    { id: 'pico_c', section: 'نتایج / یافته‌ها (سقف ۱۰)', title: 'مقایسه (C)', maxScore: 2.5 },
+    { id: 'pico_o', section: 'نتایج / یافته‌ها (سقف ۱۰)', title: 'یافته‌ها (O)', maxScore: 2.5 },
+  ],
+  scoping_review: [
+    { id: 'pcc_p', section: 'نتایج / یافته‌ها (سقف ۶)', title: 'جمعیت (P)', maxScore: 1.5 },
+    { id: 'pcc_concept', section: 'نتایج / یافته‌ها (سقف ۶)', title: 'مفهوم (Concept)', maxScore: 1.5 },
+    { id: 'pcc_context', section: 'نتایج / یافته‌ها (سقف ۶)', title: 'زمینه (Context)', maxScore: 1.5 },
+    { id: 'pcc_sources', section: 'نتایج / یافته‌ها (سقف ۶)', title: 'منابع شواهد (Evidence sources)', maxScore: 1.5 },
+  ],
+};
+
+export function detectMHealthStudyType(declared?: string | null, title?: string | null, abstract?: string | null): string {
+  const match = (txt?: string | null) => {
+    const s = String(txt || '').replace(/ي/g, 'ی').replace(/ك/g, 'ک').toLowerCase();
+    if (!s) return null;
+    if (/meta-analysis|meta analysis|فراتحلیل|متا آنالیز|متاآنالیز/.test(s)) return 'meta_analysis';
+    if (/scoping review|مروری حوزه|اسکوپینگ/.test(s)) return 'scoping_review';
+    if (/systematic review|مروری نظام|مروری سیستماتیک|مرور نظام/.test(s)) return 'systematic_review';
+    if (/original|observational|trial|cohort|اصیل|اریجینال/.test(s)) return 'original';
+    return null;
+  };
+  return match(declared) || match(`${title || ''} ${abstract || ''}`) || 'original';
+}
+
+export function buildMHealthPrompt(article: any, studyTypeKey: string, customSystemPrompt?: string | null) {
+  const typeInfo = MHEALTH_STUDY_TYPES[studyTypeKey] || MHEALTH_STUDY_TYPES.original;
+  const methods = typeInfo.key === 'original' ? ORIGINAL_METHODS : REVIEW_METHODS;
+  const results = RESULTS_BY_TYPE[typeInfo.key];
+  const criteria = [...COMMON_HEAD, ...methods, ...results, ...COMMON_TAIL];
+
+  const criteriaSpec = criteria
+    .map((c, i) => `${i + 1}. id="${c.id}" | بخش="${c.section}" | معیار="${c.title}" | سقف نمره=${c.maxScore}`)
+    .join('\n');
+
+  const systemPrompt =
+    customSystemPrompt?.trim() ||
+    [
+      'شما داور علمی ارشد کنگره سلامت همراه هستید.',
+      'وظیفه شما ارزیابی دقیق چکیده ارسالی بر اساس «چک‌لیست داوری چکیده‌های ارسالی» و بازگرداندن خروجی صرفاً در قالب JSON معتبر است.',
+      'قوانین مهم:',
+      '1. فقط و فقط یک آبجکت JSON معتبر برگردانید.',
+      '2. برای هر معیار در criteria_scores، نمره awarded_score باید بین 0 تا max_score همان معیار باشد.',
+      '3. اگر موردی در چکیده ذکر نشده، نمره 0 و status="missing" بدهید.',
+      '4. مقدار total_score باید برابر با مجموع دقیق awarded_score تمام معیارها و حداکثر برابر با ceiling_score باشد.',
+    ].join('\n');
+
+  const userPrompt = [
+    `نوع مطالعه مبنای داوری: ${typeInfo.labelFa} (key=${typeInfo.key}, سقف نمره=${typeInfo.maxScore})`,
+    `کد مقاله: ${article.trackingCode}`,
+    `عنوان فارسی: ${article.titleFa || '-'}`,
+    `عنوان لاتین: ${article.title || '-'}`,
+    `متن چکیده:\n${article.abstract}`,
+    '',
+    'معیارهای دقیق چک‌لیست:',
+    criteriaSpec,
+    '',
+    `JSON خروجی مورد انتظار با فیلدهای: article_code, study_type, criteria_scores ([{id, section, title, max_score, awarded_score, status, reason, evidence}]), total_score, ceiling_score (${typeInfo.maxScore}), percentage, summary ({strengths, weaknesses, recommendations, overall_decision}).`,
+  ].join('\n');
+
+  return { systemPrompt, userPrompt, typeInfo };
+}
