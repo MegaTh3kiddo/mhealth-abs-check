@@ -463,7 +463,14 @@ export default function ReviewEventsPage() {
                         {fa ? `مرحله ${st.order}: ${st.nameFa || st.name}` : `Stage ${st.order}: ${st.name}`}
                       </div>
                       <div className="text-[11px] text-slate-500">
-                        {fa ? 'فیلدهای مجاز:' : 'Visible:'} {(st.visibleFields || []).join(', ')} •{' '}
+                        {fa ? 'فیلدهای مجاز:' : 'Visible:'}{' '}
+                        {(st.visibleFields || [])
+                          .map((k: string) => {
+                            const opt = FIELD_OPTIONS.find((o) => o.key === k);
+                            return opt ? (fa ? opt.fa : opt.en) : k;
+                          })
+                          .join('، ')}{' '}
+                        •{' '}
                         {fa ? 'حداقل داور:' : 'Min Reviewers:'} {st.minRequiredReviewers} •{' '}
                         {fa ? 'تخصیص‌ها:' : 'Assignments:'} {st._count?.assignments || 0}
                       </div>

@@ -190,8 +190,9 @@ export default function ArticleDetailPage() {
                     <Badge tone={f.scanStatus === 'CLEAN' ? 'success' : f.scanStatus === 'INFECTED' ? 'danger' : 'warning'}>
                       {f.scanStatus}
                     </Badge>
+                    <Badge tone="neutral">{f.kind}</Badge>
                     <Button variant="outline" size="sm" onClick={() => void downloadFile(f.id)}>
-                      {fa ? 'دانلود' : 'Download'}: {f.originalName}
+                      {fa ? 'دانلود' : 'Download'}: {f.title ? `${f.title} (${f.originalName})` : f.originalName}
                     </Button>
                     {f.mimeType === 'application/pdf' && (
                       <Button variant="secondary" size="sm" onClick={() => void previewPdf(f.id)}>

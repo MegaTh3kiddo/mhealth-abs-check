@@ -14,6 +14,8 @@ export default function SubmitArticlePage() {
   const [categories, setCategories] = useState<Array<{ id: string; name: string; nameFa?: string }>>([]);
   const [draftId, setDraftId] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [fileTitle, setFileTitle] = useState('');
+  const [fileKind, setFileKind] = useState('ANONYMOUS_MANUSCRIPT');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
@@ -81,7 +83,8 @@ export default function SubmitArticlePage() {
       const id = await saveDraft();
       if (file) {
         const fd = new FormData();
-        fd.append('kind', 'ANONYMOUS_MANUSCRIPT');
+        fd.append('kind', fileKind);
+        if (fileTitle.trim()) fd.append('title', fileTitle.trim());
         fd.append('file', file);
         await apiFetch(`/articles/${id}/files`, { method: 'POST', body: fd });
       }
@@ -252,8 +255,29 @@ export default function SubmitArticlePage() {
 
         {step === 4 && (
           <div className="space-y-3">
-            <label className="mb-1 block text-xs font-semibold">{fa ? 'فایل مقاله بدون نام نویسنده (PDF / DOCX)' : 'Anonymous Manuscript (PDF / DOCX)'}</label>
-            <Input type="file" accept=".pdf,.doc,.docx" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold">{fa ? 'عنوان فایل' : 'File Title'}</label>
+                <Input
+                  placeholder={fa ? 'مثلاً متن کامل بدون نام نویسنده' : 'e.g. Blinded Full Manuscript'}
+                  value={fileTitle}
+                  onChange={(e) => setFileTitle(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">{fa ? 'نوع فایل' : 'File Type'}</label>
+                <Select value={fileKind} onChange={(e) => setFileKind(e.target.value)}>
+                  <option value="ANONYMOUS_MANUSCRIPT">{fa ? 'نسخه بدون نام نویسنده (داوری)' : 'Anonymous Manuscript'}</option>
+                  <option value="MAIN_MANUSCRIPT">{fa ? 'نسخه اصلی با نام نویسندگان' : 'Main Manuscript'}</option>
+                  <option value="COVER_LETTER">{fa ? 'نامه همراه (Cover Letter)' : 'Cover Letter'}</option>
+                  <option value="SUPPLEMENTARY">{fa ? 'فایل پیوست / مکمل' : 'Supplementary File'}</option>
+                </Select>
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">{fa ? 'انتخاب فایل (PDF / DOCX)' : 'Select File (PDF / DOCX)'}</label>
+              <Input type="file" accept=".pdf,.doc,.docx" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+            </div>
           </div>
         )}
 

@@ -134,9 +134,10 @@ export class ArticlesController {
     @Param('id') id: string,
     @CurrentUser('userId') userId: string,
     @Body('kind') kind: FileKind,
+    @Body('title') title: string | undefined,
     @UploadedFile() file: Express.Multer.File,
   ) {
-    return this.articles.uploadFile(tenantId!, id, userId, kind || FileKind.ANONYMOUS_MANUSCRIPT, file);
+    return this.articles.uploadFile(tenantId!, id, userId, kind || FileKind.ANONYMOUS_MANUSCRIPT, file, title);
   }
 
   @Get(':id/files/:fileId/download')

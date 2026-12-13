@@ -447,6 +447,7 @@ export class ArticlesService {
     userId: string,
     kind: FileKind,
     file: Express.Multer.File,
+    title?: string,
   ) {
     const article = await this.prisma.article.findFirst({
       where: { id: articleId, tenantId },
@@ -470,6 +471,7 @@ export class ArticlesService {
         versionId: article.versions[0]?.id || null,
         uploadedById: userId,
         kind,
+        title: title?.trim() || null,
         originalName: safeName,
         storageKey: uploaded.storageKey,
         mimeType: uploaded.mimeType,
