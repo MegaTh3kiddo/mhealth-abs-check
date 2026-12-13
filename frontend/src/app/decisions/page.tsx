@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, CheckCircle2, FileText, Scale } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ExternalLink, FileText, Scale } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { labelDecision } from '@/i18n/dictionaries';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -86,8 +87,9 @@ export default function DecisionCenterPage() {
       sortable: true,
       sortValue: (r) => r.trackingCode,
       render: (r) => (
-        <Link href={`/articles/${r.id}`} className="ds-code font-medium text-primary hover:underline">
-          {r.trackingCode}
+        <Link href={`/articles/${r.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 ds-code font-medium text-primary hover:underline">
+          <span>{r.trackingCode}</span>
+          <ExternalLink className="h-3 w-3" />
         </Link>
       ),
     },
@@ -205,6 +207,33 @@ export default function DecisionCenterPage() {
           ? 'تمایز شاخص‌ها: «میانگین خام» بر اساس سقف هر نوع مطالعه (۱۰۰/۸۰/۷۵/۷۱) است و «نمره نرمال» برای مقایسه هم‌تراز در مقیاس ۱۰۰ محاسبه می‌شود.'
           : 'Raw averages reflect each study checklist ceiling (100/80/75/71); normalized scores align comparisons to 100.'}
       </Alert>
+
+      {filtered.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{fa ? 'توزیع نمرات نرمال‌شده مقالات' : 'Normalized Score Distribution'}</CardTitle>
+          </CardHeader>
+          <CardContent className="h-52">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={[
+                  { range: '0–49', count: filtered.filter((r) => (r.normalizedScoreAvg || 0) < 50).length },
+                  { range: '50–69', count: filtered.filter((r) => (r.normalizedScoreAvg || 0) >= 50 && (r.normalizedScoreAvg || 0) < 70).length },
+                  { range: '70–84', count: filtered.filter((r) => (r.normalizedScoreAvg || 0) >= 70 && (r.normalizedScoreAvg || 0) < 85).length },
+                  { range: '85–100', count: filtered.filter((r) => (r.normalizedScoreAvg || 0) >= 85).length },
+                ]}
+                margin={{ top: 6, right: 8, left: 0, bottom: 4 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--chart-grid))" vertical={false} />
+                <XAxis dataKey="range" tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={{ backgroundColor: 'hsl(var(--surface))', borderColor: 'hsl(var(--border))', borderRadius: '8px', fontSize: '12px' }} />
+                <Bar name={fa ? 'تعداد مقاله' : 'Articles'} dataKey="count" fill="hsl(var(--chart-1))" radius={[4, 4, 0, 0]} maxBarSize={48} />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      )}
 
       <DataTable
         data={filtered}

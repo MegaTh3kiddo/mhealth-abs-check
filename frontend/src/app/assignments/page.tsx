@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { ExternalLink } from 'lucide-react';
 import { labelStatus } from '@/i18n/dictionaries';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -165,7 +166,12 @@ export default function AssignmentsPage() {
                       />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <Link href={`/articles/${a.id}`} className="ds-code font-medium text-primary hover:underline">
+                          <Link
+                            href={`/articles/${a.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="ds-code font-medium text-primary hover:underline"
+                          >
                             {a.trackingCode}
                           </Link>
                           <span className="truncate text-sm font-medium text-foreground">{fa ? a.titleFa || a.title : a.title}</span>
@@ -173,7 +179,19 @@ export default function AssignmentsPage() {
                         <div className="mt-0.5 text-xs text-muted-foreground">{a.articleType}</div>
                       </div>
                     </label>
-                    <StatusBadge status={a.status} label={labelStatus(a.status, lang)} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/articles/${a.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={fa ? 'باز کردن مقاله در تب جدید' : 'Open article in new tab'}
+                        className="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary-soft"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        <span>{fa ? 'باز کردن' : 'Open'}</span>
+                      </Link>
+                      <StatusBadge status={a.status} label={labelStatus(a.status, lang)} />
+                    </div>
                   </div>
 
                   {assignments.length > 0 && (

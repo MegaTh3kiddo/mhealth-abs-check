@@ -15,7 +15,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { labelStatus } from '@/i18n/dictionaries';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -64,6 +64,20 @@ export default function DashboardPage() {
   const displayName = fa
     ? `${user?.firstNameFa || user?.firstName} ${user?.lastNameFa || user?.lastName}`
     : `${user?.firstName} ${user?.lastName}`;
+
+  const studyTypeData = (data?.studyTypeBreakdown || []).map((item: any) => ({
+    name: item.studyType,
+    value: item.count,
+  }));
+  const workloadData = data?.reviewerWorkload || [];
+  const CHART_COLORS = [
+    'hsl(var(--chart-1))',
+    'hsl(var(--chart-2))',
+    'hsl(var(--chart-3))',
+    'hsl(var(--chart-4))',
+    'hsl(var(--chart-5))',
+    'hsl(var(--chart-6))',
+  ];
 
   const chartData = (data?.statusBreakdown || []).map((item: any) => ({
     name: labelStatus(item.status, lang),
@@ -296,6 +310,79 @@ export default function DashboardPage() {
               </CardContent>
             </Card>
           </div>
+
+          {isAdminOrEditor && (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <Card className="lg:col-span-5">
+                <CardHeader>
+                  <CardTitle>{fa ? 'توزیع نوع مطالعه مقالات' : 'Submissions by Study Type'}</CardTitle>
+                </CardHeader>
+                <CardContent className="h-72">
+                  {studyTypeData.length ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={studyTypeData}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={52}
+                          outerRadius={82}
+                          paddingAngle={3}
+                        >
+                          {studyTypeData.map((_: any, idx: number) => (
+                            <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: 'hsl(var(--surface))',
+                            borderColor: 'hsl(var(--border))',
+                            borderRadius: '8px',
+                            fontSize: '12px',
+                          }}
+                        />
+                        <Legend wrapperStyle={{ fontSize: '11px' }} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <EmptyState title={t.common.noData} className="h-full border-0 bg-transparent" />
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card className="lg:col-span-7">
+                <CardHeader>
+                  <CardTitle>{fa ? 'بار کاری داوران در برابر ظرفیت' : 'Reviewer Workload vs Capacity'}</CardTitle>
+                </CardHeader>
+                <CardContent className="h-72">
+                  {workloadData.length ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={workloadData} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--chart-grid))" vertical={false} />
+                        <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: 'hsl(var(--surface))',
+                            borderColor: 'hsl(var(--border))',
+                            borderRadius: '8px',
+                            fontSize: '12px',
+                          }}
+                        />
+                        <Legend wrapperStyle={{ fontSize: '11px' }} />
+                        <Bar name={fa ? 'داوری فعال' : 'Active'} dataKey="active" fill="hsl(var(--chart-1))" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                        <Bar name={fa ? 'سقف ظرفیت' : 'Capacity'} dataKey="capacity" fill="hsl(var(--chart-2))" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <EmptyState title={t.common.noData} className="h-full border-0 bg-transparent" />
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          )}
         </>
       )}
     </div>

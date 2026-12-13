@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsArray, IsBoolean, IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsArray, IsBoolean, IsEmail, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { TenantId } from '../../common/decorators/tenant.decorator';
@@ -38,6 +38,11 @@ class SetActiveDto {
   @IsBoolean() isActive: boolean;
 }
 
+class AdminUpdateUserDto extends UpdateProfileDto {
+  @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @IsInt() @Min(1) maxAssignments?: number;
+}
+
 @ApiTags('Users')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -64,6 +69,18 @@ export class UsersController {
   @Patch('me/profile')
   updateMyProfile(@CurrentUser('userId') userId: string, @Body() body: UpdateProfileDto) {
     return this.users.updateMyProfile(userId, body as Record<string, unknown>);
+  }
+
+  @Get(':id/overview')
+  @RequirePermissions('users:manage')
+  getUserOverview(@Param('id') id: string) {
+    return this.users.getUserOverview(id);
+  }
+
+  @Patch(':id')
+  @RequirePermissions('users:manage')
+  adminUpdateUser(@Param('id') id: string, @Body() dto: AdminUpdateUserDto, @CurrentUser() actor: AuthUser) {
+    return this.users.adminUpdateUser(id, dto, actor);
   }
 
   @Patch(':id/status')

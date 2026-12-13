@@ -90,6 +90,13 @@ export class UsersService {
               tenant: { select: { id: true, name: true, slug: true } },
             },
           },
+          _count: {
+            select: {
+              submittedArticles: true,
+              reviewAssignments: true,
+              reviewerInvitations: true,
+            },
+          },
         },
         orderBy: { createdAt: 'desc' },
       }),
@@ -136,6 +143,153 @@ export class UsersService {
         preferredLang: true,
       },
     });
+  }
+
+  async getUserOverview(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        firstNameFa: true,
+        lastNameFa: true,
+        university: true,
+        organizationName: true,
+        discipline: true,
+        orcid: true,
+        degree: true,
+        isActive: true,
+        isEmailVerified: true,
+        createdAt: true,
+        reviewerProfile: true,
+        userRoles: {
+          include: {
+            role: { select: { id: true, code: true, name: true, nameFa: true } },
+            tenant: { select: { id: true, name: true, nameFa: true, slug: true } },
+          },
+        },
+        submittedArticles: {
+          select: { id: true, trackingCode: true, title: true, titleFa: true, status: true, articleType: true, updatedAt: true },
+          orderBy: { updatedAt: 'desc' },
+          take: 25,
+        },
+        reviewAssignments: {
+          select: {
+            id: true,
+            dueDate: true,
+            completedAt: true,
+            isReplaced: true,
+            round: {
+              select: {
+                roundNumber: true,
+                article: { select: { id: true, trackingCode: true, title: true, titleFa: true, status: true } },
+              },
+            },
+            review: { select: { rawScore: true, normalizedScore: true, recommendation: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 25,
+        },
+        reviewerInvitations: {
+          select: {
+            id: true,
+            status: true,
+            dueDate: true,
+            round: {
+              select: {
+                article: { select: { id: true, trackingCode: true, title: true, titleFa: true } },
+              },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 25,
+        },
+      },
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    const stageAssignments = await this.prisma.reviewStageAssignment.findMany({
+      where: { assigneeId: userId },
+      select: {
+        id: true,
+        status: true,
+        humanScore: true,
+        recommendation: true,
+        completedAt: true,
+        stage: { select: { name: true, nameFa: true, order: true, event: { select: { name: true, nameFa: true } } } },
+        article: { select: { id: true, trackingCode: true, title: true, titleFa: true, status: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 25,
+    });
+
+    return { ...user, stageAssignments };
+  }
+
+  async adminUpdateUser(
+    userId: string,
+    data: {
+      firstName?: string;
+      lastName?: string;
+      firstNameFa?: string;
+      lastNameFa?: string;
+      university?: string;
+      organizationName?: string;
+      discipline?: string;
+      orcid?: string;
+      degree?: string;
+      isActive?: boolean;
+      maxAssignments?: number;
+    },
+    actor?: AuthUser,
+  ) {
+    const existing = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { userRoles: { include: { role: true } } },
+    });
+    if (!existing) throw new NotFoundException('User not found');
+
+    const targetIsSuperAdmin = existing.userRoles.some((ur) => ur.role.code === 'SUPER_ADMIN');
+    if (targetIsSuperAdmin && !actor?.isSuperAdmin) {
+      throw new ForbiddenException('Only Super Admin can modify a Super Admin account');
+    }
+
+    const { maxAssignments, ...userData } = data;
+    const patch: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(userData)) {
+      if (v !== undefined) patch[k] = v;
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: patch,
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        firstNameFa: true,
+        lastNameFa: true,
+        university: true,
+        organizationName: true,
+        discipline: true,
+        orcid: true,
+        degree: true,
+        isActive: true,
+      },
+    });
+
+    if (typeof maxAssignments === 'number' && maxAssignments >= 1) {
+      await this.prisma.reviewerProfile.upsert({
+        where: { userId },
+        update: { maxConcurrent: maxAssignments },
+        create: { userId, maxConcurrent: maxAssignments },
+      });
+    }
+
+    return updated;
   }
 
   async setUserActive(userId: string, isActive: boolean, actor?: AuthUser) {

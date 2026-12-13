@@ -1,10 +1,14 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { ExternalLink, Trash2, UserCog } from 'lucide-react';
+import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
+import { labelStatus } from '@/i18n/dictionaries';
 import { apiFetch, getApiBaseUrl, getStoredTokens } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { ExcelImportWizard } from '@/components/ExcelImportWizard';
-import { Alert, Badge, Button, Card, CardContent, CardHeader, Input, PageHeader, Select, Tabs, Textarea } from '@/components/ui';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, FormField, Input, Modal, PageHeader, SearchInput, Select, StatusBadge, Switch, Tabs, Textarea } from '@/components/ui';
 
 type TabKey = 'users' | 'rbac' | 'tenants' | 'forms' | 'automations' | 'templates' | 'reports' | 'system';
 
@@ -52,6 +56,65 @@ export default function AdminPage() {
   const activeTenant = tenants.find((t) => t.id === activeTenantId);
   const fa = lang === 'fa';
   const [assignRoleMap, setAssignRoleMap] = useState<Record<string, string>>({});
+  const [userSearch, setUserSearch] = useState('');
+  const [inspectUser, setInspectUser] = useState<any>(null);
+  const [inspectTab, setInspectTab] = useState<'profile' | 'articles' | 'reviews' | 'stages'>('profile');
+  const [userEditForm, setUserEditForm] = useState<any>({});
+  const [savingUser, setSavingUser] = useState(false);
+
+  const openUserInspector = async (u: any) => {
+    setInspectTab('profile');
+    try {
+      const ov = await apiFetch<any>(`/users/${u.id}/overview`);
+      setInspectUser(ov);
+      setUserEditForm({
+        firstName: ov.firstName || '',
+        lastName: ov.lastName || '',
+        firstNameFa: ov.firstNameFa || '',
+        lastNameFa: ov.lastNameFa || '',
+        university: ov.university || '',
+        discipline: ov.discipline || '',
+        orcid: ov.orcid || '',
+        isActive: ov.isActive,
+        maxAssignments: ov.reviewerProfile?.maxConcurrent ?? 4,
+      });
+    } catch (e: any) {
+      setErr(e.message || 'Failed to load user overview');
+    }
+  };
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter(
+      (u) =>
+        (u.email || '').toLowerCase().includes(q) ||
+        (u.firstName || '').toLowerCase().includes(q) ||
+        (u.lastName || '').toLowerCase().includes(q) ||
+        (u.firstNameFa || '').toLowerCase().includes(q) ||
+        (u.lastNameFa || '').toLowerCase().includes(q),
+    );
+  }, [users, userSearch]);
+
+  const roleChartData = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const u of users) {
+      for (const ur of u.userRoles || []) {
+        const label = fa ? ur.role?.nameFa || ur.role?.code : ur.role?.code;
+        if (label) counts[label] = (counts[label] || 0) + 1;
+      }
+    }
+    return Object.entries(counts).map(([name, value]) => ({ name, value }));
+  }, [users, fa]);
+
+  const CHART_COLORS = [
+    'hsl(var(--chart-1))',
+    'hsl(var(--chart-2))',
+    'hsl(var(--chart-3))',
+    'hsl(var(--chart-4))',
+    'hsl(var(--chart-5))',
+    'hsl(var(--chart-6))',
+  ];
 
   const loadAll = async () => {
     setErr('');
@@ -194,81 +257,310 @@ export default function AdminPage() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <h2 className="text-sm font-bold">{fa ? `فهرست کاربران (${users.length})` : `Users Directory (${users.length})`}</h2>
-            </CardHeader>
-            <CardContent className="overflow-x-auto">
-              <table className="w-full text-start text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800">
-                    <th className="py-2 text-start">{fa ? 'ایمیل' : 'Email'}</th>
-                    <th className="py-2 text-start">{fa ? 'نام و نام خانوادگی' : 'Name'}</th>
-                    <th className="py-2 text-start">{fa ? 'نقش‌ها' : 'Roles'}</th>
-                    <th className="py-2 text-start">{fa ? 'وضعیت' : 'Status'}</th>
-                    <th className="py-2 text-start">{fa ? 'عملیات و تخصیص نقش' : 'Actions & Assign Role'}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {users.map((u) => (
-                    <tr key={u.id} className="border-b border-slate-100 dark:border-slate-800">
-                      <td className="py-2 font-mono">{u.email}</td>
-                      <td className="py-2">{u.firstName} {u.lastName}</td>
-                      <td className="py-2">{u.userRoles.map((ur: any) => (fa ? ur.role.nameFa : ur.role.code)).join('، ')}</td>
-                      <td className="py-2">
-                        <Badge tone={u.isActive ? 'success' : 'danger'}>{u.isActive ? (fa ? 'فعال' : 'Active') : (fa ? 'غیرفعال' : 'Inactive')}</Badge>
-                      </td>
-                      <td className="flex flex-wrap items-center gap-1.5 py-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={async () => {
-                            await apiFetch(`/users/${u.id}/status`, {
-                              method: 'PATCH',
-                              body: JSON.stringify({ isActive: !u.isActive }),
-                            });
-                            notify(fa ? `وضعیت ${u.email} تغییر یافت` : `Updated status for ${u.email}`);
-                            await loadAll();
-                          }}
-                        >
-                          {u.isActive ? (fa ? 'غیرفعال‌سازی' : 'Deactivate') : (fa ? 'فعال‌سازی' : 'Activate')}
-                        </Button>
-                        {roles.length > 0 && (
-                          <>
-                            <Select
-                              className="w-36"
-                              value={assignRoleMap[u.id] || ''}
-                              onChange={(e) => setAssignRoleMap({ ...assignRoleMap, [u.id]: e.target.value })}
-                            >
-                              <option value="">{fa ? 'افزودن نقش...' : 'Add Role...'}</option>
-                              {roles.map((r) => (
-                                <option key={r.id} value={r.id}>{fa ? r.nameFa : r.code}</option>
-                              ))}
-                            </Select>
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={!assignRoleMap[u.id]}
-                              onClick={async () => {
-                                await apiFetch('/rbac/user-roles', {
-                                  method: 'POST',
-                                  body: JSON.stringify({ userId: u.id, roleId: assignRoleMap[u.id], tenantId: activeTenantId }),
-                                });
-                                notify(fa ? `نقش جدید به ${u.email} تخصیص داده شد` : `Assigned role to ${u.email}`);
-                                await loadAll();
-                              }}
-                            >
-                              {fa ? 'تخصیص' : 'Assign'}
-                            </Button>
-                          </>
-                        )}
-                      </td>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <Card className="lg:col-span-4">
+              <CardHeader>
+                <h2 className="text-sm font-bold">{fa ? 'توزیع نقش‌های کاربران' : 'User Role Distribution'}</h2>
+              </CardHeader>
+              <CardContent className="h-60">
+                {roleChartData.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie data={roleChartData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={42} outerRadius={70} paddingAngle={3}>
+                        {roleChartData.map((_, idx) => (
+                          <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip contentStyle={{ backgroundColor: 'hsl(var(--surface))', borderColor: 'hsl(var(--border))', borderRadius: '8px', fontSize: '12px' }} />
+                      <Legend wrapperStyle={{ fontSize: '11px' }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <p className="py-12 text-center text-xs text-muted-foreground">{fa ? 'داده‌ای نیست' : 'No data'}</p>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="lg:col-span-8">
+              <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold">{fa ? `فهرست کاربران (${filteredUsers.length})` : `Users Directory (${filteredUsers.length})`}</h2>
+                <SearchInput
+                  className="w-full sm:w-64"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  onClear={() => setUserSearch('')}
+                  placeholder={fa ? 'جستجوی ایمیل یا نام...' : 'Search email or name...'}
+                />
+              </CardHeader>
+              <CardContent className="overflow-x-auto">
+                <table className="w-full text-start text-xs">
+                  <thead>
+                    <tr className="border-b border-border text-muted-foreground">
+                      <th className="py-2 text-start">{fa ? 'کاربر' : 'User'}</th>
+                      <th className="py-2 text-start">{fa ? 'نقش‌ها' : 'Roles'}</th>
+                      <th className="py-2 text-center">{fa ? 'پرونده / داوری' : 'Articles / Reviews'}</th>
+                      <th className="py-2 text-start">{fa ? 'وضعیت' : 'Status'}</th>
+                      <th className="py-2 text-start">{fa ? 'عملیات و مدیریت' : 'Actions'}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </CardContent>
-          </Card>
+                  </thead>
+                  <tbody>
+                    {filteredUsers.map((u) => (
+                      <tr key={u.id} className="border-b border-border/60 hover:bg-surface-muted/40">
+                        <td className="py-2.5">
+                          <div className="font-semibold text-foreground">{u.firstNameFa || u.firstName} {u.lastNameFa || u.lastName}</div>
+                          <div className="ds-code text-muted-foreground">{u.email}</div>
+                        </td>
+                        <td className="py-2.5">
+                          <div className="flex flex-wrap gap-1">
+                            {u.userRoles.map((ur: any) => (
+                              <Badge key={ur.id} tone="neutral">{fa ? ur.role.nameFa : ur.role.code}</Badge>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="py-2.5 text-center tabular-nums">
+                          <Badge tone="info">{u._count?.submittedArticles ?? 0} / {u._count?.reviewAssignments ?? 0}</Badge>
+                        </td>
+                        <td className="py-2.5">
+                          <Badge tone={u.isActive ? 'success' : 'danger'}>{u.isActive ? (fa ? 'فعال' : 'Active') : (fa ? 'غیرفعال' : 'Inactive')}</Badge>
+                        </td>
+                        <td className="flex flex-wrap items-center gap-1.5 py-2.5">
+                          <Button size="sm" variant="primary" onClick={() => void openUserInspector(u)}>
+                            <UserCog className="h-3.5 w-3.5" />
+                            {fa ? 'پرونده و ویرایش' : 'Inspect / Edit'}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={async () => {
+                              await apiFetch(`/users/${u.id}/status`, {
+                                method: 'PATCH',
+                                body: JSON.stringify({ isActive: !u.isActive }),
+                              });
+                              notify(fa ? `وضعیت ${u.email} تغییر یافت` : `Updated status for ${u.email}`);
+                              await loadAll();
+                            }}
+                          >
+                            {u.isActive ? (fa ? 'غیرفعال‌سازی' : 'Deactivate') : (fa ? 'فعال‌سازی' : 'Activate')}
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Full User Edit & Workload Inspection Modal */}
+          <Modal
+            open={Boolean(inspectUser)}
+            onClose={() => setInspectUser(null)}
+            title={inspectUser ? `${inspectUser.firstNameFa || inspectUser.firstName} ${inspectUser.lastNameFa || inspectUser.lastName} (${inspectUser.email})` : ''}
+            description={fa ? 'ویرایش مشخصات، مدیریت نقش‌ها و مشاهده تمام مقالات و داوری‌های در دست کاربر' : 'Edit profile, manage roles, and inspect assigned articles and reviews'}
+            size="xl"
+          >
+            {inspectUser && (
+              <div className="space-y-4">
+                <Tabs
+                  activeKey={inspectTab}
+                  onChange={(k) => setInspectTab(k as any)}
+                  items={[
+                    { key: 'profile', label: fa ? 'مشخصات و نقش‌ها' : 'Profile & Roles' },
+                    { key: 'articles', label: fa ? 'مقالات ارسالی' : 'Submitted Articles', count: inspectUser.submittedArticles?.length || 0 },
+                    { key: 'reviews', label: fa ? 'داوری‌های علمی' : 'Peer Reviews', count: inspectUser.reviewAssignments?.length || 0 },
+                    { key: 'stages', label: fa ? 'مراحل بررسی / ترجمه' : 'Stage Tasks', count: inspectUser.stageAssignments?.length || 0 },
+                  ]}
+                />
+
+                {inspectTab === 'profile' && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <FormField label={fa ? 'نام (لاتین)' : 'First Name'}>
+                        <Input value={userEditForm.firstName || ''} onChange={(e) => setUserEditForm({ ...userEditForm, firstName: e.target.value })} />
+                      </FormField>
+                      <FormField label={fa ? 'نام خانوادگی (لاتین)' : 'Last Name'}>
+                        <Input value={userEditForm.lastName || ''} onChange={(e) => setUserEditForm({ ...userEditForm, lastName: e.target.value })} />
+                      </FormField>
+                      <FormField label={fa ? 'نام (فارسی)' : 'First Name (FA)'}>
+                        <Input value={userEditForm.firstNameFa || ''} onChange={(e) => setUserEditForm({ ...userEditForm, firstNameFa: e.target.value })} />
+                      </FormField>
+                      <FormField label={fa ? 'نام خانوادگی (فارسی)' : 'Last Name (FA)'}>
+                        <Input value={userEditForm.lastNameFa || ''} onChange={(e) => setUserEditForm({ ...userEditForm, lastNameFa: e.target.value })} />
+                      </FormField>
+                      <FormField label={fa ? 'دانشگاه / سازمان' : 'University'}>
+                        <Input value={userEditForm.university || ''} onChange={(e) => setUserEditForm({ ...userEditForm, university: e.target.value })} />
+                      </FormField>
+                      <FormField label={fa ? 'رشته تخصصی' : 'Discipline'}>
+                        <Input value={userEditForm.discipline || ''} onChange={(e) => setUserEditForm({ ...userEditForm, discipline: e.target.value })} />
+                      </FormField>
+                      <FormField label="ORCID">
+                        <Input dir="ltr" value={userEditForm.orcid || ''} onChange={(e) => setUserEditForm({ ...userEditForm, orcid: e.target.value })} />
+                      </FormField>
+                      <FormField label={fa ? 'سقف داوری همزمان' : 'Max Reviewer Capacity'}>
+                        <Input type="number" min={1} max={50} value={userEditForm.maxAssignments ?? 5} onChange={(e) => setUserEditForm({ ...userEditForm, maxAssignments: Number(e.target.value) })} />
+                      </FormField>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/40 p-3">
+                      <Switch
+                        checked={Boolean(userEditForm.isActive)}
+                        onCheckedChange={(v) => setUserEditForm({ ...userEditForm, isActive: v })}
+                        label={fa ? 'حساب کاربری فعال باشد' : 'Account Active'}
+                      />
+                      <Button
+                        loading={savingUser}
+                        onClick={async () => {
+                          setSavingUser(true);
+                          try {
+                            await apiFetch(`/users/${inspectUser.id}`, { method: 'PATCH', body: JSON.stringify(userEditForm) });
+                            notify(fa ? 'اطلاعات کاربر بروزرسانی شد' : 'User profile updated');
+                            await loadAll();
+                            await openUserInspector(inspectUser);
+                          } catch (e: any) {
+                            setErr(e.message);
+                          } finally {
+                            setSavingUser(false);
+                          }
+                        }}
+                      >
+                        {fa ? 'ذخیره تغییرات کاربر' : 'Save User Changes'}
+                      </Button>
+                    </div>
+
+                    {/* Roles Management */}
+                    <div className="space-y-2 border-t border-border pt-3">
+                      <div className="text-xs font-semibold text-foreground">{fa ? 'نقش‌های فعلی کاربر:' : 'Assigned Roles:'}</div>
+                      <div className="flex flex-wrap gap-2">
+                        {(inspectUser.userRoles || []).map((ur: any) => (
+                          <span key={ur.id} className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-muted px-2.5 py-1 text-xs">
+                            <span>{fa ? ur.role.nameFa : ur.role.code}</span>
+                            <button
+                              type="button"
+                              aria-label="Remove role"
+                              onClick={async () => {
+                                await apiFetch(`/rbac/user-roles/${ur.id}`, { method: 'DELETE' });
+                                notify(fa ? 'نقش حذف شد' : 'Role removed');
+                                await loadAll();
+                                await openUserInspector(inspectUser);
+                              }}
+                              className="text-danger hover:opacity-75"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                      {roles.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 pt-2">
+                          <Select
+                            className="w-56"
+                            value={assignRoleMap[inspectUser.id] || ''}
+                            onChange={(e) => setAssignRoleMap({ ...assignRoleMap, [inspectUser.id]: e.target.value })}
+                          >
+                            <option value="">{fa ? 'انتخاب نقش برای افزودن...' : 'Select role to add...'}</option>
+                            {roles.map((r) => (
+                              <option key={r.id} value={r.id}>{fa ? r.nameFa : r.code}</option>
+                            ))}
+                          </Select>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={!assignRoleMap[inspectUser.id]}
+                            onClick={async () => {
+                              await apiFetch('/rbac/user-roles', {
+                                method: 'POST',
+                                body: JSON.stringify({ userId: inspectUser.id, roleId: assignRoleMap[inspectUser.id], tenantId: activeTenantId }),
+                              });
+                              notify(fa ? 'نقش جدید اضافه شد' : 'Role added');
+                              await loadAll();
+                              await openUserInspector(inspectUser);
+                            }}
+                          >
+                            {fa ? 'افزودن نقش' : 'Add Role'}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {inspectTab === 'articles' && (
+                  <div className="divide-y divide-border rounded-lg border border-border">
+                    {(inspectUser.submittedArticles || []).map((a: any) => (
+                      <div key={a.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
+                        <div>
+                          <span className="ds-code text-primary">{a.trackingCode}</span>
+                          <div className="font-medium text-foreground">{a.titleFa || a.title}</div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <StatusBadge status={a.status} label={labelStatus(a.status, lang)} />
+                          <Link href={`/articles/${a.id}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </Link>
+                        </div>
+                      </div>
+                    ))}
+                    {!(inspectUser.submittedArticles || []).length && (
+                      <p className="p-6 text-center text-xs text-muted-foreground">{fa ? 'مقاله‌ای ثبت نکرده است.' : 'No submitted articles.'}</p>
+                    )}
+                  </div>
+                )}
+
+                {inspectTab === 'reviews' && (
+                  <div className="divide-y divide-border rounded-lg border border-border">
+                    {(inspectUser.reviewAssignments || []).map((ra: any) => (
+                      <div key={ra.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
+                        <div>
+                          <span className="ds-code text-primary">{ra.round?.article?.trackingCode}</span>
+                          <div className="font-medium text-foreground">{ra.round?.article?.titleFa || ra.round?.article?.title}</div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge tone={ra.completedAt ? 'success' : 'warning'}>
+                            {ra.completedAt ? (fa ? `تکمیل‌شده (${ra.review?.normalizedScore ?? '-'}%)` : 'Completed') : fa ? 'در انتظار داوری' : 'Pending'}
+                          </Badge>
+                          {ra.round?.article?.id && (
+                            <Link href={`/articles/${ra.round.article.id}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                    {!(inspectUser.reviewAssignments || []).length && (
+                      <p className="p-6 text-center text-xs text-muted-foreground">{fa ? 'داوری تخصیص‌یافته‌ای ندارد.' : 'No review assignments.'}</p>
+                    )}
+                  </div>
+                )}
+
+                {inspectTab === 'stages' && (
+                  <div className="divide-y divide-border rounded-lg border border-border">
+                    {(inspectUser.stageAssignments || []).map((sa: any) => (
+                      <div key={sa.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
+                        <div>
+                          <div className="font-medium text-foreground">{sa.article?.titleFa || sa.article?.title}</div>
+                          <div className="text-muted-foreground">
+                            {sa.stage?.event?.nameFa || sa.stage?.event?.name} • {sa.stage?.nameFa || sa.stage?.name}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {sa.humanScore !== null && sa.humanScore !== undefined && <Badge tone="info">{sa.humanScore}</Badge>}
+                          <StatusBadge status={sa.status} />
+                          {sa.article?.id && (
+                            <Link href={`/articles/${sa.article.id}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                    {!(inspectUser.stageAssignments || []).length && (
+                      <p className="p-6 text-center text-xs text-muted-foreground">{fa ? 'وظیفه مرحله‌ای ندارد.' : 'No stage tasks.'}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </Modal>
         </div>
       )}
 

@@ -24,6 +24,8 @@ export class ReportsService {
       myPendingReviews,
       overdueReviews,
       statusGroups,
+      studyTypeGroups,
+      activeReviewers,
     ] = await Promise.all([
       this.prisma.membership.count({ where: { tenantId, isActive: true } }),
       this.prisma.article.count({ where: { tenantId } }),
@@ -44,6 +46,31 @@ export class ReportsService {
         by: ['status'],
         where: { tenantId },
         _count: { _all: true },
+      }),
+      this.prisma.article.groupBy({
+        by: ['articleType'],
+        where: { tenantId },
+        _count: { _all: true },
+      }),
+      this.prisma.user.findMany({
+        where: {
+          isActive: true,
+          userRoles: { some: { role: { code: 'REVIEWER' }, OR: [{ tenantId }, { tenantId: null }] } },
+        },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          firstNameFa: true,
+          lastNameFa: true,
+          reviewerProfile: { select: { maxConcurrent: true } },
+          _count: {
+            select: {
+              reviewAssignments: { where: { completedAt: null, isReplaced: false } },
+            },
+          },
+        },
+        take: 8,
       }),
     ]);
 
@@ -70,6 +97,15 @@ export class ReportsService {
       statusBreakdown: statusGroups.map((g) => ({
         status: g.status,
         count: g._count._all,
+      })),
+      studyTypeBreakdown: studyTypeGroups.map((g) => ({
+        studyType: g.articleType || 'Unknown',
+        count: g._count._all,
+      })),
+      reviewerWorkload: activeReviewers.map((r: any) => ({
+        name: `${r.firstNameFa || r.firstName} ${r.lastNameFa || r.lastName}`.trim(),
+        active: r._count?.reviewAssignments ?? 0,
+        capacity: r.reviewerProfile?.maxConcurrent ?? 4,
       })),
     };
   }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -68,7 +68,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
 
   const isPublicAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/register');
 
@@ -80,7 +82,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setMobileOpen(false);
+    setProfileMenuOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setProfileMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [profileMenuOpen]);
 
   useEffect(() => {
     if (!user) return;
@@ -379,9 +400,88 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </button>
 
-            <div className="hidden items-center gap-2 border-s border-border ps-2.5 sm:flex">
-              <Avatar name={displayName} size="sm" />
-              <Badge tone="primary">{primaryRole?.code || 'USER'}</Badge>
+            <div ref={profileMenuRef} className="relative border-s border-border ps-2.5">
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((v) => !v)}
+                aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
+                aria-label={fa ? 'منوی حساب کاربری' : 'Account menu'}
+                className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-surface-muted"
+              >
+                <Avatar name={displayName} size="sm" />
+                <span className="hidden text-xs font-medium text-foreground md:inline">{displayName}</span>
+                <Badge tone="primary" className="hidden sm:inline-flex">{primaryRole?.code || 'USER'}</Badge>
+              </button>
+
+              {profileMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute end-0 mt-2 w-64 rounded-lg border border-border bg-surface p-2 text-xs shadow-lg animate-pop-in z-modal"
+                >
+                  <div className="border-b border-border px-2.5 py-2">
+                    <div className="font-semibold text-foreground">{displayName}</div>
+                    <div className="ds-code mt-0.5 truncate text-muted-foreground">{user.email}</div>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {user.roles.map((r, i) => (
+                        <Badge key={i} tone="neutral">{fa ? r.nameFa : r.name}</Badge>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="py-1">
+                    <Link
+                      href="/settings"
+                      role="menuitem"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-md px-2.5 py-2 text-foreground hover:bg-surface-muted"
+                    >
+                      <Settings className="h-3.5 w-3.5 text-muted-foreground" />
+                      <span>{fa ? 'پروفایل و تنظیمات امنیت' : 'Profile & Security Settings'}</span>
+                    </Link>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        toggleTheme();
+                        setProfileMenuOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-foreground hover:bg-surface-muted"
+                    >
+                      {theme === 'light' ? <Moon className="h-3.5 w-3.5 text-muted-foreground" /> : <Sun className="h-3.5 w-3.5 text-muted-foreground" />}
+                      <span>{theme === 'light' ? (fa ? 'حالت تاریک' : 'Dark Mode') : fa ? 'حالت روشن' : 'Light Mode'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setLang(lang === 'fa' ? 'en' : 'fa');
+                        setProfileMenuOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-foreground hover:bg-surface-muted"
+                    >
+                      <Globe className="h-3.5 w-3.5 text-muted-foreground" />
+                      <span>{lang === 'fa' ? 'Switch to English' : 'تغییر زبان به فارسی'}</span>
+                    </button>
+                  </div>
+
+                  <div className="border-t border-border pt-1">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={async () => {
+                        setProfileMenuOpen(false);
+                        await logout();
+                        router.push('/login');
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 font-medium text-danger hover:bg-danger-soft"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      <span>{t.nav.logout}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </header>
