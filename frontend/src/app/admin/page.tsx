@@ -50,6 +50,8 @@ export default function AdminPage() {
   const [settingEdit, setSettingEdit] = useState({ key: 'maintenance_mode', value: 'false' });
 
   const activeTenant = tenants.find((t) => t.id === activeTenantId);
+  const fa = lang === 'fa';
+  const [assignRoleMap, setAssignRoleMap] = useState<Record<string, string>>({});
 
   const loadAll = async () => {
     setErr('');
@@ -157,27 +159,27 @@ export default function AdminPage() {
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <h2 className="text-sm font-bold">Create User / Reviewer Account</h2>
+              <h2 className="text-sm font-bold">{fa ? 'ایجاد حساب کاربر / داور جدید' : 'Create User / Reviewer Account'}</h2>
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <Input placeholder="Email" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} />
-              <Input placeholder="Password (min 8)" type="password" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} />
+              <Input placeholder={fa ? 'ایمیل' : 'Email'} value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} />
+              <Input placeholder={fa ? 'رمز عبور (حداقل ۸ کاراکتر)' : 'Password (min 8)'} type="password" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} />
               <Select value={newUser.roleCode} onChange={(e) => setNewUser({ ...newUser, roleCode: e.target.value })}>
-                <option value="REVIEWER">REVIEWER</option>
-                <option value="ASSOCIATE_EDITOR">ASSOCIATE_EDITOR</option>
-                <option value="EDITOR_IN_CHIEF">EDITOR_IN_CHIEF</option>
-                <option value="TECHNICAL_EDITOR">TECHNICAL_EDITOR</option>
-                <option value="TENANT_ADMIN">TENANT_ADMIN</option>
-                <option value="AUTHOR">AUTHOR</option>
+                <option value="REVIEWER">{fa ? 'داور علمی (REVIEWER)' : 'REVIEWER'}</option>
+                <option value="ASSOCIATE_EDITOR">{fa ? 'دبیر علمی (ASSOCIATE_EDITOR)' : 'ASSOCIATE_EDITOR'}</option>
+                <option value="EDITOR_IN_CHIEF">{fa ? 'سردبیر (EDITOR_IN_CHIEF)' : 'EDITOR_IN_CHIEF'}</option>
+                <option value="TECHNICAL_EDITOR">{fa ? 'ویراستار فنی (TECHNICAL_EDITOR)' : 'TECHNICAL_EDITOR'}</option>
+                <option value="TENANT_ADMIN">{fa ? 'مدیر کنفرانس (TENANT_ADMIN)' : 'TENANT_ADMIN'}</option>
+                <option value="AUTHOR">{fa ? 'نویسنده (AUTHOR)' : 'AUTHOR'}</option>
               </Select>
-              <Input placeholder="First Name" value={newUser.firstName} onChange={(e) => setNewUser({ ...newUser, firstName: e.target.value })} />
-              <Input placeholder="Last Name" value={newUser.lastName} onChange={(e) => setNewUser({ ...newUser, lastName: e.target.value })} />
-              <Input placeholder="University / Discipline" value={newUser.discipline} onChange={(e) => setNewUser({ ...newUser, discipline: e.target.value })} />
+              <Input placeholder={fa ? 'نام' : 'First Name'} value={newUser.firstName} onChange={(e) => setNewUser({ ...newUser, firstName: e.target.value })} />
+              <Input placeholder={fa ? 'نام خانوادگی' : 'Last Name'} value={newUser.lastName} onChange={(e) => setNewUser({ ...newUser, lastName: e.target.value })} />
+              <Input placeholder={fa ? 'دانشگاه / رشته تخصصی' : 'University / Discipline'} value={newUser.discipline} onChange={(e) => setNewUser({ ...newUser, discipline: e.target.value })} />
               <Button
                 onClick={async () => {
                   try {
                     await apiFetch('/users', { method: 'POST', body: JSON.stringify({ ...newUser, tenantId: activeTenantId }) });
-                    notify(`Created account ${newUser.email}`);
+                    notify(fa ? `حساب کاربری ${newUser.email} ایجاد شد` : `Created account ${newUser.email}`);
                     setNewUser({ email: '', password: '', firstName: '', lastName: '', university: '', discipline: '', roleCode: 'REVIEWER' });
                     await loadAll();
                   } catch (e: any) {
@@ -185,24 +187,24 @@ export default function AdminPage() {
                   }
                 }}
               >
-                Create User
+                {fa ? 'ایجاد کاربر' : 'Create User'}
               </Button>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <h2 className="text-sm font-bold">Users Directory ({users.length})</h2>
+              <h2 className="text-sm font-bold">{fa ? `فهرست کاربران (${users.length})` : `Users Directory (${users.length})`}</h2>
             </CardHeader>
             <CardContent className="overflow-x-auto">
               <table className="w-full text-start text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800">
-                    <th className="py-2 text-start">Email</th>
-                    <th className="py-2 text-start">Name</th>
-                    <th className="py-2 text-start">Roles</th>
-                    <th className="py-2 text-start">Status</th>
-                    <th className="py-2 text-start">Actions</th>
+                    <th className="py-2 text-start">{fa ? 'ایمیل' : 'Email'}</th>
+                    <th className="py-2 text-start">{fa ? 'نام و نام خانوادگی' : 'Name'}</th>
+                    <th className="py-2 text-start">{fa ? 'نقش‌ها' : 'Roles'}</th>
+                    <th className="py-2 text-start">{fa ? 'وضعیت' : 'Status'}</th>
+                    <th className="py-2 text-start">{fa ? 'عملیات و تخصیص نقش' : 'Actions & Assign Role'}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -210,11 +212,11 @@ export default function AdminPage() {
                     <tr key={u.id} className="border-b border-slate-100 dark:border-slate-800">
                       <td className="py-2 font-mono">{u.email}</td>
                       <td className="py-2">{u.firstName} {u.lastName}</td>
-                      <td className="py-2">{u.userRoles.map((ur: any) => ur.role.code).join(', ')}</td>
+                      <td className="py-2">{u.userRoles.map((ur: any) => (fa ? ur.role.nameFa : ur.role.code)).join('، ')}</td>
                       <td className="py-2">
-                        <Badge tone={u.isActive ? 'success' : 'danger'}>{u.isActive ? 'Active' : 'Inactive'}</Badge>
+                        <Badge tone={u.isActive ? 'success' : 'danger'}>{u.isActive ? (fa ? 'فعال' : 'Active') : (fa ? 'غیرفعال' : 'Inactive')}</Badge>
                       </td>
-                      <td className="py-2">
+                      <td className="flex flex-wrap items-center gap-1.5 py-2">
                         <Button
                           size="sm"
                           variant="outline"
@@ -223,12 +225,41 @@ export default function AdminPage() {
                               method: 'PATCH',
                               body: JSON.stringify({ isActive: !u.isActive }),
                             });
-                            notify(`Updated status for ${u.email}`);
+                            notify(fa ? `وضعیت ${u.email} تغییر یافت` : `Updated status for ${u.email}`);
                             await loadAll();
                           }}
                         >
-                          {u.isActive ? 'Deactivate' : 'Activate'}
+                          {u.isActive ? (fa ? 'غیرفعال‌سازی' : 'Deactivate') : (fa ? 'فعال‌سازی' : 'Activate')}
                         </Button>
+                        {roles.length > 0 && (
+                          <>
+                            <Select
+                              className="w-36"
+                              value={assignRoleMap[u.id] || ''}
+                              onChange={(e) => setAssignRoleMap({ ...assignRoleMap, [u.id]: e.target.value })}
+                            >
+                              <option value="">{fa ? 'افزودن نقش...' : 'Add Role...'}</option>
+                              {roles.map((r) => (
+                                <option key={r.id} value={r.id}>{fa ? r.nameFa : r.code}</option>
+                              ))}
+                            </Select>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={!assignRoleMap[u.id]}
+                              onClick={async () => {
+                                await apiFetch('/rbac/user-roles', {
+                                  method: 'POST',
+                                  body: JSON.stringify({ userId: u.id, roleId: assignRoleMap[u.id], tenantId: activeTenantId }),
+                                });
+                                notify(fa ? `نقش جدید به ${u.email} تخصیص داده شد` : `Assigned role to ${u.email}`);
+                                await loadAll();
+                              }}
+                            >
+                              {fa ? 'تخصیص' : 'Assign'}
+                            </Button>
+                          </>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -390,27 +421,27 @@ export default function AdminPage() {
 
           <Card>
             <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold">MHealth Legacy Integration & Rubric Sync</h2>
+              <h2 className="text-sm font-bold">{fa ? 'همگام‌سازی چک‌لیست‌های رسمی و اکسل MHealth' : 'MHealth Legacy Integration & Rubric Sync'}</h2>
               <div className="flex flex-wrap gap-2">
                 <Button
                   size="sm"
                   onClick={async () => {
                     const res = await apiFetch<any>('/legacy-import/sync-rubric-forms', { method: 'POST' });
-                    notify(`Synced MHealth forms: ${res.forms.length} checklists processed`);
+                    notify(fa ? `${res.forms.length} چک‌لیست رسمی MHealth همگام‌سازی شد` : `Synced MHealth forms: ${res.forms.length} checklists processed`);
                     await loadAll();
                   }}
                 >
-                  Sync Official MHealth Checklists (100/80/75/71)
+                  {fa ? 'همگام‌سازی چک‌لیست‌های رسمی (۱۰۰/۸۰/۷۵/۷۱)' : 'Sync Official MHealth Checklists (100/80/75/71)'}
                 </Button>
                 <Button
                   size="sm"
                   variant="secondary"
                   onClick={async () => {
                     const res = await apiFetch<any>('/legacy-import/import-static-excel', { method: 'POST' });
-                    notify(`Imported ${res.totalProcessed} rows from static-old Excel`);
+                    notify(fa ? `${res.totalProcessed} رکورد از فایل اکسل قدیمی پردازش شد` : `Imported ${res.totalProcessed} rows from static-old Excel`);
                   }}
                 >
-                  Import Legacy MHealth Excel
+                  {fa ? 'ورود سریع اکسل قدیمی MHealth' : 'Import Legacy MHealth Excel'}
                 </Button>
               </div>
             </CardHeader>
@@ -658,23 +689,23 @@ export default function AdminPage() {
         <div className="space-y-4">
           <Card>
             <CardHeader className="flex items-center justify-between">
-              <h2 className="text-sm font-bold">Export Reports</h2>
+              <h2 className="text-sm font-bold">{fa ? 'خروجی گزارش‌ها (CSV / Excel / PDF فارسی)' : 'Export Reports'}</h2>
               <div className="flex gap-2">
-                <Button size="sm" variant="outline" onClick={() => void downloadReport('csv')}>Export CSV</Button>
-                <Button size="sm" variant="outline" onClick={() => void downloadReport('xlsx')}>Export Excel</Button>
-                <Button size="sm" variant="outline" onClick={() => void downloadReport('pdf')}>Export PDF</Button>
+                <Button size="sm" variant="outline" onClick={() => void downloadReport('csv')}>{fa ? 'خروجی CSV' : 'Export CSV'}</Button>
+                <Button size="sm" variant="outline" onClick={() => void downloadReport('xlsx')}>{fa ? 'خروجی Excel' : 'Export Excel'}</Button>
+                <Button size="sm" variant="outline" onClick={() => void downloadReport('pdf')}>{fa ? 'خروجی PDF' : 'Export PDF'}</Button>
               </div>
             </CardHeader>
           </Card>
           <Card>
             <CardHeader>
-              <h2 className="text-sm font-bold">Audit Logs ({logs.length})</h2>
+              <h2 className="text-sm font-bold">{fa ? `لاگ‌های ممیزی سامانه (${logs.length})` : `Audit Logs (${logs.length})`}</h2>
             </CardHeader>
             <CardContent className="space-y-1.5 text-xs">
               {logs.map((l) => (
                 <div key={l.id} className="flex justify-between border-b border-slate-100 pb-1 dark:border-slate-800">
                   <span><strong>{l.action}</strong> ({l.entityType}) — {l.user?.email || 'System'}</span>
-                  <span className="font-mono text-slate-400">{l.createdAt}</span>
+                  <span dir="ltr" className="font-mono text-slate-400">{l.createdAt}</span>
                 </div>
               ))}
             </CardContent>

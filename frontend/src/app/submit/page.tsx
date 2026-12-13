@@ -9,6 +9,7 @@ import { Button, Card, CardContent, CardHeader, Input, Select, Textarea } from '
 export default function SubmitArticlePage() {
   const { activeTenantId, user, lang } = useAuth();
   const router = useRouter();
+  const fa = lang === 'fa';
   const [step, setStep] = useState(1);
   const [categories, setCategories] = useState<Array<{ id: string; name: string; nameFa?: string }>>([]);
   const [draftId, setDraftId] = useState<string | null>(null);
@@ -108,41 +109,41 @@ export default function SubmitArticlePage() {
         {step === 1 && (
           <div className="space-y-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold">Article Title *</label>
+              <label className="mb-1 block text-xs font-semibold">{fa ? 'عنوان انگلیسی مقاله *' : 'Article Title *'}</label>
               <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold">عنوان فارسی (اختیاری)</label>
+              <label className="mb-1 block text-xs font-semibold">{fa ? 'عنوان فارسی (اختیاری)' : 'Persian Title (Optional)'}</label>
               <Input value={form.titleFa} onChange={(e) => setForm({ ...form, titleFa: e.target.value })} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs font-semibold">Article Type</label>
+                <label className="mb-1 block text-xs font-semibold">{fa ? 'نوع مطالعه' : 'Article Type'}</label>
                 <Select value={form.articleType} onChange={(e) => setForm({ ...form, articleType: e.target.value })}>
-                  <option value="Original Article">Original Article</option>
-                  <option value="Systematic Review">Systematic Review</option>
-                  <option value="Meta-Analysis">Meta-Analysis</option>
-                  <option value="Scoping Review">Scoping Review</option>
+                  <option value="Original Article">{fa ? 'پژوهشی اصیل (Original Article)' : 'Original Article'}</option>
+                  <option value="Systematic Review">{fa ? 'مروری نظام‌مند (Systematic Review)' : 'Systematic Review'}</option>
+                  <option value="Meta-Analysis">{fa ? 'فراتحلیل (Meta-Analysis)' : 'Meta-Analysis'}</option>
+                  <option value="Scoping Review">{fa ? 'مروری حوزه‌ای (Scoping Review)' : 'Scoping Review'}</option>
                 </Select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold">Category</label>
+                <label className="mb-1 block text-xs font-semibold">{fa ? 'محور تخصصی' : 'Category'}</label>
                 <Select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
-                  <option value="">-- Select --</option>
+                  <option value="">{fa ? '-- انتخاب محور --' : '-- Select --'}</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {lang === 'fa' ? c.nameFa || c.name : c.name}
+                      {fa ? c.nameFa || c.name : c.name}
                     </option>
                   ))}
                 </Select>
               </div>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold">Abstract *</label>
+              <label className="mb-1 block text-xs font-semibold">{fa ? 'متن چکیده *' : 'Abstract *'}</label>
               <Textarea rows={5} value={form.abstract} onChange={(e) => setForm({ ...form, abstract: e.target.value })} />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold">Keywords (comma-separated)</label>
+              <label className="mb-1 block text-xs font-semibold">{fa ? 'کلمات کلیدی (با کاما جدا کنید)' : 'Keywords (comma-separated)'}</label>
               <Input
                 value={form.keywords}
                 onChange={(e) => setForm({ ...form, keywords: e.target.value })}
@@ -157,7 +158,7 @@ export default function SubmitArticlePage() {
             {form.coAuthors.map((a, idx) => (
               <div key={idx} className="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
                 <Input
-                  placeholder="First Name"
+                  placeholder={fa ? 'نام' : 'First Name'}
                   value={a.firstName}
                   onChange={(e) => {
                     const next = [...form.coAuthors];
@@ -166,7 +167,7 @@ export default function SubmitArticlePage() {
                   }}
                 />
                 <Input
-                  placeholder="Last Name"
+                  placeholder={fa ? 'نام خانوادگی' : 'Last Name'}
                   value={a.lastName}
                   onChange={(e) => {
                     const next = [...form.coAuthors];
@@ -175,7 +176,7 @@ export default function SubmitArticlePage() {
                   }}
                 />
                 <Input
-                  placeholder="Email"
+                  placeholder={fa ? 'ایمیل' : 'Email'}
                   value={a.email}
                   onChange={(e) => {
                     const next = [...form.coAuthors];
@@ -184,7 +185,7 @@ export default function SubmitArticlePage() {
                   }}
                 />
                 <Input
-                  placeholder="Affiliation"
+                  placeholder={fa ? 'دانشگاه / وابستگی' : 'Affiliation'}
                   value={a.affiliation}
                   onChange={(e) => {
                     const next = [...form.coAuthors];
@@ -216,7 +217,7 @@ export default function SubmitArticlePage() {
                 })
               }
             >
-              + Add Co-Author
+              {fa ? '+ افزودن نویسنده همکار' : '+ Add Co-Author'}
             </Button>
           </div>
         )}
@@ -224,18 +225,18 @@ export default function SubmitArticlePage() {
         {step === 3 && (
           <div className="space-y-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold">Conflict of Interest</label>
+              <label className="mb-1 block text-xs font-semibold">{fa ? 'بیانیه تعارض منافع' : 'Conflict of Interest'}</label>
               <Input
                 value={form.conflictOfInterest}
                 onChange={(e) => setForm({ ...form, conflictOfInterest: e.target.value })}
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold">Funding Information</label>
+              <label className="mb-1 block text-xs font-semibold">{fa ? 'اطلاعات حمایت مالی' : 'Funding Information'}</label>
               <Input value={form.fundingInfo} onChange={(e) => setForm({ ...form, fundingInfo: e.target.value })} />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold">Ethical Statement</label>
+              <label className="mb-1 block text-xs font-semibold">{fa ? 'ملاحظات اخلاقی پژوهش' : 'Ethical Statement'}</label>
               <Textarea
                 rows={2}
                 value={form.ethicalStatement}
@@ -243,7 +244,7 @@ export default function SubmitArticlePage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold">Cover Letter</label>
+              <label className="mb-1 block text-xs font-semibold">{fa ? 'نامه پوششی برای سردبیر (Cover Letter)' : 'Cover Letter'}</label>
               <Textarea rows={3} value={form.coverLetter} onChange={(e) => setForm({ ...form, coverLetter: e.target.value })} />
             </div>
           </div>
@@ -251,19 +252,19 @@ export default function SubmitArticlePage() {
 
         {step === 4 && (
           <div className="space-y-3">
-            <label className="mb-1 block text-xs font-semibold">Anonymous Manuscript (PDF / DOCX)</label>
+            <label className="mb-1 block text-xs font-semibold">{fa ? 'فایل مقاله بدون نام نویسنده (PDF / DOCX)' : 'Anonymous Manuscript (PDF / DOCX)'}</label>
             <Input type="file" accept=".pdf,.doc,.docx" onChange={(e) => setFile(e.target.files?.[0] || null)} />
           </div>
         )}
 
         <div className="flex justify-between pt-2">
           <Button variant="outline" disabled={step === 1} onClick={() => setStep((s) => s - 1)}>
-            Back
+            {fa ? 'مرحله قبل' : 'Back'}
           </Button>
           {step < 4 ? (
-            <Button onClick={() => setStep((s) => s + 1)}>Next</Button>
+            <Button onClick={() => setStep((s) => s + 1)}>{fa ? 'مرحله بعد' : 'Next'}</Button>
           ) : (
-            <Button onClick={() => void handleFinalSubmit()}>Submit Manuscript</Button>
+            <Button onClick={() => void handleFinalSubmit()}>{fa ? 'ثبت و ارسال نهایی مقاله' : 'Submit Manuscript'}</Button>
           )}
         </div>
       </CardContent>

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { labelDecision } from '@/i18n/dictionaries';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { formatDate } from '@/lib/date';
@@ -8,6 +9,7 @@ import { Badge, Button, Card, CardContent, CardHeader, Input, Select, Textarea }
 
 export default function ReviewerWorkspacePage() {
   const { activeTenantId, lang } = useAuth();
+  const fa = lang === 'fa';
   const [ws, setWs] = useState<{ invitations: any[]; assignments: any[] }>({ invitations: [], assignments: [] });
   const [forms, setForms] = useState<any[]>([]);
   const [activeAssignment, setActiveAssignment] = useState<any>(null);
@@ -20,6 +22,7 @@ export default function ReviewerWorkspacePage() {
   const [commentsForAuthor, setCommentsForAuthor] = useState('');
   const [confidentialComments, setConfidentialComments] = useState('');
   const [scores, setScores] = useState<Record<string, number>>({});
+  const [coiReason, setCoiReason] = useState('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
@@ -67,7 +70,7 @@ export default function ReviewerWorkspacePage() {
         }
         setScores(recovered);
       }
-      setMsg('Recovered saved review draft');
+      setMsg(fa ? 'پیش‌نویس ذخیره‌شده بازیابی شد' : 'Recovered saved review draft');
     }
   };
 
@@ -89,7 +92,6 @@ export default function ReviewerWorkspacePage() {
     return { raw: Math.round(raw * 100) / 100, max, normalized, answered, total: activeForm.questions.length };
   }, [activeForm, scores]);
 
-  // Autosave draft
   useEffect(() => {
     if (!activeAssignment || !activeForm || activeAssignment.review) return;
     const t = setTimeout(() => {
@@ -102,7 +104,7 @@ export default function ReviewerWorkspacePage() {
           confidentialComments,
           answers: activeForm.questions.map((q: any) => ({
             questionId: q.id,
-            numericValue: scores[q.id] ?? 0,
+            numericValue: scores[q.id] ?? (q.maxScore ?? activeForm.scaleMax),
           })),
         }),
       }).catch(() => {});
@@ -128,14 +130,16 @@ export default function ReviewerWorkspacePage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <h1 className="text-sm font-bold">{lang === 'fa' ? 'دعوت‌نامه‌های داوری' : 'Review Invitations'}</h1>
+            <h1 className="text-sm font-bold">{fa ? 'دعوت‌نامه‌های داوری' : 'Review Invitations'}</h1>
           </CardHeader>
           <CardContent className="space-y-2">
             {ws.invitations.map((inv) => (
               <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800">
                 <div>
-                  <div className="font-bold">{inv.round.article.title}</div>
-                  <div className="text-slate-500">{inv.round.article.trackingCode} | {formatDate(inv.dueDate, lang)}</div>
+                  <div className="font-bold">{fa ? inv.round.article.titleFa || inv.round.article.title : inv.round.article.title}</div>
+                  <div className="text-slate-500">
+                    <span dir="ltr" className="font-mono">{inv.round.article.trackingCode}</span> • {fa ? 'مهلت:' : 'Due:'} {formatDate(inv.dueDate, lang)}
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge tone="info">{inv.status}</Badge>
@@ -143,64 +147,67 @@ export default function ReviewerWorkspacePage() {
                     <>
                       <Button size="sm" onClick={async () => {
                         await apiFetch(`/reviews/invitations/${inv.id}/respond`, { method: 'POST', body: JSON.stringify({ accept: true }) });
-                        setMsg('Invitation accepted');
+                        setMsg(fa ? 'دعوت‌نامه پذیرفته شد' : 'Invitation accepted');
                         await load();
-                      }}>Accept</Button>
+                      }}>{fa ? 'پذیرش' : 'Accept'}</Button>
                       <Button size="sm" variant="danger" onClick={async () => {
                         await apiFetch(`/reviews/invitations/${inv.id}/respond`, { method: 'POST', body: JSON.stringify({ accept: false, declineNote: 'Unavailable' }) });
                         await load();
-                      }}>Decline</Button>
+                      }}>{fa ? 'رد' : 'Decline'}</Button>
                     </>
                   )}
                 </div>
               </div>
             ))}
-            {!ws.invitations.length && <p className="text-xs text-slate-400">No invitations.</p>}
+            {!ws.invitations.length && <p className="text-xs text-slate-400">{fa ? 'دعوت‌نامه‌ای وجود ندارد.' : 'No invitations.'}</p>}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <h2 className="text-sm font-bold">{lang === 'fa' ? 'داوری‌های تخصیص‌یافته' : 'Assigned Reviews'}</h2>
+            <h2 className="text-sm font-bold">{fa ? 'داوری‌های تخصیص‌یافته' : 'Assigned Reviews'}</h2>
           </CardHeader>
           <CardContent className="space-y-2">
             {ws.assignments.map((a) => (
               <div key={a.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800">
                 <div>
-                  <div className="font-bold">{a.round.article.title}</div>
-                  <div className="text-slate-500">{a.round.article.trackingCode}</div>
+                  <div className="font-bold">{fa ? a.round.article.titleFa || a.round.article.title : a.round.article.title}</div>
+                  <div dir="ltr" className="font-mono text-slate-500">{a.round.article.trackingCode}</div>
                 </div>
                 {a.review ? (
                   <Badge tone="success">
-                    Locked ({a.review.rawScore ?? a.review.weightedScore} | {a.review.normalizedScore ?? '-'}%)
+                    {fa ? 'ثبت و قفل‌شده' : 'Locked'} ({a.review.rawScore ?? a.review.weightedScore} | {a.review.normalizedScore ?? '-'}%)
                   </Badge>
                 ) : (
                   <Button size="sm" onClick={() => void openAssignment(a)}>
-                    Complete Review Form
+                    {fa ? 'تکمیل فرم داوری' : 'Complete Review Form'}
                   </Button>
                 )}
               </div>
             ))}
+            {!ws.assignments.length && <p className="text-xs text-slate-400">{fa ? 'مقاله‌ای تخصیص داده نشده است.' : 'No assignments.'}</p>}
           </CardContent>
         </Card>
       </div>
 
       {activeAssignment && activeForm && (
         <div className={`grid gap-4 ${fullScreenDoc ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2'}`}>
-          {/* Split-Screen Left: Manuscript & Inline PDF */}
+          {/* Split-Screen Left: Manuscript & Inline PDF + COI */}
           <Card>
             <CardHeader className="flex items-center justify-between">
               <div>
-                <span className="font-mono text-xs text-slate-500">{activeAssignment.round.article.trackingCode}</span>
+                <span dir="ltr" className="font-mono text-xs text-slate-500">{activeAssignment.round.article.trackingCode}</span>
                 <h2 className="text-sm font-bold">{articleDetail?.titleFa || activeAssignment.round.article.title}</h2>
               </div>
               <Button size="sm" variant="outline" onClick={() => setFullScreenDoc(!fullScreenDoc)}>
-                {fullScreenDoc ? 'Split View' : 'Full Screen'}
+                {fullScreenDoc ? (fa ? 'نمای دوپنجره‌ای' : 'Split View') : (fa ? 'تمام‌صفحه' : 'Full Screen')}
               </Button>
             </CardHeader>
             <CardContent className="space-y-3 text-xs">
               {articleDetail?.doubleBlindNotice && (
-                <div className="rounded bg-amber-50 p-2 text-amber-800">{articleDetail.doubleBlindNotice}</div>
+                <div className="rounded bg-amber-50 p-2 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                  {fa ? 'حالت داوری دوسوکور فعال است: هویت نویسندگان مخفی شده است.' : articleDetail.doubleBlindNotice}
+                </div>
               )}
               <div className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded border border-slate-200 p-3 leading-relaxed dark:border-slate-800">
                 {articleDetail?.abstract || activeAssignment.round.article.abstract}
@@ -209,7 +216,7 @@ export default function ReviewerWorkspacePage() {
                 <div className="flex flex-wrap gap-2">
                   {articleDetail.files.map((f: any) => (
                     <Button key={f.id} size="sm" variant="secondary" onClick={() => void loadPdfPreview(f.id)}>
-                      Preview: {f.originalName}
+                      {fa ? 'پیش‌نمایش' : 'Preview'}: {f.originalName}
                     </Button>
                   ))}
                 </div>
@@ -217,20 +224,48 @@ export default function ReviewerWorkspacePage() {
               {pdfPreviewUrl && (
                 <iframe src={pdfPreviewUrl} className="h-[460px] w-full rounded border" title="Manuscript Preview" />
               )}
+
+              {/* Conflict of Interest Declaration */}
+              <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
+                <div className="mb-1.5 font-semibold">{fa ? 'اعلام تعارض منافع (COI)' : 'Declare Conflict of Interest'}</div>
+                <div className="flex gap-2">
+                  <Input
+                    placeholder={fa ? 'دلیل تعارض منافع...' : 'COI reason...'}
+                    value={coiReason}
+                    onChange={(e) => setCoiReason(e.target.value)}
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!coiReason.trim()}
+                    onClick={async () => {
+                      await apiFetch(`/reviews/articles/${activeAssignment.round.article.id}/coi`, {
+                        method: 'POST',
+                        body: JSON.stringify({ declared: true, reason: coiReason }),
+                      });
+                      setMsg(fa ? 'تعارض منافع ثبت شد.' : 'COI declared.');
+                      setCoiReason('');
+                    }}
+                  >
+                    {fa ? 'ثبت تعارض' : 'Declare COI'}
+                  </Button>
+                </div>
+              </div>
             </CardContent>
           </Card>
 
-          {/* Split-Screen Right: Evaluation Form with Live Score */}
+          {/* Split-Screen Right: Evaluation Form with Live Score & Progress */}
           <Card>
             <CardHeader className="flex flex-wrap items-center justify-between gap-2">
               <Select className="w-72" value={selectedFormId} onChange={(e) => setSelectedFormId(e.target.value)}>
                 {forms.map((f) => (
-                  <option key={f.id} value={f.id}>{f.nameFa || f.name}</option>
+                  <option key={f.id} value={f.id}>{fa ? f.nameFa || f.name : f.name}</option>
                 ))}
               </Select>
-              <div className="flex gap-2 text-xs">
-                <Badge tone="info">Raw: {liveStats.raw} / {liveStats.max}</Badge>
-                <Badge tone="success">Normalized: {liveStats.normalized}%</Badge>
+              <div className="flex flex-wrap gap-1.5 text-xs">
+                <Badge tone="neutral">{fa ? `پیشرفت: ${liveStats.answered}/${liveStats.total}` : `Progress: ${liveStats.answered}/${liveStats.total}`}</Badge>
+                <Badge tone="info">{fa ? 'نمره خام' : 'Raw'}: {liveStats.raw} / {liveStats.max}</Badge>
+                <Badge tone="success">{fa ? 'نرمال' : 'Norm'}: {liveStats.normalized}%</Badge>
               </div>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -239,8 +274,8 @@ export default function ReviewerWorkspacePage() {
                 return (
                   <div key={q.id} className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2 dark:border-slate-800">
                     <div className="text-xs">
-                      <div className="font-semibold">{q.order}. {lang === 'fa' ? q.labelFa || q.label : q.label}</div>
-                      <div className="text-[11px] text-slate-400">Max: {qMax}</div>
+                      <div className="font-semibold">{q.order}. {fa ? q.labelFa || q.label : q.label}</div>
+                      <div className="text-[11px] text-slate-400">{fa ? `سقف نمره: ${qMax}` : `Max: ${qMax}`}</div>
                     </div>
                     <Input
                       type="number"
@@ -256,27 +291,27 @@ export default function ReviewerWorkspacePage() {
               })}
 
               <div>
-                <label className="mb-1 block text-xs font-semibold">Final Recommendation</label>
+                <label className="mb-1 block text-xs font-semibold">{fa ? 'پیشنهاد نهایی داور' : 'Final Recommendation'}</label>
                 <Select value={recommendation} onChange={(e) => setRecommendation(e.target.value)}>
-                  <option value="ACCEPT">Accept</option>
-                  <option value="MINOR_REVISION">Accept with Minor Revision</option>
-                  <option value="MAJOR_REVISION">Major Revision Required</option>
-                  <option value="REJECT">Reject</option>
+                  <option value="ACCEPT">{labelDecision('ACCEPT', lang)}</option>
+                  <option value="MINOR_REVISION">{labelDecision('MINOR_REVISION', lang)}</option>
+                  <option value="MAJOR_REVISION">{labelDecision('MAJOR_REVISION', lang)}</option>
+                  <option value="REJECT">{labelDecision('REJECT', lang)}</option>
                 </Select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold">Comments for Author *</label>
+                <label className="mb-1 block text-xs font-semibold">{fa ? 'نظرات قابل مشاهده برای نویسنده *' : 'Comments for Author *'}</label>
                 <Textarea rows={3} value={commentsForAuthor} onChange={(e) => setCommentsForAuthor(e.target.value)} />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold">Confidential Comments for Editor</label>
+                <label className="mb-1 block text-xs font-semibold">{fa ? 'نظرات محرمانه برای دبیر علمی' : 'Confidential Comments for Editor'}</label>
                 <Textarea rows={2} value={confidentialComments} onChange={(e) => setConfidentialComments(e.target.value)} />
               </div>
               <Button
                 onClick={async () => {
                   setErr('');
                   if (!commentsForAuthor.trim()) {
-                    setErr('Comments for Author are required.');
+                    setErr(fa ? 'ثبت نظر برای نویسنده الزامی است.' : 'Comments for Author are required.');
                     return;
                   }
                   try {
@@ -294,14 +329,14 @@ export default function ReviewerWorkspacePage() {
                       }),
                     });
                     setActiveAssignment(null);
-                    setMsg('Review submitted and locked');
+                    setMsg(fa ? 'فرم داوری با موفقیت ثبت و قفل شد' : 'Review submitted and locked');
                     await load();
                   } catch (e: any) {
-                    setErr(e.message || 'Submission failed');
+                    setErr(e.message || (fa ? 'خطا در ثبت داوری' : 'Submission failed'));
                   }
                 }}
               >
-                Submit Review
+                {fa ? 'ثبت نهایی داوری' : 'Submit Review'}
               </Button>
             </CardContent>
           </Card>

@@ -142,25 +142,29 @@ export default function DecisionCenterPage() {
       {hasPermission('article:decide') && selectedIds.length > 0 && (
         <Card>
           <CardHeader>
-            <h2 className="text-sm font-bold">Bulk Scientific Committee Decision ({selectedIds.length} selected)</h2>
+            <h2 className="text-sm font-bold">
+              {lang === 'fa'
+                ? `ثبت تصمیم گروهی کمیته علمی (${selectedIds.length} مقاله انتخاب‌شده)`
+                : `Bulk Scientific Committee Decision (${selectedIds.length} selected)`}
+            </h2>
           </CardHeader>
           <CardContent className="flex flex-wrap items-center gap-3">
             <Select className="w-56" value={bulkDecision} onChange={(e) => setBulkDecision(e.target.value)}>
-              <option value="ACCEPT_ORAL">Accepted for Oral Presentation</option>
-              <option value="ACCEPT_POSTER">Accepted for Poster Presentation</option>
-              <option value="ACCEPT_WITH_REVISION">Accepted with Revision</option>
-              <option value="REJECT">Rejected</option>
-              <option value="PENDING_COMMITTEE">Pending Committee Decision</option>
+              <option value="ACCEPT_ORAL">{labelDecision('ACCEPT_ORAL', lang)}</option>
+              <option value="ACCEPT_POSTER">{labelDecision('ACCEPT_POSTER', lang)}</option>
+              <option value="ACCEPT_WITH_REVISION">{labelDecision('ACCEPT_WITH_REVISION', lang)}</option>
+              <option value="REJECT">{labelDecision('REJECT', lang)}</option>
+              <option value="PENDING_COMMITTEE">{labelDecision('PENDING_COMMITTEE', lang)}</option>
             </Select>
             <Input
               className="w-72"
-              placeholder="Committee rationale..."
+              placeholder={lang === 'fa' ? 'توضیحات کمیته علمی...' : 'Committee rationale...'}
               value={bulkRationale}
               onChange={(e) => setBulkRationale(e.target.value)}
             />
             <Button
               onClick={async () => {
-                if (!window.confirm(`Confirm ${bulkDecision} for ${selectedIds.length} articles?`)) return;
+                if (!window.confirm(lang === 'fa' ? `آیا تصمیم ${labelDecision(bulkDecision, 'fa')} برای ${selectedIds.length} مقاله تایید می‌شود؟` : `Confirm ${bulkDecision} for ${selectedIds.length} articles?`)) return;
                 await apiFetch('/reviews/decision-center/bulk-decision', {
                   method: 'POST',
                   body: JSON.stringify({
@@ -169,12 +173,12 @@ export default function DecisionCenterPage() {
                     rationale: bulkRationale || 'Scientific committee bulk decision',
                   }),
                 });
-                setMsg(`Recorded ${bulkDecision} for ${selectedIds.length} articles`);
+                setMsg(lang === 'fa' ? `تصمیم برای ${selectedIds.length} مقاله ثبت شد` : `Recorded ${bulkDecision} for ${selectedIds.length} articles`);
                 setSelectedIds([]);
                 await load();
               }}
             >
-              Confirm Bulk Decision
+              {lang === 'fa' ? 'تایید و ثبت تصمیم گروهی' : 'Confirm Bulk Decision'}
             </Button>
           </CardContent>
         </Card>
