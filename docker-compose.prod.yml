@@ -59,7 +59,7 @@ services:
           memory: 512M
 
   minio:
-    image: cgr.dev/chainguard/minio:latest
+    image: cgr.dev/chainguard/minio@sha256:9e0fad30710a7b9d362aeb2f730cf6b431906dd1a67ed8f21b092af81f3f1513
     container_name: peer_review_prod_minio
     restart: unless-stopped
     command: server /data
@@ -95,7 +95,8 @@ services:
     container_name: peer_review_prod_backend
     restart: unless-stopped
     env_file:
-      - .env.production
+      - path: .env.production
+        required: false
     networks:
       - internal_net
     depends_on:
@@ -121,7 +122,8 @@ services:
     container_name: peer_review_prod_frontend
     restart: unless-stopped
     env_file:
-      - .env.production
+      - path: .env.production
+        required: false
     networks:
       - internal_net
     depends_on:

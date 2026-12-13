@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch, getApiBaseUrl, getStoredTokens } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { ExcelImportWizard } from '@/components/ExcelImportWizard';
 import { Badge, Button, Card, CardContent, CardHeader, Input, Select, Textarea } from '@/components/ui';
 
 type TabKey = 'users' | 'rbac' | 'tenants' | 'forms' | 'templates' | 'reports' | 'system';
@@ -356,6 +357,8 @@ export default function AdminPage() {
 
       {tab === 'forms' && (
         <div className="space-y-4">
+          <ExcelImportWizard onImported={() => void loadAll()} />
+
           <Card>
             <CardHeader className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold">MHealth Legacy Integration & Rubric Sync</h2>

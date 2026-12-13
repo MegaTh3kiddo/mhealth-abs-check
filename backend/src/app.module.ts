@@ -5,6 +5,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { PrismaModule } from './prisma/prisma.module';
 import { StorageModule } from './storage/storage.module';
 import { QueueModule } from './queue/queue.module';
+import { HtmlPdfModule } from './common/pdf/html-pdf.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { RbacModule } from './modules/rbac/rbac.module';
 import { UsersModule } from './modules/users/users.module';
@@ -26,6 +27,7 @@ import { HealthController } from './health.controller';
     PrismaModule,
     StorageModule,
     QueueModule,
+    HtmlPdfModule,
     AuthModule,
     RbacModule,
     UsersModule,

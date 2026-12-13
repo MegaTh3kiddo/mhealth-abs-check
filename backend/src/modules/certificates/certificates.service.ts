@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import * as PDFDocument from 'pdfkit';
 import * as QRCode from 'qrcode';
+import { HtmlPdfService } from '../../common/pdf/html-pdf.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from '../../storage/storage.service';
 
@@ -9,6 +9,7 @@ export class CertificatesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly htmlPdf: HtmlPdfService,
   ) {}
 
   async issueCertificate(
@@ -32,32 +33,26 @@ export class CertificatesService {
 
     const verifyUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/verify/${certificateNumber}`;
     const qrDataUrl = await QRCode.toDataURL(verifyUrl);
-    const qrBuffer = Buffer.from(qrDataUrl.split(',')[1], 'base64');
+    const article = data.articleId
+      ? await this.prisma.article.findUnique({ where: { id: data.articleId }, select: { title: true, titleFa: true, trackingCode: true } })
+      : null;
 
-    const pdfBuffer = await new Promise<Buffer>((resolve) => {
-      const doc = new PDFDocument({ size: 'A4', margin: 50 });
-      const chunks: Buffer[] = [];
-      doc.on('data', (c) => chunks.push(c));
-      doc.on('end', () => resolve(Buffer.concat(chunks)));
-
-      doc.rect(25, 25, doc.page.width - 50, doc.page.height - 50).stroke('#0f766e');
-      doc.fontSize(20).fillColor('#0f766e').text(tenant.name, { align: 'center' });
-      doc.moveDown(0.5);
-      doc.fontSize(14).fillColor('#0f172a').text(data.title, { align: 'center' });
-      doc.moveDown(1.5);
-      doc.fontSize(12).text(`Certificate No: ${certificateNumber}`, { align: 'center' });
-      doc.moveDown(1);
-      doc.fontSize(16).text(`Awarded to: ${data.recipientName}`, { align: 'center' });
-      doc.moveDown(1);
-      doc.fontSize(11).text(`Type: ${data.type}`, { align: 'center' });
-      doc.text(`Issued (UTC): ${new Date().toISOString().slice(0, 10)}`, { align: 'center' });
-      doc.moveDown(2);
-      doc.fontSize(12).text(`${data.signedByName}`, { align: 'right' });
-      doc.fontSize(10).fillColor('#475569').text(`${data.signedByTitle}`, { align: 'right' });
-      doc.image(qrBuffer, 50, doc.page.height - 150, { width: 90 });
-      doc.fontSize(8).text(`Verify: ${certificateNumber}`, 50, doc.page.height - 55);
-      doc.end();
+    const html = this.htmlPdf.buildCertificateHtml({
+      tenantName: tenant.name,
+      tenantNameFa: tenant.nameFa,
+      certificateNumber,
+      type: data.type,
+      title: data.title,
+      titleFa: data.titleFa,
+      recipientName: data.recipientName,
+      recipientNameFa: data.recipientNameFa,
+      articleTitle: article ? article.titleFa || article.title : null,
+      trackingCode: article?.trackingCode || null,
+      signedByName: data.signedByName,
+      signedByTitle: data.signedByTitle,
+      qrDataUrl,
     });
+    const pdfBuffer = await this.htmlPdf.renderHtmlToPdf(html, false);
 
     const uploaded = await this.storage.uploadPrivateFile(tenantId, 'certificates', {
       fieldname: 'file',

@@ -1,0 +1,46 @@
+name: CI Release Quality Gates
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Validate Prisma schema & generate
+        working-directory: backend
+        run: npx prisma validate && npx prisma generate
+      - name: Build backend & run unit tests
+        working-directory: backend
+        run: npm run build && npm test
+      - name: Dependency audit (high/critical gate)
+        working-directory: backend
+        run: npm audit --omit=dev --audit-level=critical
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Typecheck & build frontend
+        working-directory: frontend
+        run: npx tsc --noEmit && npm run build

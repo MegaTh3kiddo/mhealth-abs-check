@@ -1,4 +1,4 @@
-import { Controller, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -38,5 +38,42 @@ export class LegacyImportController {
     @UploadedFile() file: Express.Multer.File,
   ) {
     return this.legacy.importExcelBuffer(tenantId!, userId, file.buffer);
+  }
+
+  @Post('inspect')
+  @RequirePermissions('tenant:manage')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file'))
+  inspectExcel(@UploadedFile() file: Express.Multer.File) {
+    return this.legacy.inspectExcelBuffer(file.originalname, file.buffer);
+  }
+
+  @Post('execute')
+  @RequirePermissions('tenant:manage')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file'))
+  executeMappedImport(
+    @TenantId() tenantId: string,
+    @CurrentUser('userId') userId: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Body('sheetIndex') sheetIndex: string,
+    @Body('headerRowIndex') headerRowIndex: string,
+    @Body('columnMap') columnMapJson: string,
+    @Body('duplicatePolicy') duplicatePolicy: 'SKIP' | 'UPDATE_METADATA' | 'ERROR',
+    @Body('isDryRun') isDryRun: string,
+  ) {
+    return this.legacy.executeMappedImport(tenantId!, userId, file.originalname, file.buffer, {
+      sheetIndex: Number(sheetIndex || 0),
+      headerRowIndex: Number(headerRowIndex || 1),
+      columnMap: JSON.parse(columnMapJson || '{}'),
+      duplicatePolicy: duplicatePolicy || 'SKIP',
+      isDryRun: isDryRun === 'true',
+    });
+  }
+
+  @Get('history')
+  @RequirePermissions('tenant:manage')
+  listHistory(@TenantId() tenantId: string) {
+    return this.legacy.listImportHistory(tenantId!);
   }
 }

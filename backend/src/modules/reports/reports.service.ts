@@ -1,13 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { ArticleStatus, InvitationStatus } from '@prisma/client';
 import * as ExcelJS from 'exceljs';
-import * as PDFDocument from 'pdfkit';
+import { HtmlPdfService } from '../../common/pdf/html-pdf.service';
 import { sanitizeSpreadsheetCell } from '../../common/utils/security.util';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
 export class ReportsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly htmlPdf: HtmlPdfService,
+  ) {}
 
   async getDashboardOverview(tenantId: string, userId: string) {
     const [
@@ -128,26 +131,31 @@ export class ReportsService {
   }
 
   async exportArticlesPdf(tenantId: string): Promise<Buffer> {
-    const articles = await this.prisma.article.findMany({
-      where: { tenantId },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
+    const [tenant, articles] = await Promise.all([
+      this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } }),
+      this.prisma.article.findMany({
+        where: { tenantId },
+        include: { category: true, submitter: true },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+      }),
+    ]);
+
+    const html = this.htmlPdf.buildArticlesReportHtml({
+      tenantName: tenant.name,
+      tenantNameFa: tenant.nameFa,
+      articles: articles.map((a) => ({
+        trackingCode: a.trackingCode,
+        title: a.title,
+        titleFa: a.titleFa,
+        status: a.status,
+        articleType: a.articleType,
+        categoryName: a.category?.nameFa || a.category?.name || '-',
+        submitterName: `${a.submitter.firstNameFa || a.submitter.firstName} ${a.submitter.lastNameFa || a.submitter.lastName}`,
+        createdAt: a.createdAt,
+      })),
     });
 
-    return new Promise((resolve) => {
-      const doc = new PDFDocument({ margin: 40 });
-      const chunks: Buffer[] = [];
-      doc.on('data', (c) => chunks.push(c));
-      doc.on('end', () => resolve(Buffer.concat(chunks)));
-
-      doc.fontSize(16).text('Academic Peer Review - Articles Report', { align: 'left' });
-      doc.moveDown();
-      doc.fontSize(10);
-      for (const a of articles) {
-        doc.text(`${a.trackingCode} | ${a.status} | ${a.title}`);
-        doc.moveDown(0.4);
-      }
-      doc.end();
-    });
+    return this.htmlPdf.renderHtmlToPdf(html, true);
   }
 }

@@ -264,4 +264,283 @@ export class LegacyImportService {
 
     return { totalProcessed: imported.length, items: imported };
   }
+
+  private normalizeHeader(val: unknown): string {
+    return String(val || '').trim().replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+  }
+
+  async inspectExcelBuffer(fileName: string, buffer: Buffer) {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buffer as any);
+    if (!wb.worksheets.length) throw new BadRequestException('Excel workbook has no worksheets');
+
+    const sheets = wb.worksheets.map((ws, idx) => {
+      let headerRowIndex = 1;
+      for (let r = 1; r <= Math.min(5, ws.rowCount); r++) {
+        let nonEmpty = 0;
+        ws.getRow(r).eachCell((c) => {
+          if (String(c.value || '').trim()) nonEmpty++;
+        });
+        if (nonEmpty >= 3) {
+          headerRowIndex = r;
+          break;
+        }
+      }
+
+      const headers: Array<{ colIndex: number; name: string }> = [];
+      ws.getRow(headerRowIndex).eachCell((cell, colNumber) => {
+        const name = this.normalizeHeader(cell.value);
+        if (name) headers.push({ colIndex: colNumber, name });
+      });
+
+      const sampleRows: Array<Record<string, string>> = [];
+      for (let r = headerRowIndex + 1; r <= Math.min(ws.rowCount, headerRowIndex + 5); r++) {
+        const obj: Record<string, string> = {};
+        for (const h of headers) {
+          obj[h.name] = String(ws.getRow(r).getCell(h.colIndex).value || '').trim();
+        }
+        sampleRows.push(obj);
+      }
+
+      const matchCol = (aliases: string[]) =>
+        headers.find((h) => aliases.some((a) => h.name.toLowerCase().includes(a.toLowerCase())))?.colIndex || 0;
+
+      return {
+        index: idx,
+        name: ws.name,
+        totalRows: Math.max(0, ws.rowCount - headerRowIndex),
+        detectedHeaderRow: headerRowIndex,
+        headers,
+        sampleRows,
+        suggestedMapping: {
+          trackingCode: matchCol(['کد مقاله', 'tracking', 'code']),
+          titleFa: matchCol(['عنوان', 'title_fa']),
+          titleEn: matchCol(['عنوان لاتین', 'title', 'english title']),
+          articleType: matchCol(['نوع مطالعه', 'article type', 'study type']),
+          topic: matchCol(['موضوع مقاله', 'محور', 'category', 'track']),
+          keywords: matchCol(['کلمات کلیدی', 'keywords']),
+          abstract: matchCol(['متن چکیده', 'چکیده', 'abstract']),
+          authors: matchCol(['نویسندگان', 'authors']),
+          authorEmails: matchCol(['ایمیل نویسندگان', 'author emails']),
+          correspondingAuthor: matchCol(['نویسنده مقاله', 'نویسنده مسئول', 'corresponding']),
+          correspondingEmail: matchCol(['پست الکترونیک', 'ایمیل', 'email']),
+        },
+      };
+    });
+
+    return { fileName, sheets };
+  }
+
+  async executeMappedImport(
+    tenantId: string,
+    actorUserId: string,
+    fileName: string,
+    buffer: Buffer,
+    options: {
+      sheetIndex: number;
+      headerRowIndex: number;
+      columnMap: Record<string, number>;
+      duplicatePolicy: 'SKIP' | 'UPDATE_METADATA' | 'ERROR';
+      isDryRun: boolean;
+    },
+  ) {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buffer as any);
+    const sheet = wb.worksheets[options.sheetIndex] || wb.worksheets[0];
+    if (!sheet) throw new BadRequestException('Selected worksheet not found');
+
+    const map = options.columnMap || {};
+    const rowsResult: Array<{ rowNumber: number; trackingCode: string; title: string; status: string; message: string }> = [];
+    let importedCount = 0;
+    let skippedCount = 0;
+    let errorCount = 0;
+
+    for (let r = (options.headerRowIndex || 1) + 1; r <= sheet.rowCount; r++) {
+      const row = sheet.getRow(r);
+      const getVal = (field: string) => {
+        const colIdx = Number(map[field] || 0);
+        return colIdx > 0 ? String(row.getCell(colIdx).value || '').trim() : '';
+      };
+
+      const trackingCode = getVal('trackingCode');
+      const titleFa = getVal('titleFa');
+      const titleEn = getVal('titleEn');
+      const abstractText = getVal('abstract');
+      const title = titleEn || titleFa;
+
+      if (!trackingCode && !title && !abstractText) continue;
+
+      if (!trackingCode || !title) {
+        errorCount++;
+        rowsResult.push({
+          rowNumber: r,
+          trackingCode: trackingCode || '-',
+          title: title || '-',
+          status: 'ERROR',
+          message: 'Missing required trackingCode or title',
+        });
+        continue;
+      }
+
+      const existing = await this.prisma.article.findUnique({ where: { trackingCode } });
+      if (existing) {
+        if (options.duplicatePolicy === 'ERROR') {
+          errorCount++;
+          rowsResult.push({
+            rowNumber: r,
+            trackingCode,
+            title,
+            status: 'CONFLICT',
+            message: 'Duplicate trackingCode already exists',
+          });
+        } else if (options.duplicatePolicy === 'UPDATE_METADATA' && existing.tenantId === tenantId) {
+          if (!options.isDryRun) {
+            await this.prisma.article.update({
+              where: { id: existing.id },
+              data: { titleFa: titleFa || existing.titleFa, articleType: getVal('articleType') || existing.articleType },
+            });
+          }
+          importedCount++;
+          rowsResult.push({
+            rowNumber: r,
+            trackingCode,
+            title,
+            status: options.isDryRun ? 'DRY_RUN_UPDATE' : 'UPDATED',
+            message: 'Updated metadata for existing article',
+          });
+        } else {
+          skippedCount++;
+          rowsResult.push({
+            rowNumber: r,
+            trackingCode,
+            title,
+            status: 'SKIPPED_DUPLICATE',
+            message: 'Existing trackingCode preserved',
+          });
+        }
+        continue;
+      }
+
+      if (options.isDryRun) {
+        importedCount++;
+        rowsResult.push({
+          rowNumber: r,
+          trackingCode,
+          title,
+          status: 'DRY_RUN_VALID',
+          message: 'Ready to import',
+        });
+        continue;
+      }
+
+      const topicText = getVal('topic').replace(/,+$/, '').trim();
+      let categoryId: string | null = null;
+      if (topicText) {
+        const slug = `cat-${Buffer.from(topicText).toString('hex').slice(0, 16)}`;
+        const cat = await this.prisma.category.upsert({
+          where: { tenantId_slug: { tenantId, slug } },
+          update: {},
+          create: { tenantId, slug, name: topicText, nameFa: topicText },
+        });
+        categoryId = cat.id;
+      }
+
+      const kwList = getVal('keywords')
+        .replace(/^Keywords:\s*/i, '')
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean);
+
+      const keywordConnect = await Promise.all(
+        kwList.map(async (term) => {
+          const kw = await this.prisma.keyword.upsert({ where: { term }, update: {}, create: { term } });
+          return { keywordId: kw.id };
+        }),
+      );
+
+      const authorNames = getVal('authors').split(',').map((s) => s.trim()).filter(Boolean);
+      const authorEmails = getVal('authorEmails').split(',').map((s) => s.trim()).filter(Boolean);
+      const corrEmail = getVal('correspondingEmail');
+      const corrName = getVal('correspondingAuthor');
+
+      const authorsData = (authorNames.length ? authorNames : [corrName || 'Unknown Author']).map((fullName, idx) => {
+        const parts = fullName.split(/\s+/);
+        return {
+          order: idx + 1,
+          firstName: parts[0] || fullName,
+          lastName: parts.slice(1).join(' ') || '-',
+          email: authorEmails[idx] || corrEmail || `author${idx + 1}@mhealth.local`,
+          isCorresponding: idx === 0,
+        };
+      });
+
+      await this.prisma.article.create({
+        data: {
+          trackingCode,
+          tenantId,
+          submitterId: actorUserId,
+          categoryId,
+          status: ArticleStatus.SUBMITTED,
+          title,
+          titleFa: titleFa || null,
+          abstract: abstractText || title,
+          articleType: getVal('articleType') || 'Original Article',
+          researchFields: kwList.slice(0, 4),
+          submittedAt: new Date(),
+          authors: { create: authorsData },
+          keywords: keywordConnect.length ? { create: keywordConnect } : undefined,
+          versions: {
+            create: {
+              versionNumber: 1,
+              title,
+              abstract: abstractText || title,
+              changeSummary: `Imported via Excel Wizard (${fileName})`,
+            },
+          },
+          statusHistory: {
+            create: {
+              fromStatus: null,
+              toStatus: ArticleStatus.SUBMITTED,
+              changedById: actorUserId,
+              note: `Imported from ${fileName}`,
+            },
+          },
+        },
+      });
+      importedCount++;
+      rowsResult.push({ rowNumber: r, trackingCode, title, status: 'IMPORTED', message: 'Created' });
+    }
+
+    const job = await this.prisma.importJob.create({
+      data: {
+        tenantId,
+        uploadedById: actorUserId,
+        fileName,
+        isDryRun: options.isDryRun,
+        totalRows: rowsResult.length,
+        importedCount,
+        skippedCount,
+        errorCount,
+        summary: { duplicatePolicy: options.duplicatePolicy, rows: rowsResult.slice(0, 100) },
+      },
+    });
+
+    return {
+      jobId: job.id,
+      isDryRun: options.isDryRun,
+      totalRows: rowsResult.length,
+      importedCount,
+      skippedCount,
+      errorCount,
+      rows: rowsResult,
+    };
+  }
+
+  listImportHistory(tenantId: string) {
+    return this.prisma.importJob.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    });
+  }
 }
