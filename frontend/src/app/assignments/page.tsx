@@ -16,6 +16,7 @@ import {
   CardTitle,
   EmptyState,
   ErrorState,
+  FloatingActionBar,
   Input,
   LoadingState,
   PageHeader,
@@ -260,6 +261,26 @@ export default function AssignmentsPage() {
           </CardContent>
         </Card>
       </div>
+
+      <FloatingActionBar
+        open={selectedArticles.length > 0 || selectedReviewers.length > 0}
+        countLabel={
+          fa
+            ? `${selectedArticles.length} مقاله × ${selectedReviewers.length} داور`
+            : `${selectedArticles.length} articles × ${selectedReviewers.length} reviewers`
+        }
+        onClear={() => {
+          setSelectedArticles([]);
+          setSelectedReviewers([]);
+        }}
+        clearLabel={fa ? 'لغو انتخاب' : 'Clear'}
+      >
+        <span className="text-xs text-muted-foreground">{fa ? 'مهلت:' : 'Due:'}</span>
+        <Input type="date" className="h-control-sm w-36 text-xs" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+        <Button size="sm" disabled={!selectedArticles.length || !selectedReviewers.length} onClick={() => void handleBulkAssign()}>
+          {fa ? 'تخصیص و ارسال دعوت‌نامه' : 'Assign & Invite'}
+        </Button>
+      </FloatingActionBar>
     </div>
   );
 }

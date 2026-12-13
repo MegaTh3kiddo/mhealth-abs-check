@@ -8,7 +8,7 @@ import { labelStatus } from '@/i18n/dictionaries';
 import { apiFetch, getApiBaseUrl, getStoredTokens } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { ExcelImportWizard } from '@/components/ExcelImportWizard';
-import { Alert, Badge, Button, Card, CardContent, CardHeader, FormField, Input, Modal, PageHeader, SearchInput, Select, StatusBadge, Switch, Tabs, Textarea } from '@/components/ui';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, FloatingActionBar, FormField, Input, Modal, PageHeader, SearchInput, Select, StatusBadge, Switch, Tabs, Textarea } from '@/components/ui';
 
 type TabKey = 'users' | 'rbac' | 'tenants' | 'forms' | 'automations' | 'templates' | 'reports' | 'system';
 
@@ -59,6 +59,7 @@ export default function AdminPage() {
   const [userSearch, setUserSearch] = useState('');
   const [inspectUser, setInspectUser] = useState<any>(null);
   const [createUserOpen, setCreateUserOpen] = useState(false);
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [inspectTab, setInspectTab] = useState<'profile' | 'articles' | 'reviews' | 'stages'>('profile');
   const [userEditForm, setUserEditForm] = useState<any>({});
   const [savingUser, setSavingUser] = useState(false);
@@ -275,9 +276,11 @@ export default function AdminPage() {
                   <option value="AUTHOR">{fa ? 'نویسنده (AUTHOR)' : 'AUTHOR'}</option>
                 </Select>
               </FormField>
-              <FormField label={fa ? 'دانشگاه / رشته تخصصی' : 'University / Discipline'}>
-                <Input value={newUser.discipline} onChange={(e) => setNewUser({ ...newUser, discipline: e.target.value })} />
-              </FormField>
+              {newUser.roleCode !== 'AUTHOR' && (
+                <FormField label={fa ? 'دانشگاه / رشته تخصصی' : 'University / Discipline'}>
+                  <Input value={newUser.discipline} onChange={(e) => setNewUser({ ...newUser, discipline: e.target.value })} />
+                </FormField>
+              )}
             </div>
           </Modal>
 
@@ -326,6 +329,18 @@ export default function AdminPage() {
                 <table className="w-full text-start text-xs">
                   <thead>
                     <tr className="border-b border-border text-muted-foreground">
+                      <th className="w-8 py-2 text-center">
+                        <input
+                          type="checkbox"
+                          aria-label="Select all users"
+                          checked={filteredUsers.length > 0 && filteredUsers.every((u) => selectedUserIds.includes(u.id))}
+                          onChange={() =>
+                            setSelectedUserIds(
+                              filteredUsers.every((u) => selectedUserIds.includes(u.id)) ? [] : filteredUsers.map((u) => u.id),
+                            )
+                          }
+                        />
+                      </th>
                       <th className="py-2 text-start">{fa ? 'کاربر' : 'User'}</th>
                       <th className="py-2 text-start">{fa ? 'نقش‌ها' : 'Roles'}</th>
                       <th className="py-2 text-center">{fa ? 'پرونده / داوری' : 'Articles / Reviews'}</th>
@@ -336,6 +351,18 @@ export default function AdminPage() {
                   <tbody>
                     {filteredUsers.map((u) => (
                       <tr key={u.id} className="border-b border-border/60 hover:bg-surface-muted/40">
+                        <td className="py-2.5 text-center">
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${u.email}`}
+                            checked={selectedUserIds.includes(u.id)}
+                            onChange={() =>
+                              setSelectedUserIds((prev) =>
+                                prev.includes(u.id) ? prev.filter((x) => x !== u.id) : [...prev, u.id],
+                              )
+                            }
+                          />
+                        </td>
                         <td className="py-2.5">
                           <div className="font-semibold text-foreground">{u.firstNameFa || u.firstName} {u.lastNameFa || u.lastName}</div>
                           <div className="ds-code text-muted-foreground">{u.email}</div>
@@ -380,6 +407,42 @@ export default function AdminPage() {
               </CardContent>
             </Card>
           </div>
+
+          <FloatingActionBar
+            open={selectedUserIds.length > 0}
+            countLabel={fa ? `${selectedUserIds.length} کاربر انتخاب‌شده` : `${selectedUserIds.length} users selected`}
+            onClear={() => setSelectedUserIds([])}
+            clearLabel={fa ? 'لغو انتخاب' : 'Clear'}
+          >
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={async () => {
+                await Promise.all(
+                  selectedUserIds.map((id) => apiFetch(`/users/${id}/status`, { method: 'PATCH', body: JSON.stringify({ isActive: true }) })),
+                );
+                notify(fa ? `${selectedUserIds.length} کاربر فعال شدند` : `Activated ${selectedUserIds.length} users`);
+                setSelectedUserIds([]);
+                await loadAll();
+              }}
+            >
+              {fa ? 'فعال‌سازی گروهی' : 'Activate Selected'}
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={async () => {
+                await Promise.all(
+                  selectedUserIds.map((id) => apiFetch(`/users/${id}/status`, { method: 'PATCH', body: JSON.stringify({ isActive: false }) })),
+                );
+                notify(fa ? `${selectedUserIds.length} کاربر غیرفعال شدند` : `Deactivated ${selectedUserIds.length} users`);
+                setSelectedUserIds([]);
+                await loadAll();
+              }}
+            >
+              {fa ? 'غیرفعال‌سازی گروهی' : 'Deactivate Selected'}
+            </Button>
+          </FloatingActionBar>
 
           {/* Full User Edit & Workload Inspection Modal */}
           <Modal
@@ -426,9 +489,11 @@ export default function AdminPage() {
                       <FormField label="ORCID">
                         <Input dir="ltr" value={userEditForm.orcid || ''} onChange={(e) => setUserEditForm({ ...userEditForm, orcid: e.target.value })} />
                       </FormField>
-                      <FormField label={fa ? 'سقف داوری همزمان' : 'Max Reviewer Capacity'}>
-                        <Input type="number" min={1} max={50} value={userEditForm.maxAssignments ?? 5} onChange={(e) => setUserEditForm({ ...userEditForm, maxAssignments: Number(e.target.value) })} />
-                      </FormField>
+                      {(inspectUser.userRoles || []).some((ur: any) => ur.role?.code === 'REVIEWER' || ur.role?.code === 'ASSOCIATE_EDITOR') && (
+                        <FormField label={fa ? 'سقف داوری همزمان' : 'Max Reviewer Capacity'}>
+                          <Input type="number" min={1} max={50} value={userEditForm.maxAssignments ?? 5} onChange={(e) => setUserEditForm({ ...userEditForm, maxAssignments: Number(e.target.value) })} />
+                        </FormField>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/40 p-3">
@@ -973,6 +1038,42 @@ export default function AdminPage() {
               </CardContent>
             </Card>
           </div>
+
+          <FloatingActionBar
+            open={selectedUserIds.length > 0}
+            countLabel={fa ? `${selectedUserIds.length} کاربر انتخاب‌شده` : `${selectedUserIds.length} users selected`}
+            onClear={() => setSelectedUserIds([])}
+            clearLabel={fa ? 'لغو انتخاب' : 'Clear'}
+          >
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={async () => {
+                await Promise.all(
+                  selectedUserIds.map((id) => apiFetch(`/users/${id}/status`, { method: 'PATCH', body: JSON.stringify({ isActive: true }) })),
+                );
+                notify(fa ? `${selectedUserIds.length} کاربر فعال شدند` : `Activated ${selectedUserIds.length} users`);
+                setSelectedUserIds([]);
+                await loadAll();
+              }}
+            >
+              {fa ? 'فعال‌سازی گروهی' : 'Activate Selected'}
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={async () => {
+                await Promise.all(
+                  selectedUserIds.map((id) => apiFetch(`/users/${id}/status`, { method: 'PATCH', body: JSON.stringify({ isActive: false }) })),
+                );
+                notify(fa ? `${selectedUserIds.length} کاربر غیرفعال شدند` : `Deactivated ${selectedUserIds.length} users`);
+                setSelectedUserIds([]);
+                await loadAll();
+              }}
+            >
+              {fa ? 'غیرفعال‌سازی گروهی' : 'Deactivate Selected'}
+            </Button>
+          </FloatingActionBar>
         </div>
       )}
 

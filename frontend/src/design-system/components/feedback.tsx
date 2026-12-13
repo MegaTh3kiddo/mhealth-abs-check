@@ -217,3 +217,53 @@ export function ErrorState({
     </div>
   );
 }
+
+/* ============================================================
+ * Floating Bulk Action Bar
+ * ============================================================ */
+export function FloatingActionBar({
+  open,
+  countLabel,
+  onClear,
+  clearLabel = 'Clear',
+  children,
+  className,
+}: {
+  open: boolean;
+  countLabel: string;
+  onClear?: () => void;
+  clearLabel?: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  if (!open) return null;
+  return (
+    <div
+      role="region"
+      aria-label={countLabel}
+      className={cn(
+        'sticky bottom-4 z-overlay mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/35 bg-surface/95 px-4 py-3 shadow-lg backdrop-blur-md animate-pop-in',
+        className,
+      )}
+    >
+      <div className="flex items-center gap-2">
+        <span className="inline-flex items-center rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground tabular-nums">
+          {countLabel}
+        </span>
+        {onClear && (
+          <button
+            type="button"
+            onClick={onClear}
+            title={clearLabel}
+            aria-label={clearLabel}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-surface-muted hover:text-foreground"
+          >
+            <X className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{clearLabel}</span>
+          </button>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">{children}</div>
+    </div>
+  );
+}

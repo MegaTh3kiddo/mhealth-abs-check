@@ -17,6 +17,7 @@ import {
   ConfirmationDialog,
   DataColumn,
   DataTable,
+  FloatingActionBar,
   Input,
   PageHeader,
   Select,
@@ -279,35 +280,33 @@ export default function DecisionCenterPage() {
         }
       />
 
-      {hasPermission('article:decide') && selectedIds.length > 0 && (
-        <Card className="border-primary/40">
-          <CardHeader>
-            <CardTitle>
-              {fa
-                ? `ثبت تصمیم گروهی کمیته علمی (${selectedIds.length} مقاله انتخاب‌شده)`
-                : `Bulk Scientific Committee Decision (${selectedIds.length} selected)`}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-wrap items-center gap-3">
-            <Select className="w-full sm:w-56" value={bulkDecision} onChange={(e) => setBulkDecision(e.target.value)}>
-              <option value="ACCEPT_ORAL">{labelDecision('ACCEPT_ORAL', lang)}</option>
-              <option value="ACCEPT_POSTER">{labelDecision('ACCEPT_POSTER', lang)}</option>
-              <option value="ACCEPT_WITH_REVISION">{labelDecision('ACCEPT_WITH_REVISION', lang)}</option>
-              <option value="REJECT">{labelDecision('REJECT', lang)}</option>
-              <option value="PENDING_COMMITTEE">{labelDecision('PENDING_COMMITTEE', lang)}</option>
-            </Select>
-            <Input
-              className="w-full sm:w-72"
-              placeholder={fa ? 'توضیحات کمیته علمی...' : 'Committee rationale...'}
-              value={bulkRationale}
-              onChange={(e) => setBulkRationale(e.target.value)}
-            />
-            <Button onClick={() => setConfirmOpen(true)}>
-              {fa ? 'تایید و ثبت تصمیم گروهی' : 'Confirm Bulk Decision'}
-            </Button>
-          </CardContent>
-        </Card>
-      )}
+      <FloatingActionBar
+        open={hasPermission('article:decide') && selectedIds.length > 0}
+        countLabel={
+          fa
+            ? `${selectedIds.length} مقاله انتخاب‌شده`
+            : `${selectedIds.length} selected`
+        }
+        onClear={() => setSelectedIds([])}
+        clearLabel={fa ? 'لغو انتخاب' : 'Clear'}
+      >
+        <Select className="h-control-sm w-48 text-xs" value={bulkDecision} onChange={(e) => setBulkDecision(e.target.value)}>
+          <option value="ACCEPT_ORAL">{labelDecision('ACCEPT_ORAL', lang)}</option>
+          <option value="ACCEPT_POSTER">{labelDecision('ACCEPT_POSTER', lang)}</option>
+          <option value="ACCEPT_WITH_REVISION">{labelDecision('ACCEPT_WITH_REVISION', lang)}</option>
+          <option value="REJECT">{labelDecision('REJECT', lang)}</option>
+          <option value="PENDING_COMMITTEE">{labelDecision('PENDING_COMMITTEE', lang)}</option>
+        </Select>
+        <Input
+          className="h-control-sm w-56 text-xs"
+          placeholder={fa ? 'توضیحات کمیته علمی...' : 'Committee rationale...'}
+          value={bulkRationale}
+          onChange={(e) => setBulkRationale(e.target.value)}
+        />
+        <Button size="sm" onClick={() => setConfirmOpen(true)}>
+          {fa ? 'تایید و ثبت تصمیم گروهی' : 'Confirm Bulk Decision'}
+        </Button>
+      </FloatingActionBar>
 
       <ConfirmationDialog
         open={confirmOpen}

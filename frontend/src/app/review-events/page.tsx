@@ -569,7 +569,18 @@ export default function ReviewEventsPage() {
               <Input type="number" min={1} value={stageForm.order} onChange={(e) => setStageForm({ ...stageForm, order: Number(e.target.value) })} />
             </FormField>
             <FormField label={fa ? 'نوع مرحله' : 'Stage Kind'}>
-              <Select value={stageForm.stageKind} onChange={(e) => setStageForm({ ...stageForm, stageKind: e.target.value })}>
+              <Select
+                value={stageForm.stageKind}
+                onChange={(e) => {
+                  const kind = e.target.value;
+                  setStageForm((prev: any) => ({
+                    ...prev,
+                    stageKind: kind,
+                    targetRoleCode: kind === 'TRANSLATION_SCREEN' ? 'TRANSLATOR' : prev.targetRoleCode,
+                    canSeePreviousStages: kind === 'TIE_BREAKER' ? true : prev.canSeePreviousStages,
+                  }));
+                }}
+              >
                 <option value="TRANSLATION_SCREEN">{fa ? 'ترجمه / غربالگری' : 'Translation / Screen'}</option>
                 <option value="HUMAN_REVIEW">{fa ? 'داوری انسانی' : 'Human Review'}</option>
                 <option value="TIE_BREAKER">{fa ? 'داور سوم / حل اختلاف' : 'Tie-Breaker (3rd Pass)'}</option>
@@ -584,7 +595,17 @@ export default function ReviewEventsPage() {
               </Select>
             </FormField>
             <FormField label={fa ? 'شرط فعال‌سازی' : 'Trigger Condition'}>
-              <Select value={stageForm.triggerCondition} onChange={(e) => setStageForm({ ...stageForm, triggerCondition: e.target.value })}>
+              <Select
+                value={stageForm.triggerCondition}
+                onChange={(e) => {
+                  const cond = e.target.value;
+                  setStageForm((prev: any) => ({
+                    ...prev,
+                    triggerCondition: cond,
+                    canSeePreviousStages: cond === 'ON_SCORE_DISCREPANCY' || cond === 'ON_RECOMMENDATION_CONFLICT' ? true : prev.canSeePreviousStages,
+                  }));
+                }}
+              >
                 <option value="ALWAYS">{fa ? 'همیشه فعال' : 'Always Active'}</option>
                 <option value="AFTER_PREVIOUS_COMPLETE">{fa ? 'پس از تکمیل مرحله قبل' : 'After Previous Stage'}</option>
                 <option value="ON_SCORE_DISCREPANCY">{fa ? 'اختلاف نمره (دست سوم)' : 'On Score Discrepancy'}</option>
@@ -593,16 +614,23 @@ export default function ReviewEventsPage() {
                 <option value="MANUAL_BY_EDITOR">{fa ? 'فعال‌سازی دستی' : 'Manual by Editor'}</option>
               </Select>
             </FormField>
-            <FormField label={fa ? 'سیاست نمایش AI' : 'AI Reveal Policy'}>
-              <Select value={stageForm.aiRevealPolicy} onChange={(e) => setStageForm({ ...stageForm, aiRevealPolicy: e.target.value })}>
-                <option value="SHOW_AFTER_HUMAN_CHECK">{fa ? 'نمایش پس از بررسی انسانی' : 'After Human Check'}</option>
-                <option value="ALWAYS_SHOW">{fa ? 'نمایش همیشگی' : 'Always Show'}</option>
-                <option value="NEVER_SHOW">{fa ? 'مخفی (کلاً نمایش نده)' : 'Never Show'}</option>
-              </Select>
-            </FormField>
-            <FormField label={fa ? 'حداقل داور مورد نیاز' : 'Min Reviewers'}>
-              <Input type="number" min={1} max={10} value={stageForm.minRequiredReviewers} onChange={(e) => setStageForm({ ...stageForm, minRequiredReviewers: Number(e.target.value) })} />
-            </FormField>
+
+            {stageForm.allowAiInStage && events.find((e) => e.id === stageForm.eventId)?.aiPrecedence !== 'NO_AI' && (
+              <FormField label={fa ? 'سیاست نمایش AI' : 'AI Reveal Policy'}>
+                <Select value={stageForm.aiRevealPolicy} onChange={(e) => setStageForm({ ...stageForm, aiRevealPolicy: e.target.value })}>
+                  <option value="SHOW_AFTER_HUMAN_CHECK">{fa ? 'نمایش پس از بررسی انسانی' : 'After Human Check'}</option>
+                  <option value="ALWAYS_SHOW">{fa ? 'نمایش همیشگی' : 'Always Show'}</option>
+                  <option value="NEVER_SHOW">{fa ? 'مخفی (کلاً نمایش نده)' : 'Never Show'}</option>
+                </Select>
+              </FormField>
+            )}
+
+            {stageForm.targetRoleCode !== 'TRANSLATOR' && (
+              <FormField label={fa ? 'حداقل داور مورد نیاز' : 'Min Reviewers'}>
+                <Input type="number" min={1} max={10} value={stageForm.minRequiredReviewers} onChange={(e) => setStageForm({ ...stageForm, minRequiredReviewers: Number(e.target.value) })} />
+              </FormField>
+            )}
+
             <FormField label={fa ? 'فیلدهای قابل نمایش در این مرحله' : 'Visible Article Fields'}>
               <PickerTrigger
                 placeholder={fa ? 'انتخاب فیلدها...' : 'Select fields...'}
@@ -625,11 +653,39 @@ export default function ReviewEventsPage() {
             </FormField>
           )}
 
+          {stageForm.triggerCondition === 'ON_BORDERLINE_SCORE' && (
+            <div className="grid grid-cols-2 gap-3 sm:w-80">
+              <FormField label={fa ? 'حداقل نمره مرزی' : 'Borderline Min'}>
+                <Input type="number" min={0} max={100} value={stageForm.borderlineMin} onChange={(e) => setStageForm({ ...stageForm, borderlineMin: Number(e.target.value) })} />
+              </FormField>
+              <FormField label={fa ? 'حداکثر نمره مرزی' : 'Borderline Max'}>
+                <Input type="number" min={0} max={100} value={stageForm.borderlineMax} onChange={(e) => setStageForm({ ...stageForm, borderlineMax: Number(e.target.value) })} />
+              </FormField>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Checkbox checked={stageForm.showAuthorIdentity} onChange={(e) => setStageForm({ ...stageForm, showAuthorIdentity: e.target.checked })} label={fa ? 'نمایش هویت نویسنده (مال کیه)' : 'Show Author Identity'} />
-            <Checkbox checked={stageForm.blindBetweenReviewers} onChange={(e) => setStageForm({ ...stageForm, blindBetweenReviewers: e.target.checked })} label={fa ? 'مخفی بودن هم‌دوره‌ای‌ها از هم' : 'Blind Between Reviewers'} />
+            <Checkbox
+              checked={stageForm.showAuthorIdentity}
+              onChange={(e) => {
+                const show = e.target.checked;
+                setStageForm((prev: any) => ({
+                  ...prev,
+                  showAuthorIdentity: show,
+                  visibleFields: show
+                    ? Array.from(new Set([...(prev.visibleFields || []), 'authors']))
+                    : (prev.visibleFields || []).filter((f: string) => f !== 'authors'),
+                }));
+              }}
+              label={fa ? 'نمایش هویت نویسنده (مال کیه)' : 'Show Author Identity'}
+            />
+            {stageForm.targetRoleCode !== 'TRANSLATOR' && (
+              <Checkbox checked={stageForm.blindBetweenReviewers} onChange={(e) => setStageForm({ ...stageForm, blindBetweenReviewers: e.target.checked })} label={fa ? 'مخفی بودن هم‌دوره‌ای‌ها از هم' : 'Blind Between Reviewers'} />
+            )}
             <Checkbox checked={stageForm.canSeePreviousStages} onChange={(e) => setStageForm({ ...stageForm, canSeePreviousStages: e.target.checked })} label={fa ? 'مشاهده نتایج مراحل قبلی (مناسب دست سوم)' : 'See Previous Stages'} />
-            <Checkbox checked={stageForm.allowAiInStage} onChange={(e) => setStageForm({ ...stageForm, allowAiInStage: e.target.checked })} label={fa ? 'فعال‌بودن AI در این مرحله' : 'Allow AI in Stage'} />
+            {events.find((e) => e.id === stageForm.eventId)?.aiPrecedence !== 'NO_AI' && (
+              <Checkbox checked={stageForm.allowAiInStage} onChange={(e) => setStageForm({ ...stageForm, allowAiInStage: e.target.checked })} label={fa ? 'فعال‌بودن AI در این مرحله' : 'Allow AI in Stage'} />
+            )}
           </div>
         </div>
       </Modal>

@@ -16,6 +16,8 @@ export default function SubmitArticlePage() {
   const [file, setFile] = useState<File | null>(null);
   const [fileTitle, setFileTitle] = useState('');
   const [fileKind, setFileKind] = useState('ANONYMOUS_MANUSCRIPT');
+  const [hasCoi, setHasCoi] = useState(false);
+  const [hasFunding, setHasFunding] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
@@ -247,26 +249,36 @@ export default function SubmitArticlePage() {
         )}
 
         {step === 3 && (
-          <div className="space-y-3">
-            <div>
-              <label className="mb-1 block text-xs font-semibold">{fa ? 'بیانیه تعارض منافع' : 'Conflict of Interest'}</label>
-              <Input
-                value={form.conflictOfInterest}
-                onChange={(e) => setForm({ ...form, conflictOfInterest: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold">{fa ? 'اطلاعات حمایت مالی' : 'Funding Information'}</label>
-              <Input value={form.fundingInfo} onChange={(e) => setForm({ ...form, fundingInfo: e.target.value })} />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold">{fa ? 'ملاحظات اخلاقی پژوهش' : 'Ethical Statement'}</label>
-              <Textarea
-                rows={2}
-                value={form.ethicalStatement}
-                onChange={(e) => setForm({ ...form, ethicalStatement: e.target.value })}
-              />
-            </div>
+          <div className="space-y-4">
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold">
+              <input type="checkbox" checked={hasCoi} onChange={(e) => setHasCoi(e.target.checked)} />
+              <span>{fa ? 'تعارض منافع (Conflict of Interest) وجود دارد' : 'Declare a Conflict of Interest'}</span>
+            </label>
+            {hasCoi && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold">{fa ? 'شرح بیانیه تعارض منافع *' : 'Conflict of Interest Details *'}</label>
+                <Input value={form.conflictOfInterest} onChange={(e) => setForm({ ...form, conflictOfInterest: e.target.value })} />
+              </div>
+            )}
+
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold">
+              <input type="checkbox" checked={hasFunding} onChange={(e) => setHasFunding(e.target.checked)} />
+              <span>{fa ? 'پژوهش دارای حمایت مالی / گرنت است' : 'This research received funding'}</span>
+            </label>
+            {hasFunding && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold">{fa ? 'اطلاعات حمایت مالی و کد گرنت *' : 'Funding & Grant Details *'}</label>
+                <Input value={form.fundingInfo} onChange={(e) => setForm({ ...form, fundingInfo: e.target.value })} />
+              </div>
+            )}
+
+            {form.articleType === 'Original Article' && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold">{fa ? 'کد اخلاق و ملاحظات اخلاقی پژوهش اصیل' : 'Ethics Approval Code & Statement'}</label>
+                <Textarea rows={2} value={form.ethicalStatement} onChange={(e) => setForm({ ...form, ethicalStatement: e.target.value })} />
+              </div>
+            )}
+
             <div>
               <label className="mb-1 block text-xs font-semibold">{fa ? 'نامه پوششی برای سردبیر (Cover Letter)' : 'Cover Letter'}</label>
               <Textarea rows={3} value={form.coverLetter} onChange={(e) => setForm({ ...form, coverLetter: e.target.value })} />
@@ -276,18 +288,31 @@ export default function SubmitArticlePage() {
 
         {step === 4 && (
           <div className="space-y-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold">{fa ? 'عنوان فایل' : 'File Title'}</label>
-                <Input
-                  placeholder={fa ? 'مثلاً متن کامل بدون نام نویسنده' : 'e.g. Blinded Full Manuscript'}
-                  value={fileTitle}
-                  onChange={(e) => setFileTitle(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold">{fa ? 'نوع فایل' : 'File Type'}</label>
-                <Select value={fileKind} onChange={(e) => setFileKind(e.target.value)}>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">{fa ? 'انتخاب فایل (PDF / DOCX)' : 'Select File (PDF / DOCX)'}</label>
+              <Input
+                type="file"
+                accept=".pdf,.doc,.docx"
+                onChange={(e) => {
+                  const f = e.target.files?.[0] || null;
+                  setFile(f);
+                  if (f && !fileTitle) setFileTitle(f.name.replace(/\.[^.]+$/, ''));
+                }}
+              />
+            </div>
+            {file && (
+              <div className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-surface-muted/30 p-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">{fa ? 'عنوان فایل' : 'File Title'}</label>
+                  <Input
+                    placeholder={fa ? 'مثلاً متن کامل بدون نام نویسنده' : 'e.g. Blinded Full Manuscript'}
+                    value={fileTitle}
+                    onChange={(e) => setFileTitle(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">{fa ? 'نوع فایل' : 'File Type'}</label>
+                  <Select value={fileKind} onChange={(e) => setFileKind(e.target.value)}>
                   <option value="ANONYMOUS_MANUSCRIPT">{fa ? 'نسخه بدون نام نویسنده (داوری)' : 'Anonymous Manuscript'}</option>
                   <option value="MAIN_MANUSCRIPT">{fa ? 'نسخه اصلی با نام نویسندگان' : 'Main Manuscript'}</option>
                   <option value="COVER_LETTER">{fa ? 'نامه همراه (Cover Letter)' : 'Cover Letter'}</option>
@@ -295,10 +320,7 @@ export default function SubmitArticlePage() {
                 </Select>
               </div>
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold">{fa ? 'انتخاب فایل (PDF / DOCX)' : 'Select File (PDF / DOCX)'}</label>
-              <Input type="file" accept=".pdf,.doc,.docx" onChange={(e) => setFile(e.target.files?.[0] || null)} />
-            </div>
+            )}
           </div>
         )}
 
