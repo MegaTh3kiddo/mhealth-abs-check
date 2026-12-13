@@ -444,4 +444,37 @@ export class ReviewsService {
 
     return result;
   }
+
+  async extendAssignmentDueDate(assignmentId: string, newDueDate: string) {
+    return this.prisma.reviewAssignment.update({
+      where: { id: assignmentId },
+      data: { dueDate: new Date(newDueDate) },
+    });
+  }
+
+  async sendReviewerReminder(assignmentId: string) {
+    const assignment = await this.prisma.reviewAssignment.findUniqueOrThrow({
+      where: { id: assignmentId },
+      include: { reviewer: true, round: { include: { article: true } } },
+    });
+    await this.prisma.reviewAssignment.update({
+      where: { id: assignmentId },
+      data: { remindedAt: new Date() },
+    });
+    await this.prisma.notification.create({
+      data: {
+        userId: assignment.reviewerId,
+        title: `Review Reminder: ${assignment.round.article.trackingCode}`,
+        titleFa: `یادآوری مهلت داوری مقاله ${assignment.round.article.trackingCode}`,
+        body: `Your review is due on ${assignment.dueDate.toISOString().slice(0, 10)}.`,
+        link: `/reviewer`,
+      },
+    });
+    await this.queue.enqueueEmail({
+      to: assignment.reviewer.email,
+      subject: `Reminder: Review due for ${assignment.round.article.trackingCode}`,
+      html: `<p>Please complete your review for <b>${assignment.round.article.title}</b>.</p>`,
+    });
+    return { reminded: true };
+  }
 }

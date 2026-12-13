@@ -55,13 +55,18 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
 
   async enqueueEmail(payload: EmailJobPayload): Promise<void> {
     if (!this.redis) {
-      await this.sendEmailNow(payload);
-      return;
+      throw new Error('Redis queue is not initialized');
     }
+    await this.redis.rpush(this.queueKey, JSON.stringify(payload));
+  }
+
+  async checkHealth(): Promise<{ ok: boolean; error?: string }> {
+    if (!this.redis) return { ok: false, error: 'Redis client not initialized' };
     try {
-      await this.redis.rpush(this.queueKey, JSON.stringify(payload));
-    } catch {
-      await this.sendEmailNow(payload);
+      const pong = await this.redis.ping();
+      return { ok: pong === 'PONG' };
+    } catch (err) {
+      return { ok: false, error: (err as Error).message };
     }
   }
 

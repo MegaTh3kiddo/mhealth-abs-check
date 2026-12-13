@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { dictionaries, Lang } from '@/i18n/dictionaries';
-import { apiFetch, setStoredTokens } from '@/lib/api';
+import { apiFetch, getStoredTokens, setStoredTokens } from '@/lib/api';
 
 export interface TenantInfo {
   id: string;
@@ -81,9 +81,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshMe = async () => {
     try {
+      const { accessToken } = getStoredTokens();
       const [publicTenants, me] = await Promise.all([
         apiFetch<TenantInfo[]>('/tenants', { skipAuth: true }),
-        apiFetch<AuthUserProfile>('/auth/me').catch(() => null),
+        accessToken ? apiFetch<AuthUserProfile>('/auth/me').catch(() => null) : Promise.resolve(null),
       ]);
       setTenants(publicTenants);
       setUser(me);

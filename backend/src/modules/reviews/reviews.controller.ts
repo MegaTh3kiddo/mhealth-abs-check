@@ -100,4 +100,16 @@ export class ReviewsController {
   ) {
     return this.reviews.recordEditorialDecision(tenantId!, articleId, userId, dto);
   }
+
+  @Post('assignments/:assignmentId/extend')
+  @RequirePermissions('review:invite')
+  extendDueDate(@Param('assignmentId') assignmentId: string, @Body('dueDate') dueDate: string) {
+    return this.reviews.extendAssignmentDueDate(assignmentId, dueDate);
+  }
+
+  @Post('assignments/:assignmentId/remind')
+  @RequirePermissions('review:invite')
+  sendReminder(@Param('assignmentId') assignmentId: string) {
+    return this.reviews.sendReviewerReminder(assignmentId);
+  }
 }

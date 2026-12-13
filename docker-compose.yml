@@ -32,7 +32,7 @@ services:
       retries: 10
 
   minio:
-    image: quay.io/minio/minio:latest
+    image: cgr.dev/chainguard/minio:latest
     container_name: peer_review_minio
     restart: unless-stopped
     command: server /data --console-address ":9001"
@@ -44,11 +44,14 @@ services:
       - "9001:9001"
     volumes:
       - minio_data:/data
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: peer_review_mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
 
   backend:
     build:
@@ -62,7 +65,7 @@ services:
       redis:
         condition: service_healthy
       minio:
-        condition: service_healthy
+        condition: service_started
     environment:
       NODE_ENV: production
       PORT: 4000

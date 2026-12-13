@@ -14,6 +14,8 @@ import { ReviewsModule } from './modules/reviews/reviews.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { AuditModule } from './modules/audit/audit.module';
+import { LegacyImportModule } from './modules/legacy-import/legacy-import.module';
+import { HealthController } from './health.controller';
 
 @Module({
   imports: [
@@ -31,7 +33,9 @@ import { AuditModule } from './modules/audit/audit.module';
     NotificationsModule,
     ReportsModule,
     AuditModule,
+    LegacyImportModule,
   ],
+  controllers: [HealthController],
   providers: [
     {
       provide: APP_GUARD,

@@ -491,4 +491,36 @@ export class ArticlesService {
     const url = await this.storage.getSignedDownloadUrl(file.storageKey, 300);
     return { url, expiresInSeconds: 300, originalName: file.originalName };
   }
+
+  async getFilePreviewStream(tenantId: string, articleId: string, fileId: string, user: AuthUser) {
+    const file = await this.prisma.articleFile.findFirst({
+      where: { id: fileId, articleId, article: { tenantId } },
+      include: { article: { include: { tenant: true } } },
+    });
+    if (!file) throw new NotFoundException('File not found');
+
+    const isEditorialOrAdmin =
+      user.isSuperAdmin ||
+      (user.permissions || []).includes('article:view_all') ||
+      file.article.assignedEditorId === user.userId;
+    const isSubmitter = file.article.submitterId === user.userId;
+    const assignment = await this.prisma.reviewAssignment.findFirst({
+      where: { reviewerId: user.userId, round: { articleId } },
+    });
+
+    if (!isEditorialOrAdmin && !isSubmitter && !assignment) {
+      throw new ForbiddenException('You do not have permission to preview this file');
+    }
+    if (
+      !isEditorialOrAdmin &&
+      !isSubmitter &&
+      file.article.tenant.reviewMode === ReviewMode.DOUBLE_BLIND &&
+      (file.kind === FileKind.MAIN_MANUSCRIPT || file.kind === FileKind.COVER_LETTER)
+    ) {
+      throw new ForbiddenException('File hidden under Double-Blind review policy');
+    }
+
+    const stream = await this.storage.getObjectStream(file.storageKey);
+    return { stream, mimeType: file.mimeType, originalName: file.originalName };
+  }
 }

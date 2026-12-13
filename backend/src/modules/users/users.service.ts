@@ -1,9 +1,56 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { hashSecret } from '../../common/utils/crypto.util';
 
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async createUser(data: {
+    email: string;
+    password: string;
+    firstName: string;
+    lastName: string;
+    university?: string;
+    discipline?: string;
+    roleCode?: string;
+    tenantId?: string;
+  }) {
+    const email = data.email.trim().toLowerCase();
+    const existing = await this.prisma.user.findUnique({ where: { email } });
+    if (existing) throw new ConflictException('Email already exists');
+
+    const passwordHash = await hashSecret(data.password);
+    const role = data.roleCode
+      ? await this.prisma.role.findUnique({ where: { code: data.roleCode } })
+      : await this.prisma.role.findUnique({ where: { code: 'REVIEWER' } });
+
+    return this.prisma.user.create({
+      data: {
+        email,
+        passwordHash,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        university: data.university,
+        discipline: data.discipline,
+        isActive: true,
+        isEmailVerified: true,
+        memberships: data.tenantId ? { create: { tenantId: data.tenantId, isActive: true } } : undefined,
+        userRoles: role
+          ? { create: { roleId: role.id, tenantId: data.tenantId || null } }
+          : undefined,
+      },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        university: true,
+        discipline: true,
+        isActive: true,
+      },
+    });
+  }
 
   async listUsers(params: { search?: string; page?: number; limit?: number }) {
     const page = Math.max(1, params.page || 1);

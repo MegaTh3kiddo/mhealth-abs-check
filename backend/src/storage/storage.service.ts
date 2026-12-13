@@ -79,4 +79,20 @@ export class StorageService implements OnModuleInit {
   async getSignedDownloadUrl(storageKey: string, expirySeconds = 300): Promise<string> {
     return this.client.presignedGetObject(this.bucket, storageKey, expirySeconds);
   }
+
+  async getObjectStream(storageKey: string) {
+    return this.client.getObject(this.bucket, storageKey);
+  }
+
+  async checkHealth(): Promise<{ ok: boolean; bucket: string; error?: string }> {
+    try {
+      const exists = await this.client.bucketExists(this.bucket);
+      if (!exists) {
+        await this.client.makeBucket(this.bucket, 'us-east-1');
+      }
+      return { ok: true, bucket: this.bucket };
+    } catch (err) {
+      return { ok: false, bucket: this.bucket, error: (err as Error).message };
+    }
+  }
 }

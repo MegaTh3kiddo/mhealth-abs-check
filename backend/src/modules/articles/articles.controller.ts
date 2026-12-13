@@ -6,10 +6,12 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { ArticleStatus, FileKind } from '@prisma/client';
@@ -145,5 +147,19 @@ export class ArticlesController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.articles.getSignedFileUrl(tenantId!, id, fileId, user);
+  }
+
+  @Get(':id/files/:fileId/preview')
+  async previewFile(
+    @TenantId() tenantId: string,
+    @Param('id') id: string,
+    @Param('fileId') fileId: string,
+    @CurrentUser() user: AuthUser,
+    @Res() res: Response,
+  ) {
+    const { stream, mimeType, originalName } = await this.articles.getFilePreviewStream(tenantId!, id, fileId, user);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(originalName)}"`);
+    stream.pipe(res);
   }
 }

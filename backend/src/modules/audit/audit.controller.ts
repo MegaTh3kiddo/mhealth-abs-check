@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsString } from 'class-validator';
@@ -94,6 +94,22 @@ export class AuditController {
       include: { user: { select: { id: true, email: true, firstName: true, lastName: true } } },
       orderBy: { createdAt: 'desc' },
       take: Math.min(200, Number(limit || 50)),
+    });
+  }
+
+  @Get('system-settings')
+  @RequirePermissions('system:manage')
+  listSettings() {
+    return this.prisma.systemSetting.findMany({ orderBy: { key: 'asc' } });
+  }
+
+  @Put('system-settings/:key')
+  @RequirePermissions('system:manage')
+  upsertSetting(@Param('key') key: string, @Body() body: { value: any }) {
+    return this.prisma.systemSetting.upsert({
+      where: { key },
+      update: { value: body.value },
+      create: { key, value: body.value },
     });
   }
 }

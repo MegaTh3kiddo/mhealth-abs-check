@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsBoolean } from 'class-validator';
+import { IsBoolean, IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { TenantId } from '../../common/decorators/tenant.decorator';
@@ -8,6 +8,17 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
 import { UsersService } from './users.service';
+
+class CreateUserDto {
+  @IsEmail() email: string;
+  @IsString() @MinLength(8) password: string;
+  @IsString() firstName: string;
+  @IsString() lastName: string;
+  @IsOptional() @IsString() university?: string;
+  @IsOptional() @IsString() discipline?: string;
+  @IsOptional() @IsString() roleCode?: string;
+  @IsOptional() @IsString() tenantId?: string;
+}
 
 class SetActiveDto {
   @IsBoolean() isActive: boolean;
@@ -19,6 +30,12 @@ class SetActiveDto {
 @Controller('users')
 export class UsersController {
   constructor(private readonly users: UsersService) {}
+
+  @Post()
+  @RequirePermissions('users:manage')
+  createUser(@Body() dto: CreateUserDto, @TenantId() tenantId?: string) {
+    return this.users.createUser({ ...dto, tenantId: dto.tenantId || tenantId });
+  }
 
   @Get()
   @RequirePermissions('users:manage')

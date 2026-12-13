@@ -18,15 +18,23 @@ export default function ArticleDetailPage() {
   const [decision, setDecision] = useState('ACCEPT');
   const [rationale, setRationale] = useState('');
   const [revResponse, setRevResponse] = useState('');
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
 
   const load = async () => {
     if (!activeTenantId || !id) return;
     const det = await apiFetch<any>(`/articles/${id}`, { tenantId: activeTenantId });
     setArticle(det);
-    apiFetch<any[]>(`/reviews/articles/${id}`, { tenantId: activeTenantId })
-      .then(setReviews)
-      .catch(() => {});
+    if (
+      hasPermission('article:view_all') ||
+      hasPermission('article:decide') ||
+      det.submitterId === user?.id ||
+      det.assignedEditorId === user?.id
+    ) {
+      apiFetch<any[]>(`/reviews/articles/${id}`, { tenantId: activeTenantId })
+        .then(setReviews)
+        .catch(() => {});
+    }
     if (hasPermission('review:invite')) {
       apiFetch<any[]>('/users/reviewers', { tenantId: activeTenantId })
         .then(setReviewers)
@@ -41,6 +49,18 @@ export default function ArticleDetailPage() {
   const downloadFile = async (fileId: string) => {
     const res = await apiFetch<{ url: string }>(`/articles/${id}/files/${fileId}/download`);
     window.open(res.url, '_blank', 'noopener,noreferrer');
+  };
+
+  const previewPdf = async (fileId: string) => {
+    const token = localStorage.getItem('pr_access_token');
+    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1'}/articles/${id}/files/${fileId}/preview`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'x-tenant-id': activeTenantId,
+      },
+    });
+    const blob = await res.blob();
+    setPreviewUrl(URL.createObjectURL(blob));
   };
 
   if (!article) return <div className="p-6 text-sm text-slate-500">Loading...</div>;
@@ -67,11 +87,27 @@ export default function ArticleDetailPage() {
               <h3 className="mb-2 text-xs font-bold text-slate-500">Files</h3>
               <div className="flex flex-wrap gap-2">
                 {article.files.map((f: any) => (
-                  <Button key={f.id} variant="outline" size="sm" onClick={() => void downloadFile(f.id)}>
-                    {f.kind}: {f.originalName}
-                  </Button>
+                  <div key={f.id} className="flex gap-1">
+                    <Button variant="outline" size="sm" onClick={() => void downloadFile(f.id)}>
+                      Download: {f.originalName}
+                    </Button>
+                    {f.mimeType === 'application/pdf' && (
+                      <Button variant="secondary" size="sm" onClick={() => void previewPdf(f.id)}>
+                        Preview PDF
+                      </Button>
+                    )}
+                  </div>
                 ))}
               </div>
+              {previewUrl && (
+                <div className="mt-3 rounded-lg border border-slate-200 p-2 dark:border-slate-800">
+                  <div className="mb-2 flex justify-between text-xs font-bold">
+                    <span>PDF Preview</span>
+                    <button onClick={() => setPreviewUrl(null)} className="text-rose-600">Close</button>
+                  </div>
+                  <iframe src={previewUrl} className="h-96 w-full rounded" title="PDF Preview" />
+                </div>
+              )}
             </div>
           )}
         </CardContent>
@@ -123,7 +159,7 @@ export default function ArticleDetailPage() {
               <option value="">-- Select Reviewer --</option>
               {reviewers.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.firstName} {r.lastName} ({r.discipline || r.email})
+                  {r.firstName} {r.lastName} — {r.email} ({r.discipline || 'General'})
                 </option>
               ))}
             </Select>
