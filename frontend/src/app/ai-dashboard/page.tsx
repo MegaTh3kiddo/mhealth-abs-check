@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch, getApiBaseUrl, getStoredTokens } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { Badge, Button, Card, CardContent, CardHeader, Input, Select } from '@/components/ui';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, Input, PageHeader, Select } from '@/components/ui';
 import { ExcelImportWizard } from '@/components/ExcelImportWizard';
 
 export default function AiDashboardPage() {
@@ -147,9 +147,13 @@ export default function AiDashboardPage() {
 
   return (
     <div className="space-y-6">
-      {msg && <div className="rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">{msg}</div>}
-      {err && <div className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700">{err}</div>}
-      {streamStatus && <div className="rounded-lg bg-sky-50 p-3 text-xs text-sky-800">{streamStatus}</div>}
+      <PageHeader
+        title={fa ? 'داشبورد ارزیابی هوش مصنوعی MHealth' : 'MHealth AI Evaluation Dashboard'}
+        description={fa ? 'تنظیم کلید رمزنگاری‌شده، اولویت AI (دست اول/دوم/بدون AI)، ورود مستقیم اکسل و ارزیابی جریانی بر اساس چک‌لیست رسمی' : 'Configure encrypted API keys, AI precedence, Excel import, and streaming rubric evaluation.'}
+      />
+      {msg && <Alert tone="success">{msg}</Alert>}
+      {err && <Alert tone="error">{err}</Alert>}
+      {streamStatus && <Alert tone="info">{streamStatus}</Alert>}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Sidebar: AI Config + Article List */}

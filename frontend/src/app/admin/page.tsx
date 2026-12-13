@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { apiFetch, getApiBaseUrl, getStoredTokens } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { ExcelImportWizard } from '@/components/ExcelImportWizard';
-import { Badge, Button, Card, CardContent, CardHeader, Input, Select, Textarea } from '@/components/ui';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, Input, PageHeader, Select, Tabs, Textarea } from '@/components/ui';
 
 type TabKey = 'users' | 'rbac' | 'tenants' | 'forms' | 'automations' | 'templates' | 'reports' | 'system';
 
@@ -138,22 +138,24 @@ export default function AdminPage() {
   ];
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        {tabs.map((t) => (
-          <Button
-            key={t.key}
-            size="sm"
-            variant={tab === t.key ? 'primary' : 'outline'}
-            onClick={() => setTab(t.key)}
-          >
-            {t.label}
-          </Button>
-        ))}
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title={fa ? 'پنل مدیریت و پیکربندی سامانه' : 'Administration & System Configuration'}
+        description={
+          fa
+            ? 'مدیریت کاربران، نقش‌ها و دسترسی‌ها، دوره‌های کنگره، فرم‌های داوری، یادآورها و گزارش‌های ممیزی'
+            : 'Manage users, RBAC permissions, conference editions, evaluation forms, automations, and audit logs.'
+        }
+      />
 
-      {msg && <div className="rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">{msg}</div>}
-      {err && <div className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700">{err}</div>}
+      <Tabs
+        items={tabs}
+        activeKey={tab}
+        onChange={(k) => setTab(k as TabKey)}
+      />
+
+      {msg && <Alert tone="success">{msg}</Alert>}
+      {err && <Alert tone="error">{err}</Alert>}
 
       {tab === 'users' && (
         <div className="space-y-4">

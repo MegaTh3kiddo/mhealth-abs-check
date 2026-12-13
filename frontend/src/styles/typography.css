@@ -1,0 +1,68 @@
+/*
+ * MHealth Design System — Typography
+ * Persian (Vazirmatn) is the primary script; Inter is used for Latin.
+ * Letter-spacing is only applied to Latin contexts ([dir="ltr"] / :lang(en)).
+ */
+
+:root {
+  --font-sans-fa: var(--font-vazirmatn), var(--font-inter), system-ui, sans-serif;
+  --font-sans-en: var(--font-inter), var(--font-vazirmatn), system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, monospace;
+}
+
+html {
+  font-family: var(--font-sans-fa);
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+html[lang='en'] {
+  font-family: var(--font-sans-en);
+}
+
+body {
+  font-size: 0.875rem; /* 14px base for dense enterprise UI */
+  line-height: 1.6;
+  font-feature-settings: 'ss01', 'cv11';
+}
+
+/* Persian benefits from slightly taller line-height */
+html[lang='fa'] body {
+  line-height: 1.75;
+}
+
+/* Latin-only tightening; never applied to Persian runs */
+html[lang='en'] .ds-display,
+html[lang='en'] .ds-title {
+  letter-spacing: -0.015em;
+}
+
+.ds-display { font-size: 1.75rem; line-height: 1.3; font-weight: 700; }
+.ds-title { font-size: 1.25rem; line-height: 1.4; font-weight: 700; }
+.ds-heading { font-size: 1rem; line-height: 1.5; font-weight: 600; }
+.ds-subheading { font-size: 0.875rem; line-height: 1.5; font-weight: 600; }
+.ds-body { font-size: 0.875rem; line-height: inherit; }
+.ds-small { font-size: 0.8125rem; line-height: 1.55; }
+.ds-caption { font-size: 0.75rem; line-height: 1.5; }
+.ds-overline { font-size: 0.6875rem; line-height: 1.4; font-weight: 600; }
+html[lang='en'] .ds-overline { letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* Tabular numerals for metrics, scores and tables */
+.ds-numeric,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Identifiers (tracking codes, emails, URLs) always LTR + isolated */
+.ds-code {
+  font-family: var(--font-mono);
+  font-size: 0.78em;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.ds-ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+}

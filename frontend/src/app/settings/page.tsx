@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { formatDate } from '@/lib/date';
-import { Badge, Button, Card, CardContent, CardHeader, Input } from '@/components/ui';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, Input, PageHeader } from '@/components/ui';
 
 export default function SettingsPage() {
   const { user, lang, refreshMe } = useAuth();
@@ -35,7 +35,11 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      {msg && <div className="rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">{msg}</div>}
+      <PageHeader
+        title={fa ? 'تنظیمات حساب، امنیت و اعلان‌ها' : 'Account, Security & Notifications'}
+        description={fa ? 'مدیریت پروفایل پژوهشی، تایید دو مرحله‌ای (2FA)، نشست‌های فعال و صندوق اعلان‌ها' : 'Manage researcher profile, 2FA, active sessions, and notifications.'}
+      />
+      {msg && <Alert tone="success">{msg}</Alert>}
 
       <Card>
         <CardHeader>

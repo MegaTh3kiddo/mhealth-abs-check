@@ -6,9 +6,10 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { Globe, Moon, Sun, UserPlus } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { Button, Card, CardContent, CardHeader, Input } from '@/components/ui';
+import { Alert, Button, Card, CardContent, CardHeader, CardTitle, FormField, Input } from '@/design-system';
 
 const schema = z.object({
   email: z.string().email(),
@@ -22,7 +23,8 @@ const schema = z.object({
 type RegForm = z.infer<typeof schema>;
 
 export default function RegisterPage() {
-  const { t } = useAuth();
+  const { t, lang, setLang, theme, toggleTheme } = useAuth();
+  const fa = lang === 'fa';
   const router = useRouter();
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -49,54 +51,76 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <h1 className="text-lg font-bold">{t.auth.registerTitle}</h1>
-        </CardHeader>
-        <CardContent>
-          {error && <div className="mb-3 rounded bg-rose-50 p-2.5 text-xs text-rose-700">{error}</div>}
-          {success && <div className="mb-3 rounded bg-emerald-50 p-2.5 text-xs text-emerald-700">{success}</div>}
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold">{t.auth.firstName}</label>
-                <Input {...register('firstName')} />
-                {errors.firstName && <p className="text-xs text-rose-600">{errors.firstName.message}</p>}
+    <div className="flex min-h-screen flex-col justify-between bg-background p-4 sm:p-6">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-sm font-bold text-primary-foreground">
+            M
+          </span>
+          <span className="text-sm font-bold text-foreground">MHealth · PeerReview</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => setLang(fa ? 'en' : 'fa')}>
+            <Globe className="h-3.5 w-3.5" />
+            {fa ? 'EN' : 'فا'}
+          </Button>
+          <Button size="sm" variant="outline" onClick={toggleTheme} aria-label="Toggle Theme">
+            {theme === 'light' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+          </Button>
+        </div>
+      </div>
+
+      <div className="mx-auto my-8 w-full max-w-md">
+        <Card className="shadow-md">
+          <CardHeader className="flex-col items-start gap-1">
+            <div className="flex items-center gap-2 text-primary">
+              <UserPlus className="h-4 w-4" />
+              <span className="text-xs font-semibold">{fa ? 'حساب پژوهشی جدید' : 'New Researcher Account'}</span>
+            </div>
+            <CardTitle className="text-lg">{t.auth.registerTitle}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {error && <Alert tone="error">{error}</Alert>}
+            {success && <Alert tone="success">{success}</Alert>}
+
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-3.5">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FormField label={t.auth.firstName} required error={errors.firstName?.message}>
+                  <Input error={Boolean(errors.firstName)} {...register('firstName')} />
+                </FormField>
+                <FormField label={t.auth.lastName} required error={errors.lastName?.message}>
+                  <Input error={Boolean(errors.lastName)} {...register('lastName')} />
+                </FormField>
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold">{t.auth.lastName}</label>
-                <Input {...register('lastName')} />
-                {errors.lastName && <p className="text-xs text-rose-600">{errors.lastName.message}</p>}
-              </div>
+              <FormField label={t.auth.email} required error={errors.email?.message}>
+                <Input type="email" dir="ltr" error={Boolean(errors.email)} {...register('email')} />
+              </FormField>
+              <FormField label={t.auth.password} required error={errors.password?.message}>
+                <Input type="password" dir="ltr" error={Boolean(errors.password)} {...register('password')} />
+              </FormField>
+              <FormField label={t.auth.university}>
+                <Input {...register('university')} />
+              </FormField>
+              <FormField label={t.auth.orcid}>
+                <Input dir="ltr" placeholder="0000-0000-0000-0000" {...register('orcid')} />
+              </FormField>
+              <Button type="submit" className="w-full" size="lg" loading={isSubmitting}>
+                {t.auth.registerBtn}
+              </Button>
+            </form>
+
+            <div className="text-center text-xs">
+              <Link href="/login" className="font-medium text-primary hover:underline">
+                {t.auth.hasAccount}
+              </Link>
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold">{t.auth.email}</label>
-              <Input type="email" dir="ltr" {...register('email')} />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold">{t.auth.password}</label>
-              <Input type="password" dir="ltr" {...register('password')} />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold">{t.auth.university}</label>
-              <Input {...register('university')} />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold">{t.auth.orcid}</label>
-              <Input dir="ltr" placeholder="0000-0000-0000-0000" {...register('orcid')} />
-            </div>
-            <Button type="submit" className="w-full" disabled={isSubmitting}>
-              {t.auth.registerBtn}
-            </Button>
-          </form>
-          <div className="mt-4 text-center text-xs">
-            <Link href="/login" className="text-teal-700 hover:underline">
-              {t.auth.hasAccount}
-            </Link>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </div>
+
+      <footer className="text-center text-xs text-subtle-foreground">
+        MHealth Academic Peer Review &amp; Editorial Management Platform
+      </footer>
     </div>
   );
 }

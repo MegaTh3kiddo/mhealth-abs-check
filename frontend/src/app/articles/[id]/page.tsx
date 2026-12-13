@@ -2,15 +2,37 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { Download, Eye, FileText, History, Layers, Scale, ShieldAlert, Users } from 'lucide-react';
 import { labelDecision, labelStatus } from '@/i18n/dictionaries';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { formatDate } from '@/lib/date';
-import { Badge, Button, Card, CardContent, CardHeader, Select, Textarea } from '@/components/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  ErrorState,
+  KeyValueList,
+  LoadingState,
+  PageHeader,
+  Select,
+  StatusBadge,
+  Tabs,
+  Textarea,
+  useToast,
+} from '@/design-system';
 
 export default function ArticleDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { activeTenantId, lang, hasPermission, user } = useAuth();
+  const fa = lang === 'fa';
+  const { toast } = useToast();
+
   const [article, setArticle] = useState<any>(null);
   const [reviews, setReviews] = useState<any[]>([]);
   const [reviewers, setReviewers] = useState<any[]>([]);
@@ -20,13 +42,14 @@ export default function ArticleDetailPage() {
   const [rationale, setRationale] = useState('');
   const [revResponse, setRevResponse] = useState('');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [msg, setMsg] = useState('');
-  const [err, setErr] = useState('');
-
-  const fa = lang === 'fa';
+  const [activeTab, setActiveTab] = useState('overview');
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState<string | null>(null);
 
   const load = async () => {
     if (!activeTenantId || !id) return;
+    setLoading(true);
+    setErr(null);
     try {
       const det = await apiFetch<any>(`/articles/${id}`, { tenantId: activeTenantId });
       setArticle(det);
@@ -47,6 +70,8 @@ export default function ArticleDetailPage() {
       }
     } catch (e: any) {
       setErr(e.message || (fa ? 'خطا در بارگذاری مقاله' : 'Failed to load article'));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -55,17 +80,15 @@ export default function ArticleDetailPage() {
   }, [activeTenantId, id]);
 
   const downloadFile = async (fileId: string) => {
-    setErr('');
     try {
       const res = await apiFetch<{ url: string }>(`/articles/${id}/files/${fileId}/download`);
       window.open(res.url, '_blank', 'noopener,noreferrer');
     } catch (e: any) {
-      setErr(e.message);
+      toast({ tone: 'error', title: e.message || 'Download failed' });
     }
   };
 
   const previewPdf = async (fileId: string) => {
-    setErr('');
     try {
       const token = localStorage.getItem('pr_access_token');
       const res = await fetch(
@@ -76,315 +99,353 @@ export default function ArticleDetailPage() {
       const blob = await res.blob();
       setPreviewUrl(URL.createObjectURL(blob));
     } catch (e: any) {
-      setErr(e.message);
+      toast({ tone: 'error', title: e.message || 'Preview failed' });
     }
   };
 
-  if (!article) {
-    return (
-      <div className="p-6 text-sm text-slate-500">
-        {err ? <div className="rounded bg-rose-50 p-3 text-rose-700">{err}</div> : fa ? 'در حال بارگذاری...' : 'Loading...'}
-      </div>
-    );
+  if (loading) return <LoadingState rows={6} />;
+  if (err || !article) {
+    return <ErrorState title={err || (fa ? 'مقاله یافت نشد' : 'Article not found')} onRetry={() => void load()} />;
   }
 
   const isSubmitter = article.submitterId === user?.id;
+  const canEditorial =
+    hasPermission('article:technical_check') ||
+    hasPermission('review:invite') ||
+    hasPermission('article:decide') ||
+    (isSubmitter && (article.status === 'MINOR_REVISION' || article.status === 'MAJOR_REVISION'));
+
+  const tabs = [
+    { key: 'overview', label: fa ? 'نمای کلی و چکیده' : 'Overview & Abstract', icon: <FileText className="h-3.5 w-3.5" /> },
+    { key: 'files', label: fa ? 'فایل‌ها و نسخه خطی' : 'Manuscript & Files', count: article.files?.length || 0, icon: <Layers className="h-3.5 w-3.5" /> },
+    { key: 'reviews', label: fa ? 'نتایج داوری' : 'Peer Reviews', count: reviews.length, icon: <Users className="h-3.5 w-3.5" /> },
+    ...(canEditorial ? [{ key: 'editorial', label: fa ? 'اقدامات تحریریه' : 'Editorial Actions', icon: <Scale className="h-3.5 w-3.5" /> }] : []),
+    { key: 'timeline', label: fa ? 'تاریخچه وضعیت' : 'Status History', count: article.statusHistory?.length || 0, icon: <History className="h-3.5 w-3.5" /> },
+  ];
 
   return (
-    <div className="space-y-6">
-      {msg && <div className="rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">{msg}</div>}
-      {err && <div className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700">{err}</div>}
-
-      <Card>
-        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <span dir="ltr" className="font-mono text-xs text-slate-500">{article.trackingCode}</span>
-            <h1 className="text-lg font-bold">{fa ? article.titleFa || article.title : article.title}</h1>
-            {article.titleFa && fa && (
-              <p dir="ltr" className="mt-0.5 text-xs text-slate-500">{article.title}</p>
-            )}
+    <div className="space-y-5">
+      <PageHeader
+        breadcrumbs={[
+          { label: fa ? 'داشبورد' : 'Dashboard', href: '/' },
+          { label: fa ? 'مقالات' : 'Articles', href: '/articles' },
+          { label: article.trackingCode },
+        ]}
+        title={fa ? article.titleFa || article.title : article.title}
+        description={article.titleFa && fa ? article.title : undefined}
+        status={
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="ds-code rounded border border-border bg-surface-muted px-2 py-0.5 text-xs font-medium">
+              {article.trackingCode}
+            </span>
+            <StatusBadge status={article.status} label={labelStatus(article.status, lang)} />
           </div>
-          <Badge tone="info">{labelStatus(article.status, lang)}</Badge>
-        </CardHeader>
-        <CardContent className="space-y-4 text-sm">
-          {article.doubleBlindNotice && (
-            <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-              {fa
-                ? 'حالت داوری دوسوکور (Double-Blind) فعال است: مشخصات نویسندگان مخفی شده است. در صورت مشاهده نام نویسنده در متن فایل، به دبیر گزارش دهید.'
-                : article.doubleBlindNotice}
-            </div>
-          )}
+        }
+      />
 
-          {/* Metadata Grid */}
-          <div className="grid grid-cols-1 gap-3 rounded-lg bg-slate-50 p-3 text-xs sm:grid-cols-3 dark:bg-slate-950">
-            <div>
-              <span className="text-slate-500">{fa ? 'نوع مطالعه:' : 'Article Type:'}</span>{' '}
-              <strong>{article.articleType}</strong>
-            </div>
-            <div>
-              <span className="text-slate-500">{fa ? 'محور تخصصی:' : 'Category:'}</span>{' '}
-              <strong>{fa ? article.category?.nameFa || article.category?.name || '-' : article.category?.name || '-'}</strong>
-            </div>
-            <div>
-              <span className="text-slate-500">{fa ? 'تاریخ ثبت:' : 'Submitted:'}</span>{' '}
-              <strong>{formatDate(article.submittedAt || article.createdAt, lang)}</strong>
-            </div>
-          </div>
+      {article.doubleBlindNotice && (
+        <Alert tone="warning" title={fa ? 'محرمانگی داوری دوسوکور (Double-Blind)' : 'Double-Blind Confidentiality'}>
+          {fa
+            ? 'مشخصات نویسندگان مخفی شده است. در صورت مشاهده نام نویسنده در متن فایل، به دبیر علمی گزارش دهید.'
+            : article.doubleBlindNotice}
+        </Alert>
+      )}
 
-          <div>
-            <h3 className="mb-1 text-xs font-bold text-slate-500">{fa ? 'چکیده مقاله' : 'Abstract'}</h3>
-            <p className="whitespace-pre-wrap rounded-lg border border-slate-100 p-3 text-xs leading-relaxed text-slate-700 dark:border-slate-800 dark:text-slate-300">
-              {article.abstract}
-            </p>
-          </div>
+      <Tabs items={tabs} activeKey={activeTab} onChange={setActiveTab} />
 
-          {article.keywords?.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-bold text-slate-500">{fa ? 'کلیدواژه‌ها:' : 'Keywords:'}</span>
-              {article.keywords.map((ak: any) => (
-                <Badge key={ak.keyword.id} tone="neutral">{ak.keyword.term}</Badge>
-              ))}
-            </div>
-          )}
+      {activeTab === 'overview' && (
+        <div className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>{fa ? 'مشخصات علمی مقاله' : 'Article Metadata'}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <KeyValueList
+                columns={3}
+                items={[
+                  { label: fa ? 'کد رهگیری' : 'Tracking Code', value: <span className="ds-code">{article.trackingCode}</span>, dir: 'ltr' },
+                  { label: fa ? 'نوع مطالعه' : 'Study Type', value: article.articleType },
+                  {
+                    label: fa ? 'محور تخصصی' : 'Category',
+                    value: fa ? article.category?.nameFa || article.category?.name : article.category?.name,
+                  },
+                  { label: fa ? 'تاریخ ثبت' : 'Submitted At', value: formatDate(article.submittedAt || article.createdAt, lang) },
+                  {
+                    label: fa ? 'نویسندگان' : 'Authors',
+                    value:
+                      article.authors?.length > 0
+                        ? article.authors.map((au: any) => `${au.firstName} ${au.lastName}`).join('، ')
+                        : fa
+                          ? 'مخفی (دوسوکور)'
+                          : 'Redacted (Double-Blind)',
+                  },
+                  {
+                    label: fa ? 'کلمات کلیدی' : 'Keywords',
+                    value: (article.keywords || []).map((k: any) => k.keyword?.term || k).join('، ') || '—',
+                  },
+                ]}
+              />
+            </CardContent>
+          </Card>
 
-          {article.authors?.length > 0 && (
-            <div>
-              <h3 className="mb-1.5 text-xs font-bold text-slate-500">{fa ? 'نویسندگان' : 'Authors'}</h3>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {article.authors.map((au: any) => (
-                  <div key={au.id} className="rounded border border-slate-200 p-2 text-xs dark:border-slate-800">
-                    <div className="font-bold">
-                      {au.firstName} {au.lastName} {au.isCorresponding ? (fa ? '(نویسنده مسئول)' : '(Corresponding)') : ''}
-                    </div>
-                    <div className="text-slate-500">{au.email} {au.affiliation ? `• ${au.affiliation}` : ''}</div>
-                    {au.orcid && <div dir="ltr" className="font-mono text-[11px] text-teal-700">ORCID: {au.orcid}</div>}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <Card>
+            <CardHeader>
+              <CardTitle>{fa ? 'چکیده مقاله' : 'Abstract'}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{article.abstract}</p>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
-          {(article.conflictOfInterest || article.fundingInfo || article.ethicalStatement) && (
-            <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
-              <div className="rounded border border-slate-100 p-2 dark:border-slate-800">
-                <div className="font-bold text-slate-500">{fa ? 'تعارض منافع' : 'Conflict of Interest'}</div>
-                <div>{article.conflictOfInterest || '-'}</div>
-              </div>
-              <div className="rounded border border-slate-100 p-2 dark:border-slate-800">
-                <div className="font-bold text-slate-500">{fa ? 'حمایت مالی' : 'Funding'}</div>
-                <div>{article.fundingInfo || '-'}</div>
-              </div>
-              <div className="rounded border border-slate-100 p-2 dark:border-slate-800">
-                <div className="font-bold text-slate-500">{fa ? 'ملاحظات اخلاقی' : 'Ethics'}</div>
-                <div>{article.ethicalStatement || '-'}</div>
-              </div>
-            </div>
-          )}
-
-          {article.files?.length > 0 && (
-            <div>
-              <h3 className="mb-2 text-xs font-bold text-slate-500">{fa ? 'فایل‌های پیوست' : 'Manuscript Files'}</h3>
-              <div className="flex flex-wrap gap-2">
+      {activeTab === 'files' && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{fa ? 'فایل‌های پیوست و نسخه خطی' : 'Manuscript & Supplementary Files'}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {article.files?.length > 0 ? (
+              <div className="divide-y divide-border rounded-lg border border-border">
                 {article.files.map((f: any) => (
-                  <div key={f.id} className="flex items-center gap-1.5 rounded-lg border border-slate-200 p-1.5 dark:border-slate-800">
-                    <Badge tone={f.scanStatus === 'CLEAN' ? 'success' : f.scanStatus === 'INFECTED' ? 'danger' : 'warning'}>
-                      {f.scanStatus}
-                    </Badge>
-                    <Badge tone="neutral">{f.kind}</Badge>
-                    <Button variant="outline" size="sm" onClick={() => void downloadFile(f.id)}>
-                      {fa ? 'دانلود' : 'Download'}: {f.title ? `${f.title} (${f.originalName})` : f.originalName}
-                    </Button>
-                    {f.mimeType === 'application/pdf' && (
-                      <Button variant="secondary" size="sm" onClick={() => void previewPdf(f.id)}>
-                        {fa ? 'پیش‌نمایش PDF' : 'Preview PDF'}
+                  <div key={f.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium text-foreground">
+                          {f.title ? `${f.title} (${f.originalName})` : f.originalName}
+                        </span>
+                        <Badge tone="neutral">{f.kind}</Badge>
+                        <StatusBadge status={f.scanStatus} />
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {f.mimeType} • {Math.round((f.sizeBytes || 0) / 1024)} KB
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button variant="outline" size="sm" onClick={() => void downloadFile(f.id)}>
+                        <Download className="h-3.5 w-3.5" />
+                        {fa ? 'دانلود' : 'Download'}
                       </Button>
-                    )}
+                      {f.mimeType === 'application/pdf' && (
+                        <Button variant="secondary" size="sm" onClick={() => void previewPdf(f.id)}>
+                          <Eye className="h-3.5 w-3.5" />
+                          {fa ? 'پیش‌نمایش PDF' : 'Preview'}
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
-              {previewUrl && (
-                <div className="mt-3 rounded-lg border border-slate-200 p-2 dark:border-slate-800">
-                  <div className="mb-2 flex justify-between text-xs font-bold">
-                    <span>{fa ? 'پیش‌نمایش فایل PDF' : 'PDF Preview'}</span>
-                    <button onClick={() => setPreviewUrl(null)} className="text-rose-600">{fa ? 'بستن' : 'Close'}</button>
-                  </div>
-                  <iframe src={previewUrl} className="h-96 w-full rounded" title="PDF Preview" />
+            ) : (
+              <EmptyState title={fa ? 'فایلی بارگذاری نشده است' : 'No files uploaded'} />
+            )}
+
+            {previewUrl && (
+              <div className="rounded-lg border border-border p-3">
+                <div className="mb-2 flex items-center justify-between text-xs font-semibold">
+                  <span>{fa ? 'پیش‌نمایش امن PDF' : 'Secure PDF Preview'}</span>
+                  <Button variant="ghost" size="sm" onClick={() => setPreviewUrl(null)}>
+                    {fa ? 'بستن' : 'Close'}
+                  </Button>
                 </div>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {hasPermission('article:technical_check') && (
-        <Card>
-          <CardHeader>
-            <h2 className="text-sm font-bold">{fa ? 'تغییر وضعیت چرخه مقاله' : 'Workflow Transition'}</h2>
-          </CardHeader>
-          <CardContent className="flex flex-wrap items-center gap-3">
-            <Select value={nextStatus} onChange={(e) => setNextStatus(e.target.value)} className="w-64">
-              {[
-                'TECHNICAL_CHECK', 'INITIAL_SCREENING', 'AWAITING_EDITOR_ASSIGNMENT',
-                'AWAITING_REVIEWER_ASSIGNMENT', 'IN_PRODUCTION', 'PUBLISHED', 'ARCHIVED',
-              ].map((s) => (
-                <option key={s} value={s}>
-                  {labelStatus(s, lang)}
-                </option>
-              ))}
-            </Select>
-            <Button
-              onClick={async () => {
-                await apiFetch(`/articles/${id}/transition`, {
-                  method: 'POST',
-                  body: JSON.stringify({ toStatus: nextStatus }),
-                });
-                setMsg(fa ? `وضعیت مقاله به «${labelStatus(nextStatus, 'fa')}» تغییر یافت` : `Transitioned to ${nextStatus}`);
-                await load();
-              }}
-            >
-              {fa ? 'اعمال تغییر وضعیت' : 'Apply Transition'}
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-
-      {hasPermission('review:invite') && (
-        <Card>
-          <CardHeader>
-            <h2 className="text-sm font-bold">{fa ? 'تخصیص و دعوت داور' : 'Invite Reviewer'}</h2>
-          </CardHeader>
-          <CardContent className="flex flex-wrap items-center gap-3">
-            <Select
-              value={selectedReviewerId}
-              onChange={(e) => setSelectedReviewerId(e.target.value)}
-              className="w-80"
-            >
-              <option value="">{fa ? '-- انتخاب داور --' : '-- Select Reviewer --'}</option>
-              {reviewers.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.firstName} {r.lastName} — {r.email} ({r.discipline || 'General'})
-                </option>
-              ))}
-            </Select>
-            <Button
-              disabled={!selectedReviewerId}
-              onClick={async () => {
-                await apiFetch(`/reviews/articles/${id}/invite`, {
-                  method: 'POST',
-                  body: JSON.stringify({ reviewerId: selectedReviewerId }),
-                });
-                setMsg(fa ? 'دعوت‌نامه داوری ارسال شد' : 'Reviewer invited');
-                await load();
-              }}
-            >
-              {fa ? 'ارسال دعوت‌نامه داوری' : 'Send Invitation'}
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-
-      {hasPermission('article:decide') && (
-        <Card>
-          <CardHeader>
-            <h2 className="text-sm font-bold">{fa ? 'ثبت تصمیم نهایی هیئت تحریریه' : 'Final Editorial Decision'}</h2>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Select value={decision} onChange={(e) => setDecision(e.target.value)} className="w-64">
-              {['ACCEPT', 'ACCEPT_ORAL', 'ACCEPT_POSTER', 'MINOR_REVISION', 'MAJOR_REVISION', 'REJECT'].map((d) => (
-                <option key={d} value={d}>{labelDecision(d, lang)}</option>
-              ))}
-            </Select>
-            <Textarea
-              rows={2}
-              placeholder={fa ? 'توضیحات و استدلال تصمیم علمی...' : 'Editorial rationale...'}
-              value={rationale}
-              onChange={(e) => setRationale(e.target.value)}
-            />
-            <Button
-              onClick={async () => {
-                await apiFetch(`/reviews/articles/${id}/decision`, {
-                  method: 'POST',
-                  body: JSON.stringify({ decision, rationale }),
-                });
-                setMsg(fa ? `تصمیم «${labelDecision(decision, 'fa')}» ثبت شد` : `Decision ${decision} recorded`);
-                await load();
-              }}
-            >
-              {fa ? 'ثبت تصمیم نهایی' : 'Record Decision'}
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-
-      {isSubmitter && (article.status === 'MINOR_REVISION' || article.status === 'MAJOR_REVISION') && (
-        <Card>
-          <CardHeader>
-            <h2 className="text-sm font-bold">{fa ? 'ارسال نسخه اصلاح‌شده و پاسخ به داوران' : 'Submit Revision & Response to Reviewers'}</h2>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Textarea
-              rows={3}
-              placeholder={fa ? 'پاسخ مورد به مورد به نظرات داوران...' : 'Point-by-point response to reviewers...'}
-              value={revResponse}
-              onChange={(e) => setRevResponse(e.target.value)}
-            />
-            <Button
-              onClick={async () => {
-                await apiFetch(`/articles/${id}/revisions`, {
-                  method: 'POST',
-                  body: JSON.stringify({
-                    title: article.title,
-                    abstract: article.abstract,
-                    changeSummary: 'Revised per reviewer feedback',
-                    responseText: revResponse,
-                  }),
-                });
-                setMsg(fa ? 'نسخه اصلاح‌شده با موفقیت ارسال شد' : 'Revision submitted');
-                await load();
-              }}
-            >
-              {fa ? 'ارسال نسخه اصلاحی' : 'Submit Revision'}
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-
-      {reviews.length > 0 && (
-        <Card>
-          <CardHeader>
-            <h2 className="text-sm font-bold">{fa ? 'گزارش‌های داوری' : 'Peer Reviews'}</h2>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {reviews.map((r) => (
-              <div key={r.id} className="rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800">
-                <div className="mb-1 flex items-center justify-between">
-                  <span className="font-bold">
-                    {r.reviewer?.firstName} {r.reviewer?.lastName} — {fa ? 'نمره:' : 'Score:'} {r.rawScore ?? r.weightedScore ?? '-'} ({r.normalizedScore ?? '-'}%)
-                  </span>
-                  <Badge tone="info">{labelDecision(r.recommendation, lang)}</Badge>
-                </div>
-                <p className="text-slate-700 dark:text-slate-300">{r.commentsForAuthor}</p>
+                <iframe src={previewUrl} className="h-[480px] w-full rounded border border-border" title="PDF Preview" />
               </div>
-            ))}
+            )}
           </CardContent>
         </Card>
       )}
 
-      <Card>
-        <CardHeader>
-          <h2 className="text-sm font-bold">{fa ? 'تاریخچه وضعیت و نسخه‌ها' : 'Status Timeline'}</h2>
-        </CardHeader>
-        <CardContent className="space-y-2 text-xs">
-          {article.statusHistory?.map((h: any) => (
-            <div key={h.id} className="flex items-center justify-between border-b border-slate-100 pb-2 dark:border-slate-800">
-              <span>
-                <strong>{labelStatus(h.toStatus, lang)}</strong> — {h.note}
-              </span>
-              <span className="text-slate-400">{formatDate(h.createdAt, lang)}</span>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+      {activeTab === 'reviews' && (
+        <div className="space-y-3">
+          {reviews.length > 0 ? (
+            reviews.map((r) => (
+              <Card key={r.id}>
+                <CardHeader>
+                  <div className="flex items-center gap-2">
+                    <CardTitle>
+                      {r.reviewer ? `${r.reviewer.firstName} ${r.reviewer.lastName}` : fa ? 'داور ناشناس' : 'Anonymous Reviewer'}
+                    </CardTitle>
+                    <Badge tone="primary" className="tabular-nums">
+                      {fa ? 'نمره خام:' : 'Raw:'} {r.rawScore ?? r.weightedScore ?? '—'} | {r.normalizedScore ?? '—'}%
+                    </Badge>
+                  </div>
+                  <StatusBadge status={r.recommendation} label={labelDecision(r.recommendation, lang)} />
+                </CardHeader>
+                <CardContent className="space-y-2 text-sm">
+                  <p className="whitespace-pre-wrap text-foreground">{r.commentsForAuthor}</p>
+                  {r.confidentialComments && (
+                    <div className="rounded-md border border-warning/30 bg-warning-soft/40 p-3 text-xs">
+                      <span className="font-semibold text-warning">{fa ? 'یادداشت محرمانه برای دبیر: ' : 'Confidential for Editor: '}</span>
+                      <span className="text-foreground">{r.confidentialComments}</span>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            ))
+          ) : (
+            <EmptyState title={fa ? 'هنوز گزارش داوری ثبت نشده است' : 'No peer reviews submitted yet'} />
+          )}
+        </div>
+      )}
+
+      {activeTab === 'editorial' && canEditorial && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {hasPermission('article:technical_check') && (
+            <Card>
+              <CardHeader>
+                <CardTitle>{fa ? 'تغییر وضعیت چرخه مقاله' : 'Workflow Transition'}</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-wrap items-center gap-3">
+                <Select value={nextStatus} onChange={(e) => setNextStatus(e.target.value)} className="flex-1">
+                  {[
+                    'TECHNICAL_CHECK', 'INITIAL_SCREENING', 'AWAITING_EDITOR_ASSIGNMENT',
+                    'AWAITING_REVIEWER_ASSIGNMENT', 'IN_PRODUCTION', 'PUBLISHED', 'ARCHIVED',
+                  ].map((s) => (
+                    <option key={s} value={s}>{labelStatus(s, lang)}</option>
+                  ))}
+                </Select>
+                <Button
+                  onClick={async () => {
+                    await apiFetch(`/articles/${id}/transition`, {
+                      method: 'POST',
+                      body: JSON.stringify({ toStatus: nextStatus }),
+                    });
+                    toast({ tone: 'success', title: fa ? `وضعیت به «${labelStatus(nextStatus, 'fa')}» تغییر یافت` : `Transitioned to ${nextStatus}` });
+                    await load();
+                  }}
+                >
+                  {fa ? 'اعمال وضعیت' : 'Apply'}
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+
+          {hasPermission('review:invite') && (
+            <Card>
+              <CardHeader>
+                <CardTitle>{fa ? 'دعوت داور تخصصی' : 'Invite Reviewer'}</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-wrap items-center gap-3">
+                <Select value={selectedReviewerId} onChange={(e) => setSelectedReviewerId(e.target.value)} className="flex-1">
+                  <option value="">{fa ? '-- انتخاب داور --' : '-- Select Reviewer --'}</option>
+                  {reviewers.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.firstName} {r.lastName} — {r.email} ({r.discipline || 'General'})
+                    </option>
+                  ))}
+                </Select>
+                <Button
+                  disabled={!selectedReviewerId}
+                  onClick={async () => {
+                    await apiFetch(`/reviews/articles/${id}/invite`, {
+                      method: 'POST',
+                      body: JSON.stringify({ reviewerId: selectedReviewerId }),
+                    });
+                    toast({ tone: 'success', title: fa ? 'دعوت‌نامه داوری ارسال شد' : 'Reviewer invited' });
+                    setSelectedReviewerId('');
+                    await load();
+                  }}
+                >
+                  {fa ? 'ارسال دعوت‌نامه' : 'Send Invitation'}
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+
+          {hasPermission('article:decide') && (
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <CardTitle>{fa ? 'ثبت تصمیم نهایی هیئت تحریریه' : 'Final Editorial Decision'}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Select value={decision} onChange={(e) => setDecision(e.target.value)} className="sm:w-72">
+                  {['ACCEPT', 'ACCEPT_ORAL', 'ACCEPT_POSTER', 'MINOR_REVISION', 'MAJOR_REVISION', 'REJECT'].map((d) => (
+                    <option key={d} value={d}>{labelDecision(d, lang)}</option>
+                  ))}
+                </Select>
+                <Textarea
+                  rows={3}
+                  placeholder={fa ? 'توضیحات و استدلال تصمیم علمی...' : 'Editorial rationale...'}
+                  value={rationale}
+                  onChange={(e) => setRationale(e.target.value)}
+                />
+                <Button
+                  onClick={async () => {
+                    await apiFetch(`/reviews/articles/${id}/decision`, {
+                      method: 'POST',
+                      body: JSON.stringify({ decision, rationale }),
+                    });
+                    toast({ tone: 'success', title: fa ? `تصمیم «${labelDecision(decision, 'fa')}» ثبت شد` : `Decision ${decision} recorded` });
+                    setRationale('');
+                    await load();
+                  }}
+                >
+                  {fa ? 'ثبت تصمیم نهایی' : 'Record Decision'}
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+
+          {isSubmitter && (article.status === 'MINOR_REVISION' || article.status === 'MAJOR_REVISION') && (
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <CardTitle>{fa ? 'ارسال نسخه اصلاح‌شده و پاسخ به داوران' : 'Submit Revision & Response to Reviewers'}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Textarea
+                  rows={3}
+                  placeholder={fa ? 'پاسخ مورد به مورد به نظرات داوران...' : 'Point-by-point response...'}
+                  value={revResponse}
+                  onChange={(e) => setRevResponse(e.target.value)}
+                />
+                <Button
+                  onClick={async () => {
+                    await apiFetch(`/articles/${id}/revisions`, {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        title: article.title,
+                        abstract: article.abstract,
+                        changeSummary: 'Revised per reviewer feedback',
+                        responseText: revResponse,
+                      }),
+                    });
+                    toast({ tone: 'success', title: fa ? 'نسخه اصلاح‌شده با موفقیت ارسال شد' : 'Revision submitted' });
+                    setRevResponse('');
+                    await load();
+                  }}
+                >
+                  {fa ? 'ارسال نسخه اصلاحی' : 'Submit Revision'}
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'timeline' && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{fa ? 'تاریخچه وضعیت و رویدادها' : 'Status Timeline'}</CardTitle>
+          </CardHeader>
+          <CardContent className="divide-y divide-border/70 p-0">
+            {article.statusHistory?.length > 0 ? (
+              article.statusHistory.map((h: any) => (
+                <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs">
+                  <div className="flex items-center gap-2">
+                    <StatusBadge status={h.toStatus} label={labelStatus(h.toStatus, lang)} />
+                    <span className="text-foreground">{h.note || '—'}</span>
+                  </div>
+                  <span className="tabular-nums text-muted-foreground">{formatDate(h.createdAt, lang)}</span>
+                </div>
+              ))
+            ) : (
+              <div className="p-5">
+                <EmptyState title={fa ? 'تاریخچه‌ای ثبت نشده است' : 'No history yet'} />
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

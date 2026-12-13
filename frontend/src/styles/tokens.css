@@ -1,0 +1,195 @@
+/*
+ * MHealth Design System — Tokens
+ * --------------------------------------------------------------
+ * Layer 1: Primitive palette (raw HSL channels, never used directly by features)
+ * Layer 2: Semantic tokens (what components consume)
+ * Values are HSL channel triplets so Tailwind can apply alpha: hsl(var(--x) / <alpha>)
+ */
+
+:root {
+  /* ---------- Primitive: Navy / Ink (brand foundation) ---------- */
+  --p-ink-950: 222 47% 7%;
+  --p-ink-900: 222 40% 11%;
+  --p-ink-850: 222 34% 14%;
+  --p-ink-800: 221 30% 18%;
+  --p-ink-700: 220 24% 26%;
+  --p-ink-600: 219 17% 38%;
+  --p-ink-500: 218 13% 50%;
+  --p-ink-400: 218 14% 64%;
+  --p-ink-300: 218 18% 79%;
+  --p-ink-200: 220 20% 88%;
+  --p-ink-150: 220 22% 92%;
+  --p-ink-100: 220 25% 95.5%;
+  --p-ink-50: 220 30% 98%;
+
+  /* ---------- Primitive: Medical teal (primary accent) ---------- */
+  --p-teal-900: 185 70% 15%;
+  --p-teal-800: 184 68% 21%;
+  --p-teal-700: 183 72% 27%;
+  --p-teal-600: 182 70% 32%;
+  --p-teal-500: 181 58% 40%;
+  --p-teal-400: 180 46% 52%;
+  --p-teal-300: 179 44% 68%;
+  --p-teal-200: 178 46% 82%;
+  --p-teal-950: 186 72% 10%;
+  --p-teal-100: 178 50% 92%;
+  --p-teal-50: 178 55% 96.5%;
+
+  /* ---------- Primitive: Status hues ---------- */
+  --p-green-700: 152 62% 26%;
+  --p-green-500: 152 55% 40%;
+  --p-green-100: 150 50% 93%;
+  --p-amber-700: 32 88% 32%;
+  --p-amber-500: 38 92% 48%;
+  --p-amber-100: 44 92% 92%;
+  --p-red-700: 0 66% 40%;
+  --p-red-500: 0 72% 52%;
+  --p-red-100: 0 80% 95%;
+  --p-blue-700: 214 70% 38%;
+  --p-blue-500: 214 75% 52%;
+  --p-blue-100: 214 85% 95%;
+  --p-violet-600: 258 45% 50%;
+
+  /* ---------- Semantic: Light theme ---------- */
+  --background: var(--p-ink-50);
+  --foreground: var(--p-ink-900);
+  --surface: 0 0% 100%;
+  --surface-elevated: 0 0% 100%;
+  --surface-muted: var(--p-ink-100);
+  --surface-sunken: var(--p-ink-150);
+  --sidebar: 0 0% 100%;
+  --sidebar-foreground: var(--p-ink-700);
+
+  --muted-foreground: var(--p-ink-600);
+  --subtle-foreground: var(--p-ink-500);
+
+  --border: var(--p-ink-200);
+  --border-strong: var(--p-ink-300);
+  --input: var(--p-ink-300);
+  --ring: var(--p-teal-600);
+  --overlay: var(--p-ink-950);
+
+  --primary: var(--p-teal-700);
+  --primary-hover: var(--p-teal-800);
+  --primary-foreground: 0 0% 100%;
+  --primary-soft: var(--p-teal-50);
+  --primary-soft-foreground: var(--p-teal-800);
+
+  --secondary: var(--p-ink-100);
+  --secondary-hover: var(--p-ink-150);
+  --secondary-foreground: var(--p-ink-800);
+
+  --accent: var(--p-ink-800);
+  --accent-foreground: 0 0% 100%;
+
+  --success: var(--p-green-700);
+  --success-soft: var(--p-green-100);
+  --warning: var(--p-amber-700);
+  --warning-soft: var(--p-amber-100);
+  --danger: var(--p-red-700);
+  --danger-solid: var(--p-red-500);
+  --danger-soft: var(--p-red-100);
+  --info: var(--p-blue-700);
+  --info-soft: var(--p-blue-100);
+
+  --disabled: var(--p-ink-150);
+  --disabled-foreground: var(--p-ink-400);
+
+  --chart-1: var(--p-teal-600);
+  --chart-2: var(--p-ink-700);
+  --chart-3: var(--p-blue-500);
+  --chart-4: var(--p-amber-500);
+  --chart-5: var(--p-violet-600);
+  --chart-6: var(--p-green-500);
+  --chart-grid: var(--p-ink-150);
+
+  /* ---------- Radius / elevation / motion ---------- */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  --shadow-xs: 0 1px 2px 0 hsl(var(--p-ink-900) / 0.04);
+  --shadow-sm: 0 1px 2px 0 hsl(var(--p-ink-900) / 0.05), 0 1px 3px 0 hsl(var(--p-ink-900) / 0.04);
+  --shadow-md: 0 4px 12px -2px hsl(var(--p-ink-900) / 0.08), 0 2px 4px -2px hsl(var(--p-ink-900) / 0.05);
+  --shadow-lg: 0 16px 40px -8px hsl(var(--p-ink-900) / 0.18), 0 4px 10px -4px hsl(var(--p-ink-900) / 0.08);
+
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --duration-slow: 260ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* ---------- Layout ---------- */
+  --sidebar-width: 256px;
+  --sidebar-width-collapsed: 64px;
+  --topbar-height: 56px;
+  --content-max: 1440px;
+  --control-h-sm: 32px;
+  --control-h-md: 36px;
+  --control-h-lg: 40px;
+
+  color-scheme: light;
+}
+
+.dark {
+  --background: var(--p-ink-950);
+  --foreground: 220 20% 93%;
+  --surface: var(--p-ink-900);
+  --surface-elevated: var(--p-ink-850);
+  --surface-muted: var(--p-ink-850);
+  --surface-sunken: 222 45% 5.5%;
+  --sidebar: 222 46% 8.5%;
+  --sidebar-foreground: var(--p-ink-300);
+
+  --muted-foreground: var(--p-ink-400);
+  --subtle-foreground: var(--p-ink-500);
+
+  --border: 221 28% 19%;
+  --border-strong: var(--p-ink-700);
+  --input: var(--p-ink-700);
+  --ring: var(--p-teal-400);
+  --overlay: 222 50% 3%;
+
+  --primary: var(--p-teal-500);
+  --primary-hover: var(--p-teal-400);
+  --primary-foreground: var(--p-ink-950);
+  --primary-soft: 183 50% 14%;
+  --primary-soft-foreground: var(--p-teal-300);
+
+  --secondary: var(--p-ink-800);
+  --secondary-hover: var(--p-ink-700);
+  --secondary-foreground: var(--p-ink-150);
+
+  --accent: var(--p-ink-150);
+  --accent-foreground: var(--p-ink-900);
+
+  --success: 152 50% 58%;
+  --success-soft: 152 40% 13%;
+  --warning: 40 90% 62%;
+  --warning-soft: 36 60% 13%;
+  --danger: 0 80% 70%;
+  --danger-solid: 0 65% 50%;
+  --danger-soft: 0 45% 15%;
+  --info: 214 85% 70%;
+  --info-soft: 214 45% 15%;
+
+  --disabled: var(--p-ink-800);
+  --disabled-foreground: var(--p-ink-600);
+
+  --chart-1: var(--p-teal-400);
+  --chart-2: var(--p-ink-300);
+  --chart-3: 214 80% 66%;
+  --chart-4: 40 90% 60%;
+  --chart-5: 258 60% 70%;
+  --chart-6: 152 50% 55%;
+  --chart-grid: 221 28% 19%;
+
+  --shadow-xs: 0 1px 2px 0 hsl(0 0% 0% / 0.3);
+  --shadow-sm: 0 1px 2px 0 hsl(0 0% 0% / 0.35);
+  --shadow-md: 0 6px 16px -4px hsl(0 0% 0% / 0.5);
+  --shadow-lg: 0 20px 48px -10px hsl(0 0% 0% / 0.65);
+
+  color-scheme: dark;
+}

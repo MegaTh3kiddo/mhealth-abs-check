@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { Badge, Button, Card, CardContent, CardHeader, Input, Select } from '@/components/ui';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, Input, PageHeader, Select } from '@/components/ui';
 
 const FIELD_OPTIONS = [
   { key: 'titleFa', fa: 'عنوان فارسی', en: 'Persian Title' },
@@ -120,8 +120,12 @@ export default function ReviewEventsPage() {
 
   return (
     <div className="space-y-6">
-      {msg && <div className="rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">{msg}</div>}
-      {err && <div className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-200">{err}</div>}
+      <PageHeader
+        title={fa ? 'رویدادهای بررسی چندمرحله‌ای و کنترل دسترسی فیلدها' : 'Multi-Stage Review Events & Field Visibility'}
+        description={fa ? 'طراحی چرخه داوری (بدون AI / دو دست انسانی / دست سوم حل اختلاف)، کنترل نمایش هویت نویسنده و فیلدهای مجاز هر مرحله' : 'Configure human/AI stages, conditional 3rd-pass tie-breakers, blind identity, and per-stage field visibility.'}
+      />
+      {msg && <Alert tone="success">{msg}</Alert>}
+      {err && <Alert tone="error">{err}</Alert>}
 
       {/* Preset Workflow Templates */}
       <Card>

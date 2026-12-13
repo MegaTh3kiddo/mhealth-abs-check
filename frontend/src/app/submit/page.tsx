@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { Button, Card, CardContent, CardHeader, Input, Select, Textarea } from '@/components/ui';
+import { Badge, Button, Card, CardContent, Input, PageHeader, Select, Stepper, Textarea } from '@/components/ui';
 
 export default function SubmitArticlePage() {
   const { activeTenantId, user, lang } = useAuth();
@@ -95,17 +95,33 @@ export default function SubmitArticlePage() {
     }
   };
 
+  const wordCount = form.abstract.trim() ? form.abstract.trim().split(/\s+/).length : 0;
+
   return (
-    <Card className="mx-auto max-w-3xl">
-      <CardHeader className="flex items-center justify-between">
-        <h1 className="text-base font-bold">
-          {lang === 'fa' ? `ارسال مقاله — مرحله ${step} از ۴` : `Article Submission — Step ${step} of 4`}
-        </h1>
-        <Button variant="outline" size="sm" onClick={() => void saveDraft()}>
-          {lang === 'fa' ? 'ذخیره پیش‌نویس' : 'Save Draft'}
-        </Button>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <div className="mx-auto max-w-4xl space-y-5">
+      <PageHeader
+        title={fa ? 'ارسال مقاله و چکیده علمی' : 'Submit Academic Manuscript'}
+        description={fa ? 'فرآیند چهارمرحله‌ای ارسال مقاله همراه با ذخیره خودکار پیش‌نویس' : 'Four-step submission wizard with draft persistence'}
+        actions={
+          <Button variant="outline" size="sm" onClick={() => void saveDraft()}>
+            {fa ? 'ذخیره پیش‌نویس' : 'Save Draft'}
+          </Button>
+        }
+      />
+
+      <Stepper
+        currentStep={step}
+        onStepClick={(s) => setStep(s)}
+        steps={[
+          { key: 1, label: fa ? 'مشخصات و چکیده' : 'Title & Abstract' },
+          { key: 2, label: fa ? 'نویسندگان' : 'Authors' },
+          { key: 3, label: fa ? 'اخلاق و تعارض منافع' : 'Ethics & COI' },
+          { key: 4, label: fa ? 'فایل‌ها و ارسال نهایی' : 'Files & Submit' },
+        ]}
+      />
+
+      <Card>
+        <CardContent className="space-y-4 pt-5">
         {msg && <div className="rounded bg-emerald-50 p-2.5 text-xs text-emerald-700">{msg}</div>}
         {err && <div className="rounded bg-rose-50 p-2.5 text-xs text-rose-700">{err}</div>}
 
@@ -142,7 +158,12 @@ export default function SubmitArticlePage() {
               </div>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold">{fa ? 'متن چکیده *' : 'Abstract *'}</label>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="text-xs font-semibold">{fa ? 'متن چکیده *' : 'Abstract *'}</label>
+                <Badge tone={wordCount > 500 ? 'warning' : 'neutral'} className="tabular-nums">
+                  {wordCount} {fa ? 'کلمه' : 'words'}
+                </Badge>
+              </div>
               <Textarea rows={5} value={form.abstract} onChange={(e) => setForm({ ...form, abstract: e.target.value })} />
             </div>
             <div>
@@ -293,5 +314,6 @@ export default function SubmitArticlePage() {
         </div>
       </CardContent>
     </Card>
+    </div>
   );
 }
