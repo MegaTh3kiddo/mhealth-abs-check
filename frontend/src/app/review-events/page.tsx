@@ -1,9 +1,43 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  EyeOff,
+  Layers,
+  Pencil,
+  Plus,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { Alert, Badge, Button, Card, CardContent, CardHeader, Input, PageHeader, Select } from '@/components/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Checkbox,
+  EmptyState,
+  FormField,
+  IconButton,
+  Input,
+  ItemPickerModal,
+  Modal,
+  PageHeader,
+  PickerItem,
+  PickerTrigger,
+  Select,
+  useToast,
+} from '@/design-system';
 
 const FIELD_OPTIONS = [
   { key: 'titleFa', fa: 'عنوان فارسی', en: 'Persian Title' },
@@ -13,7 +47,7 @@ const FIELD_OPTIONS = [
   { key: 'category', fa: 'محور تخصصی', en: 'Category' },
   { key: 'studyType', fa: 'نوع مطالعه', en: 'Study Type' },
   { key: 'files', fa: 'فایل‌های پیوست', en: 'Files' },
-  { key: 'authors', fa: 'اطلاعات نویسندگان', en: 'Authors (Identity)' },
+  { key: 'authors', fa: 'اطلاعات نویسندگان (هویت)', en: 'Authors (Identity)' },
 ];
 
 const PRESETS = [
@@ -39,13 +73,48 @@ const PRESETS = [
   },
 ];
 
+const EMPTY_STAGE = {
+  eventId: '',
+  order: 1,
+  name: '',
+  nameFa: '',
+  stageKind: 'HUMAN_REVIEW',
+  targetRoleCode: 'REVIEWER',
+  triggerCondition: 'ALWAYS',
+  discrepancyThreshold: 15,
+  borderlineMin: 45,
+  borderlineMax: 65,
+  minRequiredReviewers: 1,
+  showAuthorIdentity: false,
+  blindBetweenReviewers: true,
+  canSeePreviousStages: false,
+  allowAiInStage: true,
+  aiRevealPolicy: 'SHOW_AFTER_HUMAN_CHECK',
+  deadlineDays: 7,
+  visibleFields: ['titleFa', 'titleEn', 'abstract', 'keywords', 'category', 'studyType'],
+};
+
 export default function ReviewEventsPage() {
   const { activeTenantId, lang } = useAuth();
   const fa = lang === 'fa';
+  const { toast } = useToast();
 
   const [events, setEvents] = useState<any[]>([]);
   const [articles, setArticles] = useState<any[]>([]);
   const [assignees, setAssignees] = useState<any[]>([]);
+
+  // Modal states (Create Event, Create/Edit Stage, Pickers)
+  const [eventModalOpen, setEventModalOpen] = useState(false);
+  const [stageModalOpen, setStageModalOpen] = useState(false);
+  const [editingStageId, setEditingStageId] = useState<string | null>(null);
+  const [fieldsPickerOpen, setFieldsPickerOpen] = useState(false);
+  const [presetKey, setPresetKey] = useState('');
+
+  const [expandedEvents, setExpandedEvents] = useState<Record<string, boolean>>({});
+  const [articlePickerStageId, setArticlePickerStageId] = useState<string | null>(null);
+  const [assigneePickerStageId, setAssigneePickerStageId] = useState<string | null>(null);
+  const [stageAssignMap, setStageAssignMap] = useState<Record<string, { articleIds: string[]; assigneeIds: string[] }>>({});
+  const [evalArticlePickerEventId, setEvalArticlePickerEventId] = useState<string | null>(null);
 
   const [newEvent, setNewEvent] = useState({
     name: '',
@@ -56,546 +125,598 @@ export default function ReviewEventsPage() {
     discrepancyThreshold: 15,
   });
 
-  const [newStage, setNewStage] = useState({
-    eventId: '',
-    order: 1,
-    name: '',
-    nameFa: '',
-    stageKind: 'HUMAN_REVIEW',
-    targetRoleCode: 'REVIEWER',
-    triggerCondition: 'ALWAYS',
-    discrepancyThreshold: 15,
-    borderlineMin: 45,
-    borderlineMax: 65,
-    minRequiredReviewers: 1,
-    showAuthorIdentity: false,
-    blindBetweenReviewers: true,
-    canSeePreviousStages: false,
-    allowAiInStage: true,
-    aiRevealPolicy: 'SHOW_AFTER_HUMAN_CHECK',
-    deadlineDays: 7,
-    visibleFields: ['titleFa', 'titleEn', 'abstract', 'keywords', 'category', 'studyType'],
-  });
-
-  const [assignState, setAssignState] = useState<{ stageId: string; articleId: string; assigneeIds: string[] }>({
-    stageId: '',
-    articleId: '',
-    assigneeIds: [],
-  });
-  const [evalArticleId, setEvalArticleId] = useState('');
-  const [msg, setMsg] = useState('');
-  const [err, setErr] = useState('');
+  const [stageForm, setStageForm] = useState<any>(EMPTY_STAGE);
 
   const load = async () => {
     if (!activeTenantId) return;
     const [evList, artRes, asgList] = await Promise.all([
       apiFetch<any[]>('/review-events', { tenantId: activeTenantId }).catch(() => []),
-      apiFetch<any>('/articles?page=1&limit=50', { tenantId: activeTenantId }).catch(() => ({ items: [] })),
+      apiFetch<any>('/articles?page=1&limit=100', { tenantId: activeTenantId }).catch(() => ({ items: [] })),
       apiFetch<any[]>('/review-events/assignees', { tenantId: activeTenantId }).catch(() => []),
     ]);
     setEvents(evList);
     setArticles(artRes.items || []);
     setAssignees(asgList);
-    if (!newStage.eventId && evList.length) setNewStage((s) => ({ ...s, eventId: evList[0].id }));
+    if (evList.length && Object.keys(expandedEvents).length === 0) {
+      setExpandedEvents({ [evList[0].id]: true });
+    }
   };
 
   useEffect(() => {
     void load();
   }, [activeTenantId]);
 
-  const applyPreset = async (templateKey: string) => {
-    setErr('');
-    setMsg('');
+  const articlePickerItems: PickerItem[] = useMemo(
+    () =>
+      articles.map((a) => ({
+        id: a.id,
+        title: `${a.trackingCode} — ${a.titleFa || a.title}`,
+        subtitle: a.articleType || '',
+        badge: a.status,
+      })),
+    [articles],
+  );
+
+  const assigneePickerItems: PickerItem[] = useMemo(
+    () =>
+      assignees.map((u) => ({
+        id: u.id,
+        title: `${u.firstNameFa || u.firstName} ${u.lastNameFa || u.lastName}`,
+        subtitle: `${u.email}${u.discipline ? ` • ${u.discipline}` : ''}`,
+        badge: (u.userRoles || []).map((ur: any) => ur.role?.code).filter(Boolean).join(', '),
+      })),
+    [assignees],
+  );
+
+  const fieldPickerItems: PickerItem[] = FIELD_OPTIONS.map((f) => ({
+    id: f.key,
+    title: fa ? f.fa : f.en,
+    subtitle: f.key,
+    badge: f.key === 'authors' ? (fa ? 'حساس' : 'Identity') : undefined,
+    badgeTone: f.key === 'authors' ? 'warning' : 'neutral',
+  }));
+
+  const openCreateStage = (eventId: string, nextOrder: number) => {
+    setEditingStageId(null);
+    setStageForm({ ...EMPTY_STAGE, eventId, order: nextOrder });
+    setStageModalOpen(true);
+  };
+
+  const openEditStage = (eventId: string, st: any) => {
+    setEditingStageId(st.id);
+    setStageForm({
+      eventId,
+      order: st.order,
+      name: st.name || '',
+      nameFa: st.nameFa || '',
+      stageKind: st.stageKind || 'HUMAN_REVIEW',
+      targetRoleCode: st.targetRoleCode || 'REVIEWER',
+      triggerCondition: st.triggerCondition || 'ALWAYS',
+      discrepancyThreshold: st.discrepancyThreshold ?? 15,
+      borderlineMin: st.borderlineMin ?? 45,
+      borderlineMax: st.borderlineMax ?? 65,
+      minRequiredReviewers: st.minRequiredReviewers ?? 1,
+      showAuthorIdentity: Boolean(st.showAuthorIdentity),
+      blindBetweenReviewers: Boolean(st.blindBetweenReviewers),
+      canSeePreviousStages: Boolean(st.canSeePreviousStages),
+      allowAiInStage: Boolean(st.allowAiInStage),
+      aiRevealPolicy: st.aiRevealPolicy || 'SHOW_AFTER_HUMAN_CHECK',
+      deadlineDays: st.deadlineDays ?? 7,
+      visibleFields: st.visibleFields || [],
+    });
+    setStageModalOpen(true);
+  };
+
+  const saveStage = async () => {
     try {
-      await apiFetch('/review-events/presets', {
-        method: 'POST',
-        body: JSON.stringify({ templateKey, discrepancyThreshold: newEvent.discrepancyThreshold }),
-      });
-      setMsg(fa ? 'الگوی رویداد با تمام مراحل و قوانین ایجاد شد.' : 'Workflow preset created.');
+      if (editingStageId) {
+        await apiFetch(`/review-events/stages/${editingStageId}`, {
+          method: 'PATCH',
+          body: JSON.stringify(stageForm),
+        });
+        toast({ tone: 'success', title: fa ? 'تنظیمات مرحله بروزرسانی شد' : 'Stage updated' });
+      } else {
+        await apiFetch(`/review-events/${stageForm.eventId}/stages`, {
+          method: 'POST',
+          body: JSON.stringify(stageForm),
+        });
+        toast({ tone: 'success', title: fa ? 'مرحله جدید اضافه شد' : 'Stage created' });
+      }
+      setStageModalOpen(false);
       await load();
     } catch (e: any) {
-      setErr(e.message);
+      toast({ tone: 'error', title: e.message || 'Failed to save stage' });
     }
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title={fa ? 'رویدادهای بررسی چندمرحله‌ای و کنترل دسترسی فیلدها' : 'Multi-Stage Review Events & Field Visibility'}
-        description={fa ? 'طراحی چرخه داوری (بدون AI / دو دست انسانی / دست سوم حل اختلاف)، کنترل نمایش هویت نویسنده و فیلدهای مجاز هر مرحله' : 'Configure human/AI stages, conditional 3rd-pass tie-breakers, blind identity, and per-stage field visibility.'}
-      />
-      {msg && <Alert tone="success">{msg}</Alert>}
-      {err && <Alert tone="error">{err}</Alert>}
-
-      {/* Preset Workflow Templates */}
-      <Card>
-        <CardHeader>
-          <h1 className="text-base font-bold">
-            {fa ? 'الگوهای آماده رویداد داوری (ساخت سریع با یک کلیک)' : 'Quick Review Workflow Presets'}
-          </h1>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          {PRESETS.map((p) => (
-            <Button key={p.key} variant="outline" size="sm" onClick={() => applyPreset(p.key)}>
-              {fa ? p.fa : p.en}
+        description={
+          fa
+            ? 'طراحی چرخه داوری (بدون AI / دو دست انسانی / دست سوم حل اختلاف)، کنترل نمایش هویت نویسنده و انتخاب فیلدهای مجاز'
+            : 'Configure human/AI stages, conditional 3rd-pass tie-breakers, blind identity, and per-stage field visibility.'
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <Select className="h-control-sm w-60 text-xs" value={presetKey} onChange={(e) => setPresetKey(e.target.value)}>
+                <option value="">{fa ? 'الگوی آماده رویداد...' : 'Apply workflow preset...'}</option>
+                {PRESETS.map((p) => (
+                  <option key={p.key} value={p.key}>{fa ? p.fa : p.en}</option>
+                ))}
+              </Select>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!presetKey}
+                onClick={async () => {
+                  await apiFetch('/review-events/presets', {
+                    method: 'POST',
+                    body: JSON.stringify({ templateKey: presetKey, discrepancyThreshold: 15 }),
+                  });
+                  setPresetKey('');
+                  toast({ tone: 'success', title: fa ? 'الگوی رویداد ایجاد شد' : 'Preset created' });
+                  await load();
+                }}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {fa ? 'اعمال الگو' : 'Apply'}
+              </Button>
+            </div>
+            <Button size="sm" onClick={() => setEventModalOpen(true)}>
+              <Plus className="h-4 w-4" />
+              {fa ? 'رویداد بررسی جدید' : 'New Review Event'}
             </Button>
-          ))}
-        </CardContent>
-      </Card>
+          </div>
+        }
+      />
 
-      {/* Create Custom Review Event */}
-      <Card>
-        <CardHeader>
-          <h2 className="text-sm font-bold">{fa ? 'ایجاد رویداد بررسی سفارشی' : 'Create Custom Multi-Stage Review Event'}</h2>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-6">
-          <Input
-            placeholder={fa ? 'عنوان فارسی رویداد' : 'Persian Name'}
-            value={newEvent.nameFa}
-            onChange={(e) => setNewEvent({ ...newEvent, nameFa: e.target.value })}
-          />
-          <Input
-            placeholder={fa ? 'عنوان انگلیسی رویداد' : 'English Name'}
-            value={newEvent.name}
-            onChange={(e) => setNewEvent({ ...newEvent, name: e.target.value })}
-          />
-          <Select value={newEvent.aiPrecedence} onChange={(e) => setNewEvent({ ...newEvent, aiPrecedence: e.target.value })}>
-            <option value="NO_AI">{fa ? 'بدون AI (کاملاً انسانی)' : 'No AI (Human Only)'}</option>
-            <option value="AI_FIRST">{fa ? 'AI دست اول (قبل از بررسی انسانی)' : 'AI First-Pass'}</option>
-            <option value="AI_SECOND">{fa ? 'AI دست دوم (پس از بررسی انسانی)' : 'AI Second-Opinion'}</option>
-            <option value="AI_ADVISORY">{fa ? 'AI فقط مشورتی' : 'AI Advisory'}</option>
-          </Select>
-          <Select value={newEvent.blindMode} onChange={(e) => setNewEvent({ ...newEvent, blindMode: e.target.value })}>
-            <option value="DOUBLE_BLIND">{fa ? 'داوری دوسوکور (Double-Blind)' : 'Double-Blind'}</option>
-            <option value="SINGLE_BLIND">{fa ? 'داوری یک‌سوکور (Single-Blind)' : 'Single-Blind'}</option>
-            <option value="OPEN">{fa ? 'داوری آشکار (Open)' : 'Open Review'}</option>
-          </Select>
-          <Select value={newEvent.scoringAggregation} onChange={(e) => setNewEvent({ ...newEvent, scoringAggregation: e.target.value })}>
-            <option value="AVERAGE">{fa ? 'تجمیع نمره: میانگین' : 'Score: Average'}</option>
-            <option value="MEDIAN">{fa ? 'تجمیع نمره: میانه' : 'Score: Median'}</option>
-            <option value="LATEST_STAGE">{fa ? 'تجمیع نمره: آخرین مرحله' : 'Score: Latest Stage'}</option>
-            <option value="EXCLUDE_OUTLIER">{fa ? 'تجمیع نمره: حذف نمره پرت' : 'Score: Exclude Outlier'}</option>
-          </Select>
-          <div className="flex items-center gap-2">
-            <Input
-              type="number"
-              min={1}
-              max={100}
-              title={fa ? 'آستانه اختلاف نمره برای دست سوم' : 'Discrepancy Threshold'}
-              value={newEvent.discrepancyThreshold}
-              onChange={(e) => setNewEvent({ ...newEvent, discrepancyThreshold: Number(e.target.value) })}
-            />
+      {events.length === 0 ? (
+        <EmptyState
+          icon={<Layers className="h-5 w-5" />}
+          title={fa ? 'هنوز رویداد بررسی تعریف نشده است' : 'No review events configured'}
+          description={fa ? 'از دکمه «رویداد بررسی جدید» یا الگوهای آماده در بالای صفحه استفاده کنید.' : 'Create a custom event or apply a preset.'}
+          action={
+            <Button size="sm" onClick={() => setEventModalOpen(true)}>
+              <Plus className="h-4 w-4" />
+              {fa ? 'ایجاد اولین رویداد' : 'Create First Event'}
+            </Button>
+          }
+        />
+      ) : (
+        <div className="space-y-4">
+          {events.map((ev) => {
+            const expanded = Boolean(expandedEvents[ev.id]);
+            return (
+              <Card key={ev.id}>
+                <CardHeader>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedEvents((p) => ({ ...p, [ev.id]: !expanded }))}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-start"
+                  >
+                    {expanded ? <ChevronUp className="h-4 w-4 shrink-0 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />}
+                    <div className="min-w-0">
+                      <CardTitle className="truncate">{fa ? ev.nameFa || ev.name : ev.name}</CardTitle>
+                      <p className="truncate text-xs text-muted-foreground">{ev.description || ev.name}</p>
+                    </div>
+                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge tone={ev.aiPrecedence === 'NO_AI' ? 'neutral' : 'info'}>{ev.aiPrecedence}</Badge>
+                    <Badge tone="neutral">{ev.blindMode}</Badge>
+                    <Badge tone="neutral">{ev.scoringAggregation}</Badge>
+                    <Badge tone="warning">
+                      {fa ? `آستانه: ${ev.discrepancyThreshold}` : `Threshold: ${ev.discrepancyThreshold}`}
+                    </Badge>
+                    <Button size="sm" variant="outline" onClick={() => openCreateStage(ev.id, (ev.stages?.length || 0) + 1)}>
+                      <Plus className="h-3.5 w-3.5" />
+                      {fa ? 'افزودن مرحله' : 'Add Stage'}
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setEvalArticlePickerEventId(ev.id)}>
+                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                      {fa ? 'بررسی دست سوم' : 'Evaluate Rules'}
+                    </Button>
+                    <IconButton
+                      label={fa ? 'حذف رویداد' : 'Delete Event'}
+                      size="sm"
+                      variant="ghost"
+                      onClick={async () => {
+                        await apiFetch(`/review-events/${ev.id}`, { method: 'DELETE' });
+                        toast({ tone: 'info', title: fa ? 'رویداد حذف شد' : 'Event deleted' });
+                        await load();
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-danger" />
+                    </IconButton>
+                  </div>
+                </CardHeader>
+
+                {expanded && (
+                  <CardContent className="space-y-4">
+                    {(ev.stages || []).map((st: any) => {
+                      const assignSel = stageAssignMap[st.id] || { articleIds: [], assigneeIds: [] };
+                      return (
+                        <div key={st.id} className="space-y-3 rounded-lg border border-border bg-surface-muted/20 p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-semibold text-foreground">
+                                  {fa ? `مرحله ${st.order}: ${st.nameFa || st.name}` : `Stage ${st.order}: ${st.name}`}
+                                </span>
+                                <Badge tone="neutral">{st.stageKind}</Badge>
+                                <Badge tone="primary">{st.targetRoleCode}</Badge>
+                                <Badge tone={st.triggerCondition === 'ALWAYS' ? 'neutral' : 'warning'}>{st.triggerCondition}</Badge>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                <span>
+                                  {fa ? 'فیلدهای مجاز:' : 'Fields:'}{' '}
+                                  {(st.visibleFields || [])
+                                    .map((k: string) => {
+                                      const opt = FIELD_OPTIONS.find((o) => o.key === k);
+                                      return opt ? (fa ? opt.fa : opt.en) : k;
+                                    })
+                                    .join('، ')}
+                                </span>
+                                <span>•</span>
+                                <span>{fa ? `حداقل داور: ${st.minRequiredReviewers}` : `Min: ${st.minRequiredReviewers}`}</span>
+                                <span>•</span>
+                                <span>{fa ? `تخصیص‌ها: ${st._count?.assignments || 0}` : `Assigned: ${st._count?.assignments || 0}`}</span>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge tone={st.showAuthorIdentity ? 'warning' : 'success'}>
+                                {st.showAuthorIdentity ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                                {st.showAuthorIdentity ? (fa ? 'هویت نمایان' : 'Author Visible') : fa ? 'هویت مخفی' : 'Blind'}
+                              </Badge>
+                              <Badge tone={st.allowAiInStage ? 'info' : 'neutral'}>
+                                {st.allowAiInStage ? st.aiRevealPolicy : fa ? 'AI غیرفعال' : 'AI Off'}
+                              </Badge>
+                              <IconButton label={fa ? 'ویرایش مرحله' : 'Edit Stage'} size="sm" variant="outline" onClick={() => openEditStage(ev.id, st)}>
+                                <Pencil className="h-3.5 w-3.5" />
+                              </IconButton>
+                              <IconButton
+                                label={fa ? 'حذف مرحله' : 'Delete Stage'}
+                                size="sm"
+                                variant="ghost"
+                                onClick={async () => {
+                                  await apiFetch(`/review-events/stages/${st.id}`, { method: 'DELETE' });
+                                  toast({ tone: 'info', title: fa ? 'مرحله حذف شد' : 'Stage deleted' });
+                                  await load();
+                                }}
+                              >
+                                <Trash2 className="h-3.5 w-3.5 text-danger" />
+                              </IconButton>
+                            </div>
+                          </div>
+
+                          {(st.triggers || []).length > 0 && (
+                            <Alert tone="warning" title={fa ? 'هشدار فعال‌شدن مرحله شرطی (دست سوم)' : 'Triggered Articles'}>
+                              <div className="space-y-1">
+                                {st.triggers.map((tr: any) => (
+                                  <div key={tr.id} className="flex flex-wrap items-center justify-between gap-2">
+                                    <span>
+                                      <span className="ds-code">{tr.article?.trackingCode}</span> — {tr.reason}
+                                    </span>
+                                    <Badge tone={tr.status === 'TRIGGERED' ? 'warning' : 'success'}>{tr.status}</Badge>
+                                  </div>
+                                ))}
+                              </div>
+                            </Alert>
+                          )}
+
+                          {/* PickerModal Triggers for Assigning Articles & Reviewers/Translators */}
+                          <div className="grid grid-cols-1 gap-2 border-t border-border pt-3 sm:grid-cols-12">
+                            <div className="sm:col-span-5">
+                              <PickerTrigger
+                                placeholder={fa ? 'انتخاب مقالات از فهرست...' : 'Select articles...'}
+                                label={
+                                  assignSel.articleIds.length > 0
+                                    ? fa
+                                      ? `${assignSel.articleIds.length} مقاله انتخاب شد`
+                                      : `${assignSel.articleIds.length} article(s)`
+                                    : undefined
+                                }
+                                count={assignSel.articleIds.length}
+                                onClick={() => setArticlePickerStageId(st.id)}
+                              />
+                            </div>
+                            <div className="sm:col-span-5">
+                              <PickerTrigger
+                                icon={<Users className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+                                placeholder={fa ? 'انتخاب مترجم / داور...' : 'Select assignees...'}
+                                label={
+                                  assignSel.assigneeIds.length > 0
+                                    ? fa
+                                      ? `${assignSel.assigneeIds.length} نفر انتخاب شد`
+                                      : `${assignSel.assigneeIds.length} selected`
+                                    : undefined
+                                }
+                                count={assignSel.assigneeIds.length}
+                                onClick={() => setAssigneePickerStageId(st.id)}
+                              />
+                            </div>
+                            <div className="sm:col-span-2">
+                              <Button
+                                size="sm"
+                                className="h-control-md w-full"
+                                disabled={!assignSel.articleIds.length || !assignSel.assigneeIds.length}
+                                onClick={async () => {
+                                  const res = await apiFetch<any>(`/review-events/stages/${st.id}/assign`, {
+                                    method: 'POST',
+                                    body: JSON.stringify(assignSel),
+                                  });
+                                  toast({ tone: 'success', title: fa ? `${res.assignedCount} تخصیص ثبت شد` : `${res.assignedCount} assigned` });
+                                  setStageAssignMap((p) => ({ ...p, [st.id]: { articleIds: [], assigneeIds: [] } }));
+                                  await load();
+                                }}
+                              >
+                                {fa ? 'تخصیص' : 'Assign'}
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {!(ev.stages || []).length && (
+                      <EmptyState
+                        title={fa ? 'مرحله‌ای برای این رویداد ثبت نشده است' : 'No stages yet'}
+                        action={
+                          <Button size="sm" variant="outline" onClick={() => openCreateStage(ev.id, 1)}>
+                            <Plus className="h-3.5 w-3.5" />
+                            {fa ? 'افزودن مرحله اول' : 'Add Stage 1'}
+                          </Button>
+                        }
+                      />
+                    )}
+                  </CardContent>
+                )}
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Create Review Event Modal */}
+      <Modal
+        open={eventModalOpen}
+        onClose={() => setEventModalOpen(false)}
+        title={fa ? 'ایجاد رویداد بررسی سفارشی' : 'Create Custom Review Event'}
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setEventModalOpen(false)}>{fa ? 'انصراف' : 'Cancel'}</Button>
             <Button
+              size="sm"
               onClick={async () => {
-                setErr('');
                 try {
                   await apiFetch('/review-events', { method: 'POST', body: JSON.stringify(newEvent) });
-                  setMsg(fa ? 'رویداد بررسی سفارشی ایجاد شد' : 'Custom review event created');
-                  setNewEvent({ ...newEvent, name: '', nameFa: '' });
+                  toast({ tone: 'success', title: fa ? 'رویداد بررسی ایجاد شد' : 'Review event created' });
+                  setEventModalOpen(false);
+                  setNewEvent({ name: '', nameFa: '', aiPrecedence: 'NO_AI', blindMode: 'DOUBLE_BLIND', scoringAggregation: 'AVERAGE', discrepancyThreshold: 15 });
                   await load();
                 } catch (e: any) {
-                  setErr(e.message);
+                  toast({ tone: 'error', title: e.message });
                 }
               }}
             >
-              {fa ? 'ایجاد' : 'Create'}
+              {fa ? 'ایجاد رویداد' : 'Create Event'}
             </Button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <FormField label={fa ? 'عنوان فارسی رویداد' : 'Persian Name'} required>
+            <Input value={newEvent.nameFa} onChange={(e) => setNewEvent({ ...newEvent, nameFa: e.target.value })} />
+          </FormField>
+          <FormField label={fa ? 'عنوان انگلیسی رویداد' : 'English Name'} required>
+            <Input dir="ltr" value={newEvent.name} onChange={(e) => setNewEvent({ ...newEvent, name: e.target.value })} />
+          </FormField>
+          <FormField label={fa ? 'نقش هوش مصنوعی (AI)' : 'AI Mode'}>
+            <Select value={newEvent.aiPrecedence} onChange={(e) => setNewEvent({ ...newEvent, aiPrecedence: e.target.value })}>
+              <option value="NO_AI">{fa ? 'بدون AI (کاملاً انسانی)' : 'No AI (Human Only)'}</option>
+              <option value="AI_FIRST">{fa ? 'AI دست اول (قبل از بررسی انسانی)' : 'AI First-Pass'}</option>
+              <option value="AI_SECOND">{fa ? 'AI دست دوم (پس از بررسی انسانی)' : 'AI Second-Opinion'}</option>
+              <option value="AI_ADVISORY">{fa ? 'AI فقط مشورتی' : 'AI Advisory'}</option>
+            </Select>
+          </FormField>
+          <FormField label={fa ? 'حالت ناشناس‌سازی' : 'Blind Mode'}>
+            <Select value={newEvent.blindMode} onChange={(e) => setNewEvent({ ...newEvent, blindMode: e.target.value })}>
+              <option value="DOUBLE_BLIND">{fa ? 'دوسوکور (Double-Blind)' : 'Double-Blind'}</option>
+              <option value="SINGLE_BLIND">{fa ? 'یک‌سوکور (Single-Blind)' : 'Single-Blind'}</option>
+              <option value="OPEN">{fa ? 'آشکار (Open)' : 'Open'}</option>
+            </Select>
+          </FormField>
+          <FormField label={fa ? 'تجمیع نمرات' : 'Score Aggregation'}>
+            <Select value={newEvent.scoringAggregation} onChange={(e) => setNewEvent({ ...newEvent, scoringAggregation: e.target.value })}>
+              <option value="AVERAGE">{fa ? 'میانگین' : 'Average'}</option>
+              <option value="MEDIAN">{fa ? 'میانه' : 'Median'}</option>
+              <option value="LATEST_STAGE">{fa ? 'آخرین مرحله' : 'Latest Stage'}</option>
+              <option value="EXCLUDE_OUTLIER">{fa ? 'حذف نمره پرت' : 'Exclude Outlier'}</option>
+            </Select>
+          </FormField>
+          <FormField label={fa ? 'آستانه اختلاف نمره (دست سوم)' : 'Discrepancy Threshold'}>
+            <Input type="number" min={1} max={100} value={newEvent.discrepancyThreshold} onChange={(e) => setNewEvent({ ...newEvent, discrepancyThreshold: Number(e.target.value) })} />
+          </FormField>
+        </div>
+      </Modal>
+
+      {/* Create / Edit Stage Modal */}
+      <Modal
+        open={stageModalOpen}
+        onClose={() => setStageModalOpen(false)}
+        title={editingStageId ? (fa ? 'ویرایش مرحله بررسی' : 'Edit Stage') : fa ? 'افزودن مرحله جدید' : 'Add Review Stage'}
+        size="xl"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setStageModalOpen(false)}>{fa ? 'انصراف' : 'Cancel'}</Button>
+            <Button size="sm" onClick={() => void saveStage()}>{fa ? 'ذخیره مرحله' : 'Save Stage'}</Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <FormField label={fa ? 'نام فارسی مرحله' : 'Stage Name (FA)'} required>
+              <Input value={stageForm.nameFa} onChange={(e) => setStageForm({ ...stageForm, nameFa: e.target.value })} />
+            </FormField>
+            <FormField label={fa ? 'نام انگلیسی مرحله' : 'Stage Name (EN)'} required>
+              <Input dir="ltr" value={stageForm.name} onChange={(e) => setStageForm({ ...stageForm, name: e.target.value })} />
+            </FormField>
+            <FormField label={fa ? 'ترتیب مرحله' : 'Order'}>
+              <Input type="number" min={1} value={stageForm.order} onChange={(e) => setStageForm({ ...stageForm, order: Number(e.target.value) })} />
+            </FormField>
+            <FormField label={fa ? 'نوع مرحله' : 'Stage Kind'}>
+              <Select value={stageForm.stageKind} onChange={(e) => setStageForm({ ...stageForm, stageKind: e.target.value })}>
+                <option value="TRANSLATION_SCREEN">{fa ? 'ترجمه / غربالگری' : 'Translation / Screen'}</option>
+                <option value="HUMAN_REVIEW">{fa ? 'داوری انسانی' : 'Human Review'}</option>
+                <option value="TIE_BREAKER">{fa ? 'داور سوم / حل اختلاف' : 'Tie-Breaker (3rd Pass)'}</option>
+                <option value="FINAL_ADJUDICATION">{fa ? 'کمیته علمی / نهایی' : 'Final Adjudication'}</option>
+              </Select>
+            </FormField>
+            <FormField label={fa ? 'نقش هدف' : 'Target Role'}>
+              <Select value={stageForm.targetRoleCode} onChange={(e) => setStageForm({ ...stageForm, targetRoleCode: e.target.value })}>
+                <option value="TRANSLATOR">{fa ? 'مترجم / ارزیاب اولیه' : 'TRANSLATOR'}</option>
+                <option value="REVIEWER">{fa ? 'داور علمی' : 'REVIEWER'}</option>
+                <option value="ASSOCIATE_EDITOR">{fa ? 'دبیر تخصصی' : 'ASSOCIATE_EDITOR'}</option>
+              </Select>
+            </FormField>
+            <FormField label={fa ? 'شرط فعال‌سازی' : 'Trigger Condition'}>
+              <Select value={stageForm.triggerCondition} onChange={(e) => setStageForm({ ...stageForm, triggerCondition: e.target.value })}>
+                <option value="ALWAYS">{fa ? 'همیشه فعال' : 'Always Active'}</option>
+                <option value="AFTER_PREVIOUS_COMPLETE">{fa ? 'پس از تکمیل مرحله قبل' : 'After Previous Stage'}</option>
+                <option value="ON_SCORE_DISCREPANCY">{fa ? 'اختلاف نمره (دست سوم)' : 'On Score Discrepancy'}</option>
+                <option value="ON_RECOMMENDATION_CONFLICT">{fa ? 'تضاد پیشنهاد نهایی' : 'On Recommendation Conflict'}</option>
+                <option value="ON_BORDERLINE_SCORE">{fa ? 'نمره در بازه مرزی' : 'On Borderline Score'}</option>
+                <option value="MANUAL_BY_EDITOR">{fa ? 'فعال‌سازی دستی' : 'Manual by Editor'}</option>
+              </Select>
+            </FormField>
+            <FormField label={fa ? 'سیاست نمایش AI' : 'AI Reveal Policy'}>
+              <Select value={stageForm.aiRevealPolicy} onChange={(e) => setStageForm({ ...stageForm, aiRevealPolicy: e.target.value })}>
+                <option value="SHOW_AFTER_HUMAN_CHECK">{fa ? 'نمایش پس از بررسی انسانی' : 'After Human Check'}</option>
+                <option value="ALWAYS_SHOW">{fa ? 'نمایش همیشگی' : 'Always Show'}</option>
+                <option value="NEVER_SHOW">{fa ? 'مخفی (کلاً نمایش نده)' : 'Never Show'}</option>
+              </Select>
+            </FormField>
+            <FormField label={fa ? 'حداقل داور مورد نیاز' : 'Min Reviewers'}>
+              <Input type="number" min={1} max={10} value={stageForm.minRequiredReviewers} onChange={(e) => setStageForm({ ...stageForm, minRequiredReviewers: Number(e.target.value) })} />
+            </FormField>
+            <FormField label={fa ? 'فیلدهای قابل نمایش در این مرحله' : 'Visible Article Fields'}>
+              <PickerTrigger
+                placeholder={fa ? 'انتخاب فیلدها...' : 'Select fields...'}
+                label={
+                  stageForm.visibleFields?.length
+                    ? fa
+                      ? `${stageForm.visibleFields.length} فیلد انتخاب شده`
+                      : `${stageForm.visibleFields.length} fields`
+                    : undefined
+                }
+                count={stageForm.visibleFields?.length || 0}
+                onClick={() => setFieldsPickerOpen(true)}
+              />
+            </FormField>
           </div>
-        </CardContent>
-      </Card>
 
-      {/* Add Stage with Conditional Trigger & Visibility Rules */}
-      {events.length > 0 && (
-        <Card>
-          <CardHeader>
-            <h2 className="text-sm font-bold">
-              {fa ? 'افزودن مرحله و تنظیم قوانین شرطی (دست اول / دوم / سوم)' : 'Add Stage & Conditional Rules'}
-            </h2>
-          </CardHeader>
-          <CardContent className="space-y-4 text-xs">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              <Select value={newStage.eventId} onChange={(e) => setNewStage({ ...newStage, eventId: e.target.value })}>
-                {events.map((ev) => (
-                  <option key={ev.id} value={ev.id}>{fa ? ev.nameFa || ev.name : ev.name}</option>
-                ))}
-              </Select>
-              <Input
-                placeholder={fa ? 'نام فارسی مرحله (مثلاً دست سوم حل اختلاف)' : 'Stage Name (FA)'}
-                value={newStage.nameFa}
-                onChange={(e) => setNewStage({ ...newStage, nameFa: e.target.value })}
-              />
-              <Input
-                placeholder={fa ? 'نام انگلیسی مرحله' : 'Stage Name (EN)'}
-                value={newStage.name}
-                onChange={(e) => setNewStage({ ...newStage, name: e.target.value })}
-              />
-              <Select value={newStage.stageKind} onChange={(e) => setNewStage({ ...newStage, stageKind: e.target.value })}>
-                <option value="TRANSLATION_SCREEN">{fa ? 'نوع مرحله: ترجمه / غربالگری' : 'Kind: Translation / Screen'}</option>
-                <option value="HUMAN_REVIEW">{fa ? 'نوع مرحله: داوری انسانی' : 'Kind: Human Review'}</option>
-                <option value="TIE_BREAKER">{fa ? 'نوع مرحله: داور سوم / حل اختلاف' : 'Kind: Tie-Breaker (3rd Pass)'}</option>
-                <option value="FINAL_ADJUDICATION">{fa ? 'نوع مرحله: کمیته علمی / داوری نهایی' : 'Kind: Final Adjudication'}</option>
-              </Select>
+          {stageForm.triggerCondition === 'ON_SCORE_DISCREPANCY' && (
+            <FormField label={fa ? 'آستانه اختلاف نمره برای فعال‌سازی دست سوم' : 'Discrepancy Threshold'}>
+              <Input type="number" className="w-40" value={stageForm.discrepancyThreshold} onChange={(e) => setStageForm({ ...stageForm, discrepancyThreshold: Number(e.target.value) })} />
+            </FormField>
+          )}
 
-              <Select value={newStage.targetRoleCode} onChange={(e) => setNewStage({ ...newStage, targetRoleCode: e.target.value })}>
-                <option value="TRANSLATOR">{fa ? 'نقش هدف: مترجم / ارزیاب اولیه' : 'Role: TRANSLATOR'}</option>
-                <option value="REVIEWER">{fa ? 'نقش هدف: داور علمی' : 'Role: REVIEWER'}</option>
-                <option value="ASSOCIATE_EDITOR">{fa ? 'نقش هدف: دبیر تخصصی' : 'Role: ASSOCIATE_EDITOR'}</option>
-              </Select>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <Checkbox checked={stageForm.showAuthorIdentity} onChange={(e) => setStageForm({ ...stageForm, showAuthorIdentity: e.target.checked })} label={fa ? 'نمایش هویت نویسنده (مال کیه)' : 'Show Author Identity'} />
+            <Checkbox checked={stageForm.blindBetweenReviewers} onChange={(e) => setStageForm({ ...stageForm, blindBetweenReviewers: e.target.checked })} label={fa ? 'مخفی بودن هم‌دوره‌ای‌ها از هم' : 'Blind Between Reviewers'} />
+            <Checkbox checked={stageForm.canSeePreviousStages} onChange={(e) => setStageForm({ ...stageForm, canSeePreviousStages: e.target.checked })} label={fa ? 'مشاهده نتایج مراحل قبلی (مناسب دست سوم)' : 'See Previous Stages'} />
+            <Checkbox checked={stageForm.allowAiInStage} onChange={(e) => setStageForm({ ...stageForm, allowAiInStage: e.target.checked })} label={fa ? 'فعال‌بودن AI در این مرحله' : 'Allow AI in Stage'} />
+          </div>
+        </div>
+      </Modal>
 
-              <Select value={newStage.triggerCondition} onChange={(e) => setNewStage({ ...newStage, triggerCondition: e.target.value })}>
-                <option value="ALWAYS">{fa ? 'شرط اجرا: همیشه فعال (از ابتدا)' : 'Trigger: Always Active'}</option>
-                <option value="AFTER_PREVIOUS_COMPLETE">{fa ? 'شرط اجرا: پس از تکمیل مرحله قبل' : 'Trigger: After Previous Stage'}</option>
-                <option value="ON_SCORE_DISCREPANCY">{fa ? 'شرط اجرا: اختلاف نمره بین دست اول و دوم' : 'Trigger: On Score Discrepancy'}</option>
-                <option value="ON_RECOMMENDATION_CONFLICT">{fa ? 'شرط اجرا: تضاد پیشنهاد نهایی داوران' : 'Trigger: On Recommendation Conflict'}</option>
-                <option value="ON_BORDERLINE_SCORE">{fa ? 'شرط اجرا: نمره میانگین در بازه مرزی' : 'Trigger: On Borderline Score'}</option>
-                <option value="MANUAL_BY_EDITOR">{fa ? 'شرط اجرا: فعال‌سازی دستی توسط دبیر' : 'Trigger: Manual by Editor'}</option>
-              </Select>
+      {/* ItemPickerModals */}
+      <ItemPickerModal
+        open={fieldsPickerOpen}
+        onClose={() => setFieldsPickerOpen(false)}
+        title={fa ? 'انتخاب فیلدهای قابل نمایش برای این مرحله' : 'Select Visible Article Fields'}
+        description={fa ? 'مشخص کنید در این مرحله کدام بخش‌های مقاله برای مترجم یا داور قابل مشاهده باشد.' : 'Choose which manuscript fields are visible in this stage.'}
+        items={fieldPickerItems}
+        selectedIds={stageForm.visibleFields || []}
+        onConfirm={(ids) => setStageForm({ ...stageForm, visibleFields: ids })}
+        confirmLabel={fa ? 'تایید فیلدها' : 'Confirm Fields'}
+        cancelLabel={fa ? 'انصراف' : 'Cancel'}
+        selectAllLabel={fa ? 'انتخاب همه' : 'Select All'}
+        clearLabel={fa ? 'پاک کردن' : 'Clear'}
+        searchPlaceholder={fa ? 'جستجوی فیلد...' : 'Search fields...'}
+      />
 
-              <Select value={newStage.aiRevealPolicy} onChange={(e) => setNewStage({ ...newStage, aiRevealPolicy: e.target.value })}>
-                <option value="SHOW_AFTER_HUMAN_CHECK">{fa ? 'AI: اول بررسی کنن، بعد نمایش بده' : 'AI: Reveal After Human Check'}</option>
-                <option value="ALWAYS_SHOW">{fa ? 'AI: نمایش همیشگی' : 'AI: Always Show'}</option>
-                <option value="NEVER_SHOW">{fa ? 'AI: کلاً نمایش نده' : 'AI: Never Show'}</option>
-              </Select>
+      <ItemPickerModal
+        open={Boolean(articlePickerStageId)}
+        onClose={() => setArticlePickerStageId(null)}
+        title={fa ? 'انتخاب مقالات برای تخصیص به مرحله' : 'Select Articles for Stage'}
+        items={articlePickerItems}
+        selectedIds={articlePickerStageId ? stageAssignMap[articlePickerStageId]?.articleIds || [] : []}
+        onConfirm={(ids) => {
+          if (!articlePickerStageId) return;
+          setStageAssignMap((p) => ({
+            ...p,
+            [articlePickerStageId]: { articleIds: ids, assigneeIds: p[articlePickerStageId]?.assigneeIds || [] },
+          }));
+        }}
+        confirmLabel={fa ? 'تایید مقالات' : 'Confirm Articles'}
+        cancelLabel={fa ? 'انصراف' : 'Cancel'}
+        selectAllLabel={fa ? 'انتخاب همه' : 'Select All'}
+        clearLabel={fa ? 'پاک کردن' : 'Clear'}
+        searchPlaceholder={fa ? 'جستجو با کد رهگیری یا عنوان...' : 'Search code or title...'}
+      />
 
-              <div className="flex items-center gap-2">
-                <span className="whitespace-nowrap text-slate-600 dark:text-slate-300">{fa ? 'حداقل داور:' : 'Min Reviewers:'}</span>
-                <Input
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={newStage.minRequiredReviewers}
-                  onChange={(e) => setNewStage({ ...newStage, minRequiredReviewers: Number(e.target.value) })}
-                />
-              </div>
-            </div>
+      <ItemPickerModal
+        open={Boolean(assigneePickerStageId)}
+        onClose={() => setAssigneePickerStageId(null)}
+        title={fa ? 'انتخاب مترجم / داور برای مرحله' : 'Select Translators / Reviewers'}
+        items={assigneePickerItems}
+        selectedIds={assigneePickerStageId ? stageAssignMap[assigneePickerStageId]?.assigneeIds || [] : []}
+        onConfirm={(ids) => {
+          if (!assigneePickerStageId) return;
+          setStageAssignMap((p) => ({
+            ...p,
+            [assigneePickerStageId]: { articleIds: p[assigneePickerStageId]?.articleIds || [], assigneeIds: ids },
+          }));
+        }}
+        confirmLabel={fa ? 'تایید افراد' : 'Confirm Assignees'}
+        cancelLabel={fa ? 'انصراف' : 'Cancel'}
+        selectAllLabel={fa ? 'انتخاب همه' : 'Select All'}
+        clearLabel={fa ? 'پاک کردن' : 'Clear'}
+        searchPlaceholder={fa ? 'جستجو با نام، ایمیل یا تخصص...' : 'Search name, email, discipline...'}
+      />
 
-            {newStage.triggerCondition === 'ON_SCORE_DISCREPANCY' && (
-              <div className="flex items-center gap-3 rounded-lg bg-amber-50 p-3 dark:bg-amber-950/30">
-                <span className="font-semibold text-amber-800 dark:text-amber-200">
-                  {fa ? 'آستانه اختلاف نمره برای فعال‌سازی خودکار دست سوم:' : 'Score Discrepancy Threshold:'}
-                </span>
-                <Input
-                  className="w-28"
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={newStage.discrepancyThreshold}
-                  onChange={(e) => setNewStage({ ...newStage, discrepancyThreshold: Number(e.target.value) })}
-                />
-              </div>
-            )}
-
-            {newStage.triggerCondition === 'ON_BORDERLINE_SCORE' && (
-              <div className="flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 p-3 dark:bg-amber-950/30">
-                <span className="font-semibold text-amber-800 dark:text-amber-200">{fa ? 'بازه نمره مرزی:' : 'Borderline Range:'}</span>
-                <Input
-                  className="w-24"
-                  type="number"
-                  value={newStage.borderlineMin}
-                  onChange={(e) => setNewStage({ ...newStage, borderlineMin: Number(e.target.value) })}
-                />
-                <span>{fa ? 'تا' : 'to'}</span>
-                <Input
-                  className="w-24"
-                  type="number"
-                  value={newStage.borderlineMax}
-                  onChange={(e) => setNewStage({ ...newStage, borderlineMax: Number(e.target.value) })}
-                />
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="flex cursor-pointer items-center gap-2 rounded border border-slate-200 px-3 py-2 dark:border-slate-800">
-                <input
-                  type="checkbox"
-                  checked={newStage.showAuthorIdentity}
-                  onChange={(e) => setNewStage({ ...newStage, showAuthorIdentity: e.target.checked })}
-                />
-                <span>{fa ? 'نمایش هویت نویسنده (مال کیه)' : 'Show Author Identity'}</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2 rounded border border-slate-200 px-3 py-2 dark:border-slate-800">
-                <input
-                  type="checkbox"
-                  checked={newStage.blindBetweenReviewers}
-                  onChange={(e) => setNewStage({ ...newStage, blindBetweenReviewers: e.target.checked })}
-                />
-                <span>{fa ? 'مخفی بودن هم‌دوره‌ای‌ها از هم' : 'Blind Between Reviewers'}</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2 rounded border border-slate-200 px-3 py-2 dark:border-slate-800">
-                <input
-                  type="checkbox"
-                  checked={newStage.canSeePreviousStages}
-                  onChange={(e) => setNewStage({ ...newStage, canSeePreviousStages: e.target.checked })}
-                />
-                <span>{fa ? 'مشاهده نتایج مراحل قبلی (مناسب دست سوم)' : 'See Previous Stage Summaries'}</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2 rounded border border-slate-200 px-3 py-2 dark:border-slate-800">
-                <input
-                  type="checkbox"
-                  checked={newStage.allowAiInStage}
-                  onChange={(e) => setNewStage({ ...newStage, allowAiInStage: e.target.checked })}
-                />
-                <span>{fa ? 'فعال‌بودن AI در این مرحله' : 'Allow AI in Stage'}</span>
-              </label>
-            </div>
-
-            <div>
-              <div className="mb-1.5 font-semibold">{fa ? 'فیلدهای قابل نمایش در این مرحله:' : 'Visible Article Fields:'}</div>
-              <div className="flex flex-wrap gap-2">
-                {FIELD_OPTIONS.map((f) => {
-                  const checked = newStage.visibleFields.includes(f.key);
-                  return (
-                    <label key={f.key} className="flex cursor-pointer items-center gap-1.5 rounded border border-slate-200 px-2.5 py-1 dark:border-slate-800">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() =>
-                          setNewStage({
-                            ...newStage,
-                            visibleFields: checked
-                              ? newStage.visibleFields.filter((x) => x !== f.key)
-                              : [...newStage.visibleFields, f.key],
-                          })
-                        }
-                      />
-                      <span>{fa ? f.fa : f.en}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2">
-                <span>{fa ? 'ترتیب مرحله:' : 'Order:'}</span>
-                <Input
-                  className="w-20"
-                  type="number"
-                  min={1}
-                  value={newStage.order}
-                  onChange={(e) => setNewStage({ ...newStage, order: Number(e.target.value) })}
-                />
-              </div>
-              <Button
-                onClick={async () => {
-                  setErr('');
-                  try {
-                    await apiFetch(`/review-events/${newStage.eventId}/stages`, {
-                      method: 'POST',
-                      body: JSON.stringify(newStage),
-                    });
-                    setMsg(fa ? 'مرحله جدید با قوانین سفارشی اضافه شد' : 'Stage added');
-                    await load();
-                  } catch (e: any) {
-                    setErr(e.message);
-                  }
-                }}
-              >
-                {fa ? 'افزودن مرحله به رویداد' : 'Add Stage'}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Existing Events & Stages */}
-      <div className="space-y-4">
-        {events.map((ev) => (
-          <Card key={ev.id}>
-            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold">{fa ? ev.nameFa || ev.name : ev.name}</h3>
-                <p className="text-xs text-slate-500">{ev.description || ev.name}</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={ev.aiPrecedence === 'NO_AI' ? 'neutral' : 'info'}>{ev.aiPrecedence}</Badge>
-                <Badge tone="neutral">{ev.blindMode}</Badge>
-                <Badge tone="neutral">{ev.scoringAggregation}</Badge>
-                <Badge tone="warning">
-                  {fa ? `آستانه اختلاف: ${ev.discrepancyThreshold}` : `Threshold: ${ev.discrepancyThreshold}`}
-                </Badge>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  onClick={async () => {
-                    await apiFetch(`/review-events/${ev.id}`, { method: 'DELETE' });
-                    await load();
-                  }}
-                >
-                  {fa ? 'حذف رویداد' : 'Delete'}
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs">
-              <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-2.5 dark:bg-slate-900">
-                <Select value={evalArticleId} onChange={(e) => setEvalArticleId(e.target.value)} className="max-w-xs">
-                  <option value="">{fa ? 'ارزیابی قوانین دست سوم برای مقاله...' : 'Evaluate stage rules for article...'}</option>
-                  {articles.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.trackingCode} — {a.titleFa || a.title}
-                    </option>
-                  ))}
-                </Select>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!evalArticleId}
-                  onClick={async () => {
-                    const res = await apiFetch<any>(`/review-events/${ev.id}/articles/${evalArticleId}/evaluate-triggers`, {
-                      method: 'POST',
-                    });
-                    const triggered = (res.evaluatedStages || []).filter((s: any) => s.triggered);
-                    setMsg(
-                      triggered.length
-                        ? `${fa ? 'مراحل فعال‌شده:' : 'Triggered:'} ${triggered.map((t: any) => `${t.stageName} (${t.reason})`).join(' | ')}`
-                        : fa
-                          ? 'هیچ مرحله شرطی برای این مقاله فعال نشد.'
-                          : 'No conditional stages triggered.',
-                    );
-                    await load();
-                  }}
-                >
-                  {fa ? 'بررسی قوانین شرطی / دست سوم' : 'Evaluate Conditional Triggers'}
-                </Button>
-              </div>
-
-              {(ev.stages || []).map((st: any) => (
-                <div key={st.id} className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="font-semibold">
-                        {fa ? `مرحله ${st.order}: ${st.nameFa || st.name}` : `Stage ${st.order}: ${st.name}`}
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        {fa ? 'فیلدهای مجاز:' : 'Visible:'}{' '}
-                        {(st.visibleFields || [])
-                          .map((k: string) => {
-                            const opt = FIELD_OPTIONS.find((o) => o.key === k);
-                            return opt ? (fa ? opt.fa : opt.en) : k;
-                          })
-                          .join('، ')}{' '}
-                        •{' '}
-                        {fa ? 'حداقل داور:' : 'Min Reviewers:'} {st.minRequiredReviewers} •{' '}
-                        {fa ? 'تخصیص‌ها:' : 'Assignments:'} {st._count?.assignments || 0}
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      <Badge tone="neutral">{st.stageKind}</Badge>
-                      <Badge tone="neutral">{st.targetRoleCode}</Badge>
-                      <Badge tone={st.triggerCondition === 'ALWAYS' ? 'neutral' : 'warning'}>{st.triggerCondition}</Badge>
-                      <Badge tone={st.showAuthorIdentity ? 'warning' : 'success'}>
-                        {st.showAuthorIdentity ? (fa ? 'هویت نویسنده نمایان' : 'Author Visible') : fa ? 'هویت نویسنده مخفی' : 'Blind'}
-                      </Badge>
-                      {st.canSeePreviousStages && (
-                        <Badge tone="info">{fa ? 'مشاهده نتایج مراحل قبل' : 'Sees Prev Stages'}</Badge>
-                      )}
-                      <Badge tone={st.allowAiInStage ? 'info' : 'neutral'}>
-                        {st.allowAiInStage ? st.aiRevealPolicy : fa ? 'AI غیرفعال' : 'AI Off'}
-                      </Badge>
-                    </div>
-                  </div>
-
-                  {(st.triggers || []).length > 0 && (
-                    <div className="rounded bg-amber-50 p-2 text-[11px] text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-                      <div className="font-semibold">{fa ? 'هشدار فعال‌شدن این مرحله (دست سوم / شرطی):' : 'Triggered Articles:'}</div>
-                      {st.triggers.map((tr: any) => (
-                        <div key={tr.id} className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                          <span>
-                            {tr.article?.trackingCode} ({tr.article?.titleFa || tr.article?.title}) — {tr.reason}
-                          </span>
-                          <Badge tone={tr.status === 'TRIGGERED' ? 'warning' : 'success'}>{tr.status}</Badge>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Assign article + multiple translators/reviewers */}
-                  <div className="space-y-2 border-t border-slate-100 pt-2 dark:border-slate-800">
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                      <Select
-                        className="sm:col-span-2"
-                        value={assignState.stageId === st.id ? assignState.articleId : ''}
-                        onChange={(e) =>
-                          setAssignState({
-                            stageId: st.id,
-                            articleId: e.target.value,
-                            assigneeIds: assignState.stageId === st.id ? assignState.assigneeIds : [],
-                          })
-                        }
-                      >
-                        <option value="">{fa ? 'انتخاب مقاله برای تخصیص...' : 'Select Article...'}</option>
-                        {articles.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.trackingCode} — {a.titleFa || a.title}
-                          </option>
-                        ))}
-                      </Select>
-                      <Button
-                        size="sm"
-                        disabled={assignState.stageId !== st.id || !assignState.articleId || assignState.assigneeIds.length === 0}
-                        onClick={async () => {
-                          const res = await apiFetch<any>(`/review-events/stages/${st.id}/assign`, {
-                            method: 'POST',
-                            body: JSON.stringify({
-                              articleIds: [assignState.articleId],
-                              assigneeIds: assignState.assigneeIds,
-                            }),
-                          });
-                          setMsg(
-                            fa
-                              ? `${res.assignedCount} تخصیص مرحله با موفقیت ثبت شد`
-                              : `${res.assignedCount} stage assignment(s) saved`,
-                          );
-                          setAssignState({ stageId: '', articleId: '', assigneeIds: [] });
-                          await load();
-                        }}
-                      >
-                        {fa
-                          ? `تخصیص به این مرحله (${assignState.stageId === st.id ? assignState.assigneeIds.length : 0} نفر)`
-                          : `Assign (${assignState.stageId === st.id ? assignState.assigneeIds.length : 0})`}
-                      </Button>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {assignees.map((u) => {
-                        const selected = assignState.stageId === st.id && assignState.assigneeIds.includes(u.id);
-                        const roleBadges = (u.userRoles || []).map((ur: any) => ur.role?.code).filter(Boolean).join('/');
-                        return (
-                          <label
-                            key={u.id}
-                            className={`flex cursor-pointer items-center gap-1.5 rounded border px-2.5 py-1 text-[11px] transition ${
-                              selected
-                                ? 'border-teal-600 bg-teal-50 text-teal-900 dark:bg-teal-950/40 dark:text-teal-200'
-                                : 'border-slate-200 hover:bg-slate-50 dark:border-slate-800'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={selected}
-                              onChange={() => {
-                                const cur = assignState.stageId === st.id ? assignState.assigneeIds : [];
-                                const next = selected ? cur.filter((x) => x !== u.id) : [...cur, u.id];
-                                setAssignState({
-                                  stageId: st.id,
-                                  articleId: assignState.stageId === st.id ? assignState.articleId : '',
-                                  assigneeIds: next,
-                                });
-                              }}
-                            />
-                            <span>
-                              {u.firstNameFa || u.firstName} {u.lastNameFa || u.lastName}
-                            </span>
-                            <Badge tone="neutral">{roleBadges}</Badge>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <ItemPickerModal
+        open={Boolean(evalArticlePickerEventId)}
+        onClose={() => setEvalArticlePickerEventId(null)}
+        mode="single"
+        title={fa ? 'انتخاب مقاله برای بررسی قوانین دست سوم' : 'Select Article to Evaluate Stage Rules'}
+        items={articlePickerItems}
+        selectedIds={[]}
+        onConfirm={async (ids) => {
+          if (!evalArticlePickerEventId || !ids[0]) return;
+          const res = await apiFetch<any>(`/review-events/${evalArticlePickerEventId}/articles/${ids[0]}/evaluate-triggers`, {
+            method: 'POST',
+          });
+          const triggered = (res.evaluatedStages || []).filter((s: any) => s.triggered);
+          toast({
+            tone: triggered.length ? 'warning' : 'info',
+            title: triggered.length
+              ? `${fa ? 'مراحل فعال‌شده:' : 'Triggered:'} ${triggered.map((t: any) => `${t.stageName} (${t.reason})`).join(' | ')}`
+              : fa
+                ? 'هیچ مرحله شرطی برای این مقاله فعال نشد'
+                : 'No conditional stages triggered',
+          });
+          await load();
+        }}
+        confirmLabel={fa ? 'ارزیابی قوانین' : 'Evaluate Rules'}
+        cancelLabel={fa ? 'انصراف' : 'Cancel'}
+        searchPlaceholder={fa ? 'جستجوی مقاله...' : 'Search article...'}
+      />
     </div>
   );
 }

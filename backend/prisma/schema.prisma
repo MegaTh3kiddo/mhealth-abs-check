@@ -234,6 +234,9 @@ model Session {
   userId           String
   refreshTokenHash String
   userAgent        String?
+  deviceType       String?
+  browser          String?
+  os               String?
   ipAddress        String?
   isRevoked        Boolean  @default(false)
   expiresAt        DateTime
@@ -249,9 +252,12 @@ model Session {
 model LoginHistory {
   id        String   @id @default(uuid())
   userId    String
-  ipAddress String?
-  userAgent String?
-  success   Boolean
+  ipAddress  String?
+  userAgent  String?
+  deviceType String?
+  browser    String?
+  os         String?
+  success    Boolean
   reason    String?
   createdAt DateTime @default(now())
 

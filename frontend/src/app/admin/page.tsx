@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, Trash2, UserCog } from 'lucide-react';
+import { ExternalLink, Trash2, UserCog, UserPlus } from 'lucide-react';
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { labelStatus } from '@/i18n/dictionaries';
 import { apiFetch, getApiBaseUrl, getStoredTokens } from '@/lib/api';
@@ -58,6 +58,7 @@ export default function AdminPage() {
   const [assignRoleMap, setAssignRoleMap] = useState<Record<string, string>>({});
   const [userSearch, setUserSearch] = useState('');
   const [inspectUser, setInspectUser] = useState<any>(null);
+  const [createUserOpen, setCreateUserOpen] = useState(false);
   const [inspectTab, setInspectTab] = useState<'profile' | 'articles' | 'reviews' | 'stages'>('profile');
   const [userEditForm, setUserEditForm] = useState<any>({});
   const [savingUser, setSavingUser] = useState(false);
@@ -222,40 +223,63 @@ export default function AdminPage() {
 
       {tab === 'users' && (
         <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <h2 className="text-sm font-bold">{fa ? 'ایجاد حساب کاربر / داور جدید' : 'Create User / Reviewer Account'}</h2>
-            </CardHeader>
-            <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <Input placeholder={fa ? 'ایمیل' : 'Email'} value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} />
-              <Input placeholder={fa ? 'رمز عبور (حداقل ۸ کاراکتر)' : 'Password (min 8)'} type="password" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} />
-              <Select value={newUser.roleCode} onChange={(e) => setNewUser({ ...newUser, roleCode: e.target.value })}>
-                <option value="REVIEWER">{fa ? 'داور علمی (REVIEWER)' : 'REVIEWER'}</option>
-                <option value="ASSOCIATE_EDITOR">{fa ? 'دبیر علمی (ASSOCIATE_EDITOR)' : 'ASSOCIATE_EDITOR'}</option>
-                <option value="EDITOR_IN_CHIEF">{fa ? 'سردبیر (EDITOR_IN_CHIEF)' : 'EDITOR_IN_CHIEF'}</option>
-                <option value="TECHNICAL_EDITOR">{fa ? 'ویراستار فنی (TECHNICAL_EDITOR)' : 'TECHNICAL_EDITOR'}</option>
-                <option value="TENANT_ADMIN">{fa ? 'مدیر کنفرانس (TENANT_ADMIN)' : 'TENANT_ADMIN'}</option>
-                <option value="AUTHOR">{fa ? 'نویسنده (AUTHOR)' : 'AUTHOR'}</option>
-              </Select>
-              <Input placeholder={fa ? 'نام' : 'First Name'} value={newUser.firstName} onChange={(e) => setNewUser({ ...newUser, firstName: e.target.value })} />
-              <Input placeholder={fa ? 'نام خانوادگی' : 'Last Name'} value={newUser.lastName} onChange={(e) => setNewUser({ ...newUser, lastName: e.target.value })} />
-              <Input placeholder={fa ? 'دانشگاه / رشته تخصصی' : 'University / Discipline'} value={newUser.discipline} onChange={(e) => setNewUser({ ...newUser, discipline: e.target.value })} />
-              <Button
-                onClick={async () => {
-                  try {
-                    await apiFetch('/users', { method: 'POST', body: JSON.stringify({ ...newUser, tenantId: activeTenantId }) });
-                    notify(fa ? `حساب کاربری ${newUser.email} ایجاد شد` : `Created account ${newUser.email}`);
-                    setNewUser({ email: '', password: '', firstName: '', lastName: '', university: '', discipline: '', roleCode: 'REVIEWER' });
-                    await loadAll();
-                  } catch (e: any) {
-                    setErr(e.message);
-                  }
-                }}
-              >
-                {fa ? 'ایجاد کاربر' : 'Create User'}
-              </Button>
-            </CardContent>
-          </Card>
+          <Modal
+            open={createUserOpen}
+            onClose={() => setCreateUserOpen(false)}
+            title={fa ? 'ایجاد حساب کاربر / داور جدید' : 'Create User / Reviewer Account'}
+            size="lg"
+            footer={
+              <>
+                <Button variant="outline" size="sm" onClick={() => setCreateUserOpen(false)}>{fa ? 'انصراف' : 'Cancel'}</Button>
+                <Button
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      await apiFetch('/users', { method: 'POST', body: JSON.stringify({ ...newUser, tenantId: activeTenantId }) });
+                      notify(fa ? `حساب کاربری ${newUser.email} ایجاد شد` : `Created account ${newUser.email}`);
+                      setNewUser({ email: '', password: '', firstName: '', lastName: '', university: '', discipline: '', roleCode: 'REVIEWER' });
+                      setCreateUserOpen(false);
+                      await loadAll();
+                    } catch (e: any) {
+                      setErr(e.message);
+                    }
+                  }}
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  {fa ? 'ایجاد کاربر' : 'Create User'}
+                </Button>
+              </>
+            }
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <FormField label={fa ? 'ایمیل' : 'Email'} required>
+                <Input dir="ltr" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} />
+              </FormField>
+              <FormField label={fa ? 'رمز عبور (حداقل ۸ کاراکتر)' : 'Password (min 8)'} required>
+                <Input dir="ltr" type="password" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} />
+              </FormField>
+              <FormField label={fa ? 'نام' : 'First Name'} required>
+                <Input value={newUser.firstName} onChange={(e) => setNewUser({ ...newUser, firstName: e.target.value })} />
+              </FormField>
+              <FormField label={fa ? 'نام خانوادگی' : 'Last Name'} required>
+                <Input value={newUser.lastName} onChange={(e) => setNewUser({ ...newUser, lastName: e.target.value })} />
+              </FormField>
+              <FormField label={fa ? 'نقش اولیه' : 'Initial Role'}>
+                <Select value={newUser.roleCode} onChange={(e) => setNewUser({ ...newUser, roleCode: e.target.value })}>
+                  <option value="REVIEWER">{fa ? 'داور علمی (REVIEWER)' : 'REVIEWER'}</option>
+                  <option value="TRANSLATOR">{fa ? 'مترجم / ارزیاب اولیه (TRANSLATOR)' : 'TRANSLATOR'}</option>
+                  <option value="ASSOCIATE_EDITOR">{fa ? 'دبیر علمی (ASSOCIATE_EDITOR)' : 'ASSOCIATE_EDITOR'}</option>
+                  <option value="EDITOR_IN_CHIEF">{fa ? 'سردبیر (EDITOR_IN_CHIEF)' : 'EDITOR_IN_CHIEF'}</option>
+                  <option value="TECHNICAL_EDITOR">{fa ? 'ویراستار فنی (TECHNICAL_EDITOR)' : 'TECHNICAL_EDITOR'}</option>
+                  <option value="TENANT_ADMIN">{fa ? 'مدیر کنفرانس (TENANT_ADMIN)' : 'TENANT_ADMIN'}</option>
+                  <option value="AUTHOR">{fa ? 'نویسنده (AUTHOR)' : 'AUTHOR'}</option>
+                </Select>
+              </FormField>
+              <FormField label={fa ? 'دانشگاه / رشته تخصصی' : 'University / Discipline'}>
+                <Input value={newUser.discipline} onChange={(e) => setNewUser({ ...newUser, discipline: e.target.value })} />
+              </FormField>
+            </div>
+          </Modal>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <Card className="lg:col-span-4">
@@ -284,13 +308,19 @@ export default function AdminPage() {
             <Card className="lg:col-span-8">
               <CardHeader className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-bold">{fa ? `فهرست کاربران (${filteredUsers.length})` : `Users Directory (${filteredUsers.length})`}</h2>
-                <SearchInput
-                  className="w-full sm:w-64"
-                  value={userSearch}
-                  onChange={(e) => setUserSearch(e.target.value)}
-                  onClear={() => setUserSearch('')}
-                  placeholder={fa ? 'جستجوی ایمیل یا نام...' : 'Search email or name...'}
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <SearchInput
+                    className="w-full sm:w-56"
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    onClear={() => setUserSearch('')}
+                    placeholder={fa ? 'جستجوی ایمیل یا نام...' : 'Search email or name...'}
+                  />
+                  <Button size="sm" onClick={() => setCreateUserOpen(true)}>
+                    <UserPlus className="h-3.5 w-3.5" />
+                    {fa ? 'کاربر جدید' : 'New User'}
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent className="overflow-x-auto">
                 <table className="w-full text-start text-xs">

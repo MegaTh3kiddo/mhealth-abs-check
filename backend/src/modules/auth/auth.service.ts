@@ -19,6 +19,47 @@ import {
   VerifyEmailDto,
 } from './auth.dto';
 
+function parseUserAgent(ua?: string) {
+  const s = ua || '';
+  const deviceType = /ipad|tablet/i.test(s)
+    ? 'Tablet'
+    : /mobi|android|iphone/i.test(s)
+      ? 'Mobile'
+      : /curl|node|axios|postman|insomnia|jest|supertest/i.test(s)
+        ? 'API Client'
+        : s
+          ? 'Desktop'
+          : 'Unknown';
+
+  const os = /windows/i.test(s)
+    ? 'Windows'
+    : /android/i.test(s)
+      ? 'Android'
+      : /iphone|ipad|ios/i.test(s)
+        ? 'iOS'
+        : /mac os|macintosh/i.test(s)
+          ? 'macOS'
+          : /linux/i.test(s)
+            ? 'Linux'
+            : 'Unknown';
+
+  const browser = /edg\//i.test(s)
+    ? 'Edge'
+    : /chrome|crios/i.test(s)
+      ? 'Chrome'
+      : /firefox|fxios/i.test(s)
+        ? 'Firefox'
+        : /safari/i.test(s)
+          ? 'Safari'
+          : /curl/i.test(s)
+            ? 'cURL'
+            : /node|axios|supertest/i.test(s)
+              ? 'Node.js'
+              : 'Unknown';
+
+  return { deviceType, os, browser };
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -96,6 +137,8 @@ export class AuthService {
       }
     }
 
+    const uaMeta = parseUserAgent(meta.userAgent);
+
     if (!user || !(await verifySecret(user.passwordHash, dto.password))) {
       if (user) {
         await this.prisma.loginHistory.create({
@@ -103,6 +146,9 @@ export class AuthService {
             userId: user.id,
             ipAddress: meta.ip,
             userAgent: meta.userAgent,
+            deviceType: uaMeta.deviceType,
+            browser: uaMeta.browser,
+            os: uaMeta.os,
             success: false,
             reason: 'INVALID_CREDENTIALS',
           },
@@ -139,6 +185,9 @@ export class AuthService {
         refreshTokenHash,
         ipAddress: meta.ip,
         userAgent: meta.userAgent,
+        deviceType: uaMeta.deviceType,
+        browser: uaMeta.browser,
+        os: uaMeta.os,
         expiresAt,
       },
     });
@@ -148,6 +197,9 @@ export class AuthService {
         userId: user.id,
         ipAddress: meta.ip,
         userAgent: meta.userAgent,
+        deviceType: uaMeta.deviceType,
+        browser: uaMeta.browser,
+        os: uaMeta.os,
         success: true,
       },
     });
@@ -336,17 +388,29 @@ export class AuthService {
   }
 
   async getSessions(userId: string) {
-    return this.prisma.session.findMany({
+    const rows = await this.prisma.session.findMany({
       where: { userId, isRevoked: false, expiresAt: { gt: new Date() } },
       select: {
         id: true,
         ipAddress: true,
         userAgent: true,
+        deviceType: true,
+        browser: true,
+        os: true,
         createdAt: true,
         lastActiveAt: true,
         expiresAt: true,
       },
       orderBy: { lastActiveAt: 'desc' },
+    });
+    return rows.map((r) => {
+      const parsed = parseUserAgent(r.userAgent || undefined);
+      return {
+        ...r,
+        deviceType: r.deviceType || parsed.deviceType,
+        browser: r.browser || parsed.browser,
+        os: r.os || parsed.os,
+      };
     });
   }
 
@@ -359,10 +423,19 @@ export class AuthService {
   }
 
   async getLoginHistory(userId: string) {
-    return this.prisma.loginHistory.findMany({
+    const rows = await this.prisma.loginHistory.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
       take: 30,
+    });
+    return rows.map((r) => {
+      const parsed = parseUserAgent(r.userAgent || undefined);
+      return {
+        ...r,
+        deviceType: r.deviceType || parsed.deviceType,
+        browser: r.browser || parsed.browser,
+        os: r.os || parsed.os,
+      };
     });
   }
 
