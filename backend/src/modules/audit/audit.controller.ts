@@ -1,0 +1,99 @@
+import { Body, Controller, ForbiddenException, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { IsString } from 'class-validator';
+import { RequirePermissions } from '../../common/decorators/permissions.decorator';
+import { TenantId } from '../../common/decorators/tenant.decorator';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { TenantGuard } from '../../common/guards/tenant.guard';
+import { PrismaService } from '../../prisma/prisma.service';
+
+class ExtractKeywordsDto {
+  @IsString() abstract: string;
+}
+
+@ApiTags('AI Assistant (Opt-In)')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, PermissionsGuard, TenantGuard)
+@Controller('ai')
+export class AiAssistantController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
+
+  private async ensureAiAllowed(tenantId: string) {
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId } });
+    const globalEnabled = this.config.get<string>('AI_ENABLED', 'false') === 'true';
+    if (!tenant?.aiAssistantEnabled && !globalEnabled) {
+      throw new ForbiddenException('AI assistant is disabled for this tenant under privacy policy');
+    }
+  }
+
+  @Get('suggest-reviewers/:articleId')
+  @RequirePermissions('ai:use')
+  async suggestReviewers(@TenantId() tenantId: string, @Param('articleId') articleId: string) {
+    await this.ensureAiAllowed(tenantId!);
+    const article = await this.prisma.article.findFirstOrThrow({ where: { id: articleId, tenantId } });
+    const reviewers = await this.prisma.user.findMany({
+      where: {
+        isActive: true,
+        userRoles: { some: { role: { code: 'REVIEWER' }, OR: [{ tenantId }, { tenantId: null }] } },
+      },
+      select: { id: true, firstName: true, lastName: true, discipline: true, researchFields: true },
+    });
+
+    const targetTokens = new Set(
+      [...article.researchFields, ...article.title.split(/\s+/)]
+        .map((s) => s.toLowerCase().trim())
+        .filter((s) => s.length > 3),
+    );
+
+    return reviewers
+      .map((r) => {
+        const fields = [...(r.researchFields || []), r.discipline || ''].map((f) => f.toLowerCase());
+        const overlap = fields.filter((f) => Array.from(targetTokens).some((t) => f.includes(t) || t.includes(f)));
+        return { ...r, matchScore: overlap.length, matchedTerms: overlap };
+      })
+      .sort((a, b) => b.matchScore - a.matchScore)
+      .slice(0, 10);
+  }
+
+  @Post('extract-keywords')
+  @RequirePermissions('ai:use')
+  async extractKeywords(@TenantId() tenantId: string, @Body() dto: ExtractKeywordsDto) {
+    await this.ensureAiAllowed(tenantId!);
+    const words = dto.abstract
+      .toLowerCase()
+      .replace(/[^a-zA-Z0-9\u0600-\u06FF\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length > 4);
+    const freq = new Map<string, number>();
+    for (const w of words) freq.set(w, (freq.get(w) || 0) + 1);
+    const keywords = Array.from(freq.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([w]) => w);
+    return { keywords, advisoryOnly: true };
+  }
+}
+
+@ApiTags('Audit Logs')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+@Controller('audit-logs')
+export class AuditController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  @Get()
+  @RequirePermissions('audit:read')
+  listLogs(@Query('tenantId') tenantId?: string, @Query('limit') limit?: string) {
+    return this.prisma.auditLog.findMany({
+      where: tenantId ? { tenantId } : undefined,
+      include: { user: { select: { id: true, email: true, firstName: true, lastName: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: Math.min(200, Number(limit || 50)),
+    });
+  }
+}

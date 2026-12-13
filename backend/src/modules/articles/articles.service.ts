@@ -1,0 +1,494 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ArticleStatus, FileKind, ReviewMode } from '@prisma/client';
+import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { PrismaService } from '../../prisma/prisma.service';
+import { StorageService } from '../../storage/storage.service';
+import { QueueService } from '../../queue/queue.service';
+import { SaveArticleDraftDto, SubmitRevisionDto } from './articles.dto';
+import { canTransition } from './workflow';
+
+@Injectable()
+export class ArticlesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+    private readonly queue: QueueService,
+  ) {}
+
+  private generateTrackingCode(slug: string): string {
+    const prefix = slug.slice(0, 6).toUpperCase().replace(/[^A-Z0-9]/g, 'M');
+    const rand = Math.floor(100000 + Math.random() * 900000);
+    return `${prefix}-${new Date().getUTCFullYear()}-${rand}`;
+  }
+
+  async createDraft(tenantId: string, userId: string, dto: SaveArticleDraftDto) {
+    const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
+    const trackingCode = this.generateTrackingCode(tenant.slug);
+
+    const keywordConnect = await Promise.all(
+      (dto.keywords || [])
+        .map((k) => k.trim())
+        .filter(Boolean)
+        .map(async (term) => {
+          const kw = await this.prisma.keyword.upsert({
+            where: { term },
+            update: {},
+            create: { term },
+          });
+          return { keywordId: kw.id };
+        }),
+    );
+
+    const article = await this.prisma.article.create({
+      data: {
+        trackingCode,
+        tenantId,
+        submitterId: userId,
+        categoryId: dto.categoryId || null,
+        status: ArticleStatus.DRAFT,
+        title: dto.title,
+        titleFa: dto.titleFa,
+        abstract: dto.abstract,
+        abstractFa: dto.abstractFa,
+        articleType: dto.articleType,
+        researchFields: dto.researchFields || [],
+        conflictOfInterest: dto.conflictOfInterest,
+        fundingInfo: dto.fundingInfo,
+        ethicalStatement: dto.ethicalStatement,
+        coverLetter: dto.coverLetter,
+        authors: dto.authors?.length ? { create: dto.authors } : undefined,
+        keywords: keywordConnect.length ? { create: keywordConnect } : undefined,
+        versions: {
+          create: {
+            versionNumber: 1,
+            title: dto.title,
+            abstract: dto.abstract,
+            changeSummary: 'Initial draft',
+          },
+        },
+        statusHistory: {
+          create: {
+            fromStatus: null,
+            toStatus: ArticleStatus.DRAFT,
+            changedById: userId,
+            note: 'Draft created',
+          },
+        },
+      },
+      include: { authors: true, keywords: { include: { keyword: true } }, versions: true },
+    });
+
+    return article;
+  }
+
+  async updateDraft(tenantId: string, articleId: string, userId: string, dto: SaveArticleDraftDto) {
+    const article = await this.prisma.article.findFirst({ where: { id: articleId, tenantId } });
+    if (!article) throw new NotFoundException('Article not found');
+    if (article.submitterId !== userId) {
+      throw new ForbiddenException('Only the submitting author can edit this draft');
+    }
+    if (!([ArticleStatus.DRAFT, ArticleStatus.MINOR_REVISION, ArticleStatus.MAJOR_REVISION] as ArticleStatus[]).includes(article.status)) {
+      throw new BadRequestException('Article cannot be edited in its current status');
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      if (dto.authors) {
+        await tx.articleAuthor.deleteMany({ where: { articleId } });
+      }
+      if (dto.keywords) {
+        await tx.articleKeyword.deleteMany({ where: { articleId } });
+      }
+      await tx.article.update({
+        where: { id: articleId },
+        data: {
+          title: dto.title,
+          titleFa: dto.titleFa,
+          abstract: dto.abstract,
+          abstractFa: dto.abstractFa,
+          articleType: dto.articleType,
+          categoryId: dto.categoryId || null,
+          researchFields: dto.researchFields || [],
+          conflictOfInterest: dto.conflictOfInterest,
+          fundingInfo: dto.fundingInfo,
+          ethicalStatement: dto.ethicalStatement,
+          coverLetter: dto.coverLetter,
+          authors: dto.authors?.length ? { create: dto.authors } : undefined,
+        },
+      });
+    });
+
+    return this.getArticleDetail(tenantId, articleId, { userId, isSuperAdmin: false, permissions: [], roles: [], email: '', sessionId: '' });
+  }
+
+  async submitArticle(tenantId: string, articleId: string, userId: string) {
+    const article = await this.prisma.article.findFirst({
+      where: { id: articleId, tenantId },
+      include: { submitter: true },
+    });
+    if (!article) throw new NotFoundException('Article not found');
+    if (article.submitterId !== userId) throw new ForbiddenException('Only submitter can submit');
+    if (!canTransition(article.status, ArticleStatus.SUBMITTED)) {
+      throw new BadRequestException(`Cannot submit article from status ${article.status}`);
+    }
+
+    const updated = await this.prisma.article.update({
+      where: { id: articleId },
+      data: {
+        status: ArticleStatus.SUBMITTED,
+        submittedAt: new Date(),
+        statusHistory: {
+          create: {
+            fromStatus: article.status,
+            toStatus: ArticleStatus.SUBMITTED,
+            changedById: userId,
+            note: 'Submitted by author',
+          },
+        },
+      },
+    });
+
+    await this.prisma.notification.create({
+      data: {
+        userId,
+        title: `Article Submitted (${article.trackingCode})`,
+        titleFa: `مقاله با کد رهگیری ${article.trackingCode} ثبت نهایی شد`,
+        body: `Your manuscript "${article.title}" has been submitted.`,
+        bodyFa: `مقاله «${article.title}» با موفقیت ارسال شد.`,
+        link: `/articles/${article.id}`,
+      },
+    });
+
+    await this.queue.enqueueEmail({
+      to: article.submitter.email,
+      subject: `Submission Confirmation: ${article.trackingCode}`,
+      html: `<p>Your article <b>${article.title}</b> (${article.trackingCode}) has been submitted.</p>`,
+    });
+
+    return updated;
+  }
+
+  async transitionStatus(tenantId: string, articleId: string, toStatus: ArticleStatus, user: AuthUser, note?: string) {
+    const article = await this.prisma.article.findFirst({
+      where: { id: articleId, tenantId },
+      include: { submitter: true },
+    });
+    if (!article) throw new NotFoundException('Article not found');
+
+    if (toStatus === ArticleStatus.WITHDRAWN && article.submitterId !== user.userId && !user.isSuperAdmin) {
+      throw new ForbiddenException('Only the author or admin can withdraw');
+    }
+
+    if (!canTransition(article.status, toStatus)) {
+      throw new BadRequestException(`Invalid workflow transition: ${article.status} -> ${toStatus}`);
+    }
+
+    const updated = await this.prisma.article.update({
+      where: { id: articleId },
+      data: {
+        status: toStatus,
+        publishedAt: toStatus === ArticleStatus.PUBLISHED ? new Date() : article.publishedAt,
+        statusHistory: {
+          create: {
+            fromStatus: article.status,
+            toStatus,
+            changedById: user.userId,
+            note: note || `Status changed to ${toStatus}`,
+          },
+        },
+      },
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: user.userId,
+        action: 'ARTICLE_STATUS_TRANSITION',
+        entityType: 'Article',
+        entityId: articleId,
+        metadata: { from: article.status, to: toStatus, note },
+      },
+    });
+
+    await this.prisma.notification.create({
+      data: {
+        userId: article.submitterId,
+        title: `Status Updated: ${toStatus}`,
+        titleFa: `تغییر وضعیت مقاله ${article.trackingCode} به ${toStatus}`,
+        body: note || `Article status changed from ${article.status} to ${toStatus}.`,
+        link: `/articles/${article.id}`,
+      },
+    });
+
+    return updated;
+  }
+
+  async assignEditor(tenantId: string, articleId: string, editorId: string, actorId: string) {
+    const article = await this.prisma.article.findFirst({ where: { id: articleId, tenantId } });
+    if (!article) throw new NotFoundException('Article not found');
+
+    const nextStatus =
+      article.status === ArticleStatus.AWAITING_EDITOR_ASSIGNMENT
+        ? ArticleStatus.AWAITING_REVIEWER_ASSIGNMENT
+        : article.status;
+
+    return this.prisma.article.update({
+      where: { id: articleId },
+      data: {
+        assignedEditorId: editorId,
+        status: nextStatus,
+        statusHistory:
+          nextStatus !== article.status
+            ? {
+                create: {
+                  fromStatus: article.status,
+                  toStatus: nextStatus,
+                  changedById: actorId,
+                  note: `Assigned to editor ${editorId}`,
+                },
+              }
+            : undefined,
+      },
+    });
+  }
+
+  async submitRevision(tenantId: string, articleId: string, userId: string, dto: SubmitRevisionDto) {
+    const article = await this.prisma.article.findFirst({
+      where: { id: articleId, tenantId },
+      include: { versions: true },
+    });
+    if (!article) throw new NotFoundException('Article not found');
+    if (article.submitterId !== userId) throw new ForbiddenException('Only submitter can submit revision');
+    if (!([ArticleStatus.MINOR_REVISION, ArticleStatus.MAJOR_REVISION] as ArticleStatus[]).includes(article.status)) {
+      throw new BadRequestException('Article is not awaiting revision');
+    }
+
+    const nextVersion = (article.versions.reduce((m, v) => Math.max(m, v.versionNumber), 0) || 1) + 1;
+
+    return this.prisma.$transaction(async (tx) => {
+      const version = await tx.articleVersion.create({
+        data: {
+          articleId,
+          versionNumber: nextVersion,
+          title: dto.title,
+          abstract: dto.abstract,
+          changeSummary: dto.changeSummary,
+        },
+      });
+
+      await tx.authorResponse.create({
+        data: {
+          articleId,
+          authorId: userId,
+          roundNumber: Math.max(1, article.currentRoundNumber),
+          responseText: dto.responseText,
+        },
+      });
+
+      const updated = await tx.article.update({
+        where: { id: articleId },
+        data: {
+          title: dto.title,
+          abstract: dto.abstract,
+          status: ArticleStatus.RESUBMITTED,
+          statusHistory: {
+            create: {
+              fromStatus: article.status,
+              toStatus: ArticleStatus.RESUBMITTED,
+              changedById: userId,
+              note: `Revision v${nextVersion} submitted`,
+            },
+          },
+        },
+      });
+
+      return { article: updated, version };
+    });
+  }
+
+  async listArticles(
+    tenantId: string,
+    user: AuthUser,
+    query: {
+      search?: string;
+      status?: ArticleStatus;
+      categoryId?: string;
+      mineOnly?: boolean;
+      page?: number;
+      limit?: number;
+    },
+  ) {
+    const page = Math.max(1, query.page || 1);
+    const limit = Math.min(100, Math.max(1, query.limit || 20));
+    const canViewAll = user.isSuperAdmin || (user.permissions || []).includes('article:view_all');
+
+    const where: any = { tenantId };
+    if (query.status) where.status = query.status;
+    if (query.categoryId) where.categoryId = query.categoryId;
+
+    if (query.mineOnly || !canViewAll) {
+      where.OR = [
+        { submitterId: user.userId },
+        { assignedEditorId: user.userId },
+        { reviewRounds: { some: { assignments: { some: { reviewerId: user.userId } } } } },
+      ];
+    }
+
+    if (query.search) {
+      where.AND = [
+        {
+          OR: [
+            { trackingCode: { contains: query.search, mode: 'insensitive' } },
+            { title: { contains: query.search, mode: 'insensitive' } },
+            { titleFa: { contains: query.search, mode: 'insensitive' } },
+          ],
+        },
+      ];
+    }
+
+    const [items, total] = await Promise.all([
+      this.prisma.article.findMany({
+        where,
+        skip: (page - 1) * limit,
+        take: limit,
+        include: {
+          category: true,
+          submitter: { select: { id: true, firstName: true, lastName: true, email: true } },
+          assignedEditor: { select: { id: true, firstName: true, lastName: true } },
+        },
+        orderBy: { updatedAt: 'desc' },
+      }),
+      this.prisma.article.count({ where }),
+    ]);
+
+    return { items, total, page, limit };
+  }
+
+  async getArticleDetail(tenantId: string, articleId: string, user: AuthUser) {
+    const article = await this.prisma.article.findFirst({
+      where: { id: articleId, tenantId },
+      include: {
+        tenant: true,
+        category: true,
+        submitter: { select: { id: true, firstName: true, lastName: true, email: true, university: true, orcid: true } },
+        assignedEditor: { select: { id: true, firstName: true, lastName: true, email: true } },
+        authors: { orderBy: { order: 'asc' } },
+        keywords: { include: { keyword: true } },
+        versions: { orderBy: { versionNumber: 'desc' } },
+        files: { orderBy: { createdAt: 'desc' } },
+        statusHistory: {
+          include: { changedBy: { select: { id: true, firstName: true, lastName: true } } },
+          orderBy: { createdAt: 'desc' },
+        },
+        decisions: {
+          include: { decidedBy: { select: { id: true, firstName: true, lastName: true } } },
+          orderBy: { createdAt: 'desc' },
+        },
+        authorResponses: { orderBy: { createdAt: 'desc' } },
+      },
+    });
+    if (!article) throw new NotFoundException('Article not found');
+
+    const isEditorialOrAdmin =
+      user.isSuperAdmin ||
+      (user.permissions || []).includes('article:view_all') ||
+      article.assignedEditorId === user.userId;
+    const isSubmitter = article.submitterId === user.userId;
+
+    const assignment = await this.prisma.reviewAssignment.findFirst({
+      where: { reviewerId: user.userId, round: { articleId } },
+    });
+
+    if (!isEditorialOrAdmin && !isSubmitter && !assignment) {
+      throw new ForbiddenException('You are not authorized to view this article');
+    }
+
+    // Enforce Double-Blind redaction for reviewers
+    if (!isEditorialOrAdmin && !isSubmitter && assignment && article.tenant.reviewMode === ReviewMode.DOUBLE_BLIND) {
+      return {
+        ...article,
+        submitter: null,
+        authors: [],
+        coverLetter: null,
+        conflictOfInterest: '[Redacted in Double-Blind Review]',
+        fundingInfo: '[Redacted in Double-Blind Review]',
+        files: article.files.filter(
+          (f) => f.kind !== FileKind.MAIN_MANUSCRIPT && f.kind !== FileKind.COVER_LETTER,
+        ),
+      };
+    }
+
+    return article;
+  }
+
+  async uploadFile(
+    tenantId: string,
+    articleId: string,
+    userId: string,
+    kind: FileKind,
+    file: Express.Multer.File,
+  ) {
+    const article = await this.prisma.article.findFirst({
+      where: { id: articleId, tenantId },
+      include: { versions: { orderBy: { versionNumber: 'desc' }, take: 1 } },
+    });
+    if (!article) throw new NotFoundException('Article not found');
+    if (article.submitterId !== userId) {
+      throw new ForbiddenException('Only submitter can upload article files');
+    }
+
+    const uploaded = await this.storage.uploadPrivateFile(tenantId, `articles/${articleId}`, file);
+    return this.prisma.articleFile.create({
+      data: {
+        articleId,
+        versionId: article.versions[0]?.id || null,
+        uploadedById: userId,
+        kind,
+        originalName: uploaded.originalName,
+        storageKey: uploaded.storageKey,
+        mimeType: uploaded.mimeType,
+        sizeBytes: uploaded.sizeBytes,
+        sha256: uploaded.sha256,
+        isScanned: true,
+        scanClean: true,
+      },
+    });
+  }
+
+  async getSignedFileUrl(tenantId: string, articleId: string, fileId: string, user: AuthUser) {
+    const file = await this.prisma.articleFile.findFirst({
+      where: { id: fileId, articleId, article: { tenantId } },
+      include: { article: { include: { tenant: true } } },
+    });
+    if (!file) throw new NotFoundException('File not found');
+
+    const isEditorialOrAdmin =
+      user.isSuperAdmin ||
+      (user.permissions || []).includes('article:view_all') ||
+      file.article.assignedEditorId === user.userId;
+    const isSubmitter = file.article.submitterId === user.userId;
+    const assignment = await this.prisma.reviewAssignment.findFirst({
+      where: { reviewerId: user.userId, round: { articleId } },
+    });
+
+    if (!isEditorialOrAdmin && !isSubmitter && !assignment) {
+      throw new ForbiddenException('You do not have permission to download this file');
+    }
+
+    if (
+      !isEditorialOrAdmin &&
+      !isSubmitter &&
+      file.article.tenant.reviewMode === ReviewMode.DOUBLE_BLIND &&
+      (file.kind === FileKind.MAIN_MANUSCRIPT || file.kind === FileKind.COVER_LETTER)
+    ) {
+      throw new ForbiddenException('File hidden under Double-Blind review policy');
+    }
+
+    const url = await this.storage.getSignedDownloadUrl(file.storageKey, 300);
+    return { url, expiresInSeconds: 300, originalName: file.originalName };
+  }
+}

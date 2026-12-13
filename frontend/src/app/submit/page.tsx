@@ -1,0 +1,272 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { apiFetch } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
+import { Button, Card, CardContent, CardHeader, Input, Select, Textarea } from '@/components/ui';
+
+export default function SubmitArticlePage() {
+  const { activeTenantId, user, lang } = useAuth();
+  const router = useRouter();
+  const [step, setStep] = useState(1);
+  const [categories, setCategories] = useState<Array<{ id: string; name: string; nameFa?: string }>>([]);
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+
+  const [form, setForm] = useState({
+    title: '',
+    titleFa: '',
+    abstract: '',
+    articleType: 'Original Article',
+    categoryId: '',
+    keywords: '',
+    conflictOfInterest: 'None declared',
+    fundingInfo: '',
+    ethicalStatement: '',
+    coverLetter: '',
+    coAuthors: [
+      {
+        order: 1,
+        firstName: user?.firstName || '',
+        lastName: user?.lastName || '',
+        email: user?.email || '',
+        affiliation: user?.university || '',
+        orcid: user?.orcid || '',
+        isCorresponding: true,
+      },
+    ],
+  });
+
+  useEffect(() => {
+    if (!activeTenantId) return;
+    apiFetch<any[]>(`/tenants/${activeTenantId}/categories`, { skipAuth: true })
+      .then(setCategories)
+      .catch(() => {});
+  }, [activeTenantId]);
+
+  const saveDraft = async () => {
+    setErr('');
+    setMsg('');
+    const payload = {
+      title: form.title,
+      titleFa: form.titleFa || undefined,
+      abstract: form.abstract,
+      articleType: form.articleType,
+      categoryId: form.categoryId || undefined,
+      keywords: form.keywords
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean),
+      conflictOfInterest: form.conflictOfInterest,
+      fundingInfo: form.fundingInfo,
+      ethicalStatement: form.ethicalStatement,
+      coverLetter: form.coverLetter,
+      authors: form.coAuthors,
+    };
+    const res = draftId
+      ? await apiFetch<any>(`/articles/${draftId}`, { method: 'PATCH', body: JSON.stringify(payload) })
+      : await apiFetch<any>('/articles', { method: 'POST', body: JSON.stringify(payload) });
+    setDraftId(res.id);
+    setMsg(`Draft saved (${res.trackingCode})`);
+    return res.id as string;
+  };
+
+  const handleFinalSubmit = async () => {
+    setErr('');
+    try {
+      const id = await saveDraft();
+      if (file) {
+        const fd = new FormData();
+        fd.append('kind', 'ANONYMOUS_MANUSCRIPT');
+        fd.append('file', file);
+        await apiFetch(`/articles/${id}/files`, { method: 'POST', body: fd });
+      }
+      await apiFetch(`/articles/${id}/submit`, { method: 'POST' });
+      router.push(`/articles/${id}`);
+    } catch (e: any) {
+      setErr(e.message || 'Submission failed');
+    }
+  };
+
+  return (
+    <Card className="mx-auto max-w-3xl">
+      <CardHeader className="flex items-center justify-between">
+        <h1 className="text-base font-bold">
+          {lang === 'fa' ? `ارسال مقاله — مرحله ${step} از ۴` : `Article Submission — Step ${step} of 4`}
+        </h1>
+        <Button variant="outline" size="sm" onClick={() => void saveDraft()}>
+          {lang === 'fa' ? 'ذخیره پیش‌نویس' : 'Save Draft'}
+        </Button>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {msg && <div className="rounded bg-emerald-50 p-2.5 text-xs text-emerald-700">{msg}</div>}
+        {err && <div className="rounded bg-rose-50 p-2.5 text-xs text-rose-700">{err}</div>}
+
+        {step === 1 && (
+          <div className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Article Title *</label>
+              <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">عنوان فارسی (اختیاری)</label>
+              <Input value={form.titleFa} onChange={(e) => setForm({ ...form, titleFa: e.target.value })} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Article Type</label>
+                <Select value={form.articleType} onChange={(e) => setForm({ ...form, articleType: e.target.value })}>
+                  <option value="Original Article">Original Article</option>
+                  <option value="Systematic Review">Systematic Review</option>
+                  <option value="Meta-Analysis">Meta-Analysis</option>
+                  <option value="Scoping Review">Scoping Review</option>
+                </Select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Category</label>
+                <Select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
+                  <option value="">-- Select --</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {lang === 'fa' ? c.nameFa || c.name : c.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Abstract *</label>
+              <Textarea rows={5} value={form.abstract} onChange={(e) => setForm({ ...form, abstract: e.target.value })} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Keywords (comma-separated)</label>
+              <Input
+                value={form.keywords}
+                onChange={(e) => setForm({ ...form, keywords: e.target.value })}
+                placeholder="telemedicine, mhealth, digital health"
+              />
+            </div>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="space-y-3">
+            {form.coAuthors.map((a, idx) => (
+              <div key={idx} className="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                <Input
+                  placeholder="First Name"
+                  value={a.firstName}
+                  onChange={(e) => {
+                    const next = [...form.coAuthors];
+                    next[idx].firstName = e.target.value;
+                    setForm({ ...form, coAuthors: next });
+                  }}
+                />
+                <Input
+                  placeholder="Last Name"
+                  value={a.lastName}
+                  onChange={(e) => {
+                    const next = [...form.coAuthors];
+                    next[idx].lastName = e.target.value;
+                    setForm({ ...form, coAuthors: next });
+                  }}
+                />
+                <Input
+                  placeholder="Email"
+                  value={a.email}
+                  onChange={(e) => {
+                    const next = [...form.coAuthors];
+                    next[idx].email = e.target.value;
+                    setForm({ ...form, coAuthors: next });
+                  }}
+                />
+                <Input
+                  placeholder="Affiliation"
+                  value={a.affiliation}
+                  onChange={(e) => {
+                    const next = [...form.coAuthors];
+                    next[idx].affiliation = e.target.value;
+                    setForm({ ...form, coAuthors: next });
+                  }}
+                />
+              </div>
+            ))}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                setForm({
+                  ...form,
+                  coAuthors: [
+                    ...form.coAuthors,
+                    {
+                      order: form.coAuthors.length + 1,
+                      firstName: '',
+                      lastName: '',
+                      email: '',
+                      affiliation: '',
+                      orcid: '',
+                      isCorresponding: false,
+                    },
+                  ],
+                })
+              }
+            >
+              + Add Co-Author
+            </Button>
+          </div>
+        )}
+
+        {step === 3 && (
+          <div className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Conflict of Interest</label>
+              <Input
+                value={form.conflictOfInterest}
+                onChange={(e) => setForm({ ...form, conflictOfInterest: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Funding Information</label>
+              <Input value={form.fundingInfo} onChange={(e) => setForm({ ...form, fundingInfo: e.target.value })} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Ethical Statement</label>
+              <Textarea
+                rows={2}
+                value={form.ethicalStatement}
+                onChange={(e) => setForm({ ...form, ethicalStatement: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Cover Letter</label>
+              <Textarea rows={3} value={form.coverLetter} onChange={(e) => setForm({ ...form, coverLetter: e.target.value })} />
+            </div>
+          </div>
+        )}
+
+        {step === 4 && (
+          <div className="space-y-3">
+            <label className="mb-1 block text-xs font-semibold">Anonymous Manuscript (PDF / DOCX)</label>
+            <Input type="file" accept=".pdf,.doc,.docx" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+          </div>
+        )}
+
+        <div className="flex justify-between pt-2">
+          <Button variant="outline" disabled={step === 1} onClick={() => setStep((s) => s - 1)}>
+            Back
+          </Button>
+          {step < 4 ? (
+            <Button onClick={() => setStep((s) => s + 1)}>Next</Button>
+          ) : (
+            <Button onClick={() => void handleFinalSubmit()}>Submit Manuscript</Button>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

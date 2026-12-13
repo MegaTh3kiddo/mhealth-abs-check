@@ -1,0 +1,707 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TenantType {
+  JOURNAL
+  CONFERENCE
+}
+
+enum ReviewMode {
+  SINGLE_BLIND
+  DOUBLE_BLIND
+  OPEN
+}
+
+enum ArticleStatus {
+  DRAFT
+  SUBMITTED
+  TECHNICAL_CHECK
+  INITIAL_SCREENING
+  AWAITING_EDITOR_ASSIGNMENT
+  AWAITING_REVIEWER_ASSIGNMENT
+  REVIEWER_INVITATION
+  UNDER_REVIEW
+  REVIEW_COMPLETED
+  AWAITING_DECISION
+  MINOR_REVISION
+  MAJOR_REVISION
+  RESUBMITTED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+  IN_PRODUCTION
+  PUBLISHED
+  ARCHIVED
+}
+
+enum FileKind {
+  COVER_LETTER
+  MAIN_MANUSCRIPT
+  ANONYMOUS_MANUSCRIPT
+  SUPPLEMENTARY
+  REVIEW_ATTACHMENT
+  RESPONSE_TO_REVIEWERS
+  REVISION_MANUSCRIPT
+  PRODUCTION_GALLEY
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  REPLACED
+}
+
+enum ReviewRecommendation {
+  ACCEPT
+  MINOR_REVISION
+  MAJOR_REVISION
+  REJECT
+}
+
+enum QuestionType {
+  TEXT
+  TEXTAREA
+  RADIO
+  CHECKBOX
+  DROPDOWN
+  NUMERIC_SCORE
+  RATING
+  FILE_UPLOAD
+}
+
+enum DecisionType {
+  ACCEPT
+  MINOR_REVISION
+  MAJOR_REVISION
+  REJECT
+}
+
+// ==========================================
+// 1. Users, Auth, Sessions & Dynamic RBAC
+// ==========================================
+
+model User {
+  id                  String    @id @default(uuid())
+  email               String    @unique
+  passwordHash        String
+  firstName           String
+  lastName            String
+  firstNameFa         String?
+  lastNameFa          String?
+  university          String?
+  organizationName    String?
+  discipline          String?
+  researchFields      String[]  @default([])
+  orcid               String?
+  degree              String?
+  avatarUrl           String?
+  cvFileKey           String?
+  preferredLang       String    @default("fa")
+  isActive            Boolean   @default(true)
+  isEmailVerified     Boolean   @default(false)
+  emailVerifyToken    String?
+  resetPasswordToken  String?
+  resetPasswordExpiry DateTime?
+  twoFactorEnabled    Boolean   @default(false)
+  twoFactorSecret     String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  userRoles           UserRole[]
+  sessions            Session[]
+  loginHistories      LoginHistory[]
+  memberships         Membership[]
+  reviewerProfile     ReviewerProfile?
+  submittedArticles   Article[]             @relation("ArticleSubmitter")
+  editedArticles      Article[]             @relation("ArticleAssignedEditor")
+  statusChanges       ArticleStatusHistory[]
+  uploadedFiles       ArticleFile[]
+  reviewerInvitations ReviewerInvitation[]
+  reviewAssignments   ReviewAssignment[]
+  reviews             Review[]
+  editorialDecisions  EditorialDecision[]
+  conflictsOfInterest ConflictOfInterest[]
+  authorResponses     AuthorResponse[]
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+
+  @@index([email])
+  @@index([isActive])
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  nameFa      String
+  description String?
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+}
+
+model Permission {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  module      String
+  description String?
+  createdAt   DateTime @default(now())
+
+  rolePermissions RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  assignedAt   DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserRole {
+  id         String   @id @default(uuid())
+  userId     String
+  roleId     String
+  tenantId   String?
+  assignedAt DateTime @default(now())
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId, tenantId])
+  @@index([userId])
+  @@index([tenantId])
+}
+
+model Session {
+  id               String   @id @default(uuid())
+  userId           String
+  refreshTokenHash String
+  userAgent        String?
+  ipAddress        String?
+  isRevoked        Boolean  @default(false)
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+  lastActiveAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model LoginHistory {
+  id        String   @id @default(uuid())
+  userId    String
+  ipAddress String?
+  userAgent String?
+  success   Boolean
+  reason    String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+// ==========================================
+// 2. Multi-Tenant: Organizations, Journals & Conferences
+// ==========================================
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  nameFa    String?
+  slug      String   @unique
+  website   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenants Tenant[]
+}
+
+model Tenant {
+  id                 String     @id @default(uuid())
+  organizationId     String?
+  type               TenantType
+  slug               String     @unique
+  name               String
+  nameFa             String?
+  issn               String?
+  description        String?
+  logoUrl            String?
+  primaryColor       String     @default("#0f766e")
+  reviewMode         ReviewMode @default(DOUBLE_BLIND)
+  defaultReviewDays  Int        @default(14)
+  aiAssistantEnabled Boolean    @default(false)
+  isActive           Boolean    @default(true)
+  submissionDeadline DateTime?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  organization   Organization?   @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  journal        Journal?
+  conference     Conference?
+  memberships    Membership[]
+  userRoles      UserRole[]
+  categories     Category[]
+  articles       Article[]
+  reviewForms    ReviewForm[]
+  emailTemplates EmailTemplate[]
+  auditLogs      AuditLog[]
+
+  @@index([type, isActive])
+}
+
+model Journal {
+  id           String   @id @default(uuid())
+  tenantId     String   @unique
+  publisher    String?
+  frequency    String?
+  impactFactor Float?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+model Conference {
+  id        String    @id @default(uuid())
+  tenantId  String    @unique
+  location  String?
+  startDate DateTime?
+  endDate   DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+model Membership {
+  id        String   @id @default(uuid())
+  userId    String
+  tenantId  String
+  isActive  Boolean  @default(true)
+  joinedAt  DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tenantId])
+  @@index([tenantId])
+}
+
+// ==========================================
+// 3. Categories, Keywords & Articles
+// ==========================================
+
+model Category {
+  id        String   @id @default(uuid())
+  tenantId  String
+  name      String
+  nameFa    String?
+  slug      String
+  createdAt DateTime @default(now())
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  articles Article[]
+
+  @@unique([tenantId, slug])
+}
+
+model Keyword {
+  id       String           @id @default(uuid())
+  term     String           @unique
+  articles ArticleKeyword[]
+}
+
+model Article {
+  id                  String        @id @default(uuid())
+  trackingCode        String        @unique
+  tenantId            String
+  submitterId         String
+  assignedEditorId    String?
+  categoryId          String?
+  status              ArticleStatus @default(DRAFT)
+  title               String
+  titleFa             String?
+  abstract            String
+  abstractFa          String?
+  articleType         String
+  researchFields      String[]      @default([])
+  conflictOfInterest  String?
+  fundingInfo         String?
+  ethicalStatement    String?
+  coverLetter         String?
+  currentRoundNumber  Int           @default(0)
+  submittedAt         DateTime?
+  publishedAt         DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  tenant          Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  submitter       User                   @relation("ArticleSubmitter", fields: [submitterId], references: [id])
+  assignedEditor  User?                  @relation("ArticleAssignedEditor", fields: [assignedEditorId], references: [id])
+  category        Category?              @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  authors         ArticleAuthor[]
+  keywords        ArticleKeyword[]
+  versions        ArticleVersion[]
+  files           ArticleFile[]
+  statusHistory   ArticleStatusHistory[]
+  reviewRounds    ReviewRound[]
+  decisions       EditorialDecision[]
+  conflicts       ConflictOfInterest[]
+  revisionReqs    RevisionRequest[]
+  authorResponses AuthorResponse[]
+
+  @@index([tenantId, status])
+  @@index([submitterId])
+  @@index([assignedEditorId])
+  @@index([trackingCode])
+}
+
+model ArticleKeyword {
+  articleId String
+  keywordId String
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  keyword Keyword @relation(fields: [keywordId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, keywordId])
+}
+
+model ArticleAuthor {
+  id              String  @id @default(uuid())
+  articleId       String
+  order           Int
+  firstName       String
+  lastName        String
+  email           String
+  affiliation     String?
+  orcid           String?
+  isCorresponding Boolean @default(false)
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([articleId, order])
+}
+
+model ArticleVersion {
+  id            String   @id @default(uuid())
+  articleId     String
+  versionNumber Int
+  title         String
+  abstract      String
+  changeSummary String?
+  createdAt     DateTime @default(now())
+
+  article Article       @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  files   ArticleFile[]
+
+  @@unique([articleId, versionNumber])
+}
+
+model ArticleFile {
+  id           String   @id @default(uuid())
+  articleId    String
+  versionId    String?
+  uploadedById String
+  kind         FileKind
+  originalName String
+  storageKey   String   @unique
+  mimeType     String
+  sizeBytes    Int
+  sha256       String?
+  isScanned    Boolean  @default(false)
+  scanClean    Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  article    Article         @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  version    ArticleVersion? @relation(fields: [versionId], references: [id], onDelete: SetNull)
+  uploadedBy User            @relation(fields: [uploadedById], references: [id])
+
+  @@index([articleId, kind])
+}
+
+model ArticleStatusHistory {
+  id          String         @id @default(uuid())
+  articleId   String
+  fromStatus  ArticleStatus?
+  toStatus    ArticleStatus
+  changedById String
+  note        String?
+  createdAt   DateTime       @default(now())
+
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  changedBy User    @relation(fields: [changedById], references: [id])
+
+  @@index([articleId, createdAt])
+}
+
+// ==========================================
+// 4. Peer Review, Dynamic Forms & Decisions
+// ==========================================
+
+model ReviewerProfile {
+  id                String   @id @default(uuid())
+  userId            String   @unique
+  expertiseKeywords String[] @default([])
+  maxConcurrent     Int      @default(4)
+  isAvailable       Boolean  @default(true)
+  completedCount    Int      @default(0)
+  avgTurnaroundDays Float    @default(0)
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ReviewRound {
+  id          String    @id @default(uuid())
+  articleId   String
+  roundNumber Int
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  article     Article              @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  invitations ReviewerInvitation[]
+  assignments ReviewAssignment[]
+  reviews     Review[]
+
+  @@unique([articleId, roundNumber])
+}
+
+model ReviewerInvitation {
+  id          String           @id @default(uuid())
+  roundId     String
+  reviewerId  String
+  status      InvitationStatus @default(PENDING)
+  dueDate     DateTime
+  respondedAt DateTime?
+  declineNote String?
+  createdAt   DateTime         @default(now())
+
+  round    ReviewRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  reviewer User        @relation(fields: [reviewerId], references: [id])
+
+  @@unique([roundId, reviewerId])
+  @@index([reviewerId, status])
+}
+
+model ReviewAssignment {
+  id           String    @id @default(uuid())
+  roundId      String
+  reviewerId   String
+  dueDate      DateTime
+  remindedAt   DateTime?
+  completedAt  DateTime?
+  isReplaced   Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+
+  round   ReviewRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  reviewer User       @relation(fields: [reviewerId], references: [id])
+  review  Review?
+
+  @@unique([roundId, reviewerId])
+  @@index([reviewerId, dueDate])
+}
+
+model ReviewForm {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  nameFa      String?
+  scaleMax    Int      @default(5)
+  isDefault   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  questions ReviewQuestion[]
+  reviews   Review[]
+
+  @@index([tenantId, isActive])
+}
+
+model ReviewQuestion {
+  id         String       @id @default(uuid())
+  formId     String
+  order      Int
+  label      String
+  labelFa    String?
+  type       QuestionType
+  options    String[]     @default([])
+  weight     Float        @default(1)
+  isRequired Boolean      @default(true)
+
+  form    ReviewForm     @relation(fields: [formId], references: [id], onDelete: Cascade)
+  answers ReviewAnswer[]
+
+  @@index([formId, order])
+}
+
+model Review {
+  id                    String               @id @default(uuid())
+  assignmentId          String               @unique
+  roundId               String
+  reviewerId            String
+  formId                String
+  recommendation        ReviewRecommendation
+  weightedScore         Float?
+  commentsForAuthor     String
+  confidentialComments  String?
+  attachmentKey         String?
+  submittedAt           DateTime             @default(now())
+
+  assignment ReviewAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  round      ReviewRound      @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  reviewer   User             @relation(fields: [reviewerId], references: [id])
+  form       ReviewForm       @relation(fields: [formId], references: [id])
+  answers    ReviewAnswer[]
+
+  @@index([roundId])
+  @@index([reviewerId])
+}
+
+model ReviewAnswer {
+  id           String  @id @default(uuid())
+  reviewId     String
+  questionId   String
+  textValue    String?
+  numericValue Float?
+  fileKey      String?
+
+  review   Review         @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  question ReviewQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, questionId])
+}
+
+model EditorialDecision {
+  id          String       @id @default(uuid())
+  articleId   String
+  decidedById String
+  roundNumber Int
+  decision    DecisionType
+  rationale   String
+  createdAt   DateTime     @default(now())
+
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  decidedBy User    @relation(fields: [decidedById], references: [id])
+
+  @@index([articleId, roundNumber])
+}
+
+model ConflictOfInterest {
+  id         String   @id @default(uuid())
+  articleId  String
+  userId     String
+  declared   Boolean  @default(true)
+  reason     String
+  createdAt  DateTime @default(now())
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@unique([articleId, userId])
+}
+
+model RevisionRequest {
+  id          String    @id @default(uuid())
+  articleId   String
+  roundNumber Int
+  dueDate     DateTime?
+  notes       String
+  createdAt   DateTime  @default(now())
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+}
+
+model AuthorResponse {
+  id              String   @id @default(uuid())
+  articleId       String
+  authorId        String
+  roundNumber     Int
+  responseText    String
+  responseFileKey String?
+  createdAt       DateTime @default(now())
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  author  User    @relation(fields: [authorId], references: [id])
+}
+
+// ==========================================
+// 5. Notifications, Templates, Settings & Audit Logs
+// ==========================================
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  title     String
+  titleFa   String?
+  body      String
+  bodyFa    String?
+  link      String?
+  isRead    Boolean   @default(false)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
+
+model EmailTemplate {
+  id        String   @id @default(uuid())
+  tenantId  String?
+  code      String
+  subject   String
+  subjectFa String?
+  bodyHtml  String
+  bodyFa    String?
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, code])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  tenantId   String?
+  userId     String?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([userId, createdAt])
+  @@index([action])
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
