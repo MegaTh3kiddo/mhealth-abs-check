@@ -77,7 +77,11 @@ export default function ReviewEventsPage() {
     visibleFields: ['titleFa', 'titleEn', 'abstract', 'keywords', 'category', 'studyType'],
   });
 
-  const [assignState, setAssignState] = useState({ stageId: '', articleId: '', assigneeId: '' });
+  const [assignState, setAssignState] = useState<{ stageId: string; articleId: string; assigneeIds: string[] }>({
+    stageId: '',
+    articleId: '',
+    assigneeIds: [],
+  });
   const [evalArticleId, setEvalArticleId] = useState('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
@@ -494,47 +498,86 @@ export default function ReviewEventsPage() {
                     </div>
                   )}
 
-                  {/* Assign article + translator/reviewer */}
-                  <div className="grid grid-cols-1 gap-2 border-t border-slate-100 pt-2 dark:border-slate-800 sm:grid-cols-3">
-                    <Select
-                      value={assignState.stageId === st.id ? assignState.articleId : ''}
-                      onChange={(e) => setAssignState({ ...assignState, stageId: st.id, articleId: e.target.value })}
-                    >
-                      <option value="">{fa ? 'انتخاب مقاله...' : 'Select Article...'}</option>
-                      {articles.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.trackingCode} — {a.titleFa || a.title}
-                        </option>
-                      ))}
-                    </Select>
-                    <Select
-                      value={assignState.stageId === st.id ? assignState.assigneeId : ''}
-                      onChange={(e) => setAssignState({ ...assignState, stageId: st.id, assigneeId: e.target.value })}
-                    >
-                      <option value="">{fa ? 'انتخاب مترجم / داور...' : 'Select Assignee...'}</option>
-                      {assignees.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.firstNameFa || u.firstName} {u.lastNameFa || u.lastName} ({u.email})
-                        </option>
-                      ))}
-                    </Select>
-                    <Button
-                      size="sm"
-                      disabled={assignState.stageId !== st.id || !assignState.articleId || !assignState.assigneeId}
-                      onClick={async () => {
-                        await apiFetch(`/review-events/stages/${st.id}/assign`, {
-                          method: 'POST',
-                          body: JSON.stringify({
-                            articleIds: [assignState.articleId],
-                            assigneeIds: [assignState.assigneeId],
-                          }),
-                        });
-                        setMsg(fa ? 'تخصیص مرحله ثبت شد' : 'Stage assigned');
-                        await load();
-                      }}
-                    >
-                      {fa ? 'تخصیص به این مرحله' : 'Assign to Stage'}
-                    </Button>
+                  {/* Assign article + multiple translators/reviewers */}
+                  <div className="space-y-2 border-t border-slate-100 pt-2 dark:border-slate-800">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <Select
+                        className="sm:col-span-2"
+                        value={assignState.stageId === st.id ? assignState.articleId : ''}
+                        onChange={(e) =>
+                          setAssignState({
+                            stageId: st.id,
+                            articleId: e.target.value,
+                            assigneeIds: assignState.stageId === st.id ? assignState.assigneeIds : [],
+                          })
+                        }
+                      >
+                        <option value="">{fa ? 'انتخاب مقاله برای تخصیص...' : 'Select Article...'}</option>
+                        {articles.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.trackingCode} — {a.titleFa || a.title}
+                          </option>
+                        ))}
+                      </Select>
+                      <Button
+                        size="sm"
+                        disabled={assignState.stageId !== st.id || !assignState.articleId || assignState.assigneeIds.length === 0}
+                        onClick={async () => {
+                          const res = await apiFetch<any>(`/review-events/stages/${st.id}/assign`, {
+                            method: 'POST',
+                            body: JSON.stringify({
+                              articleIds: [assignState.articleId],
+                              assigneeIds: assignState.assigneeIds,
+                            }),
+                          });
+                          setMsg(
+                            fa
+                              ? `${res.assignedCount} تخصیص مرحله با موفقیت ثبت شد`
+                              : `${res.assignedCount} stage assignment(s) saved`,
+                          );
+                          setAssignState({ stageId: '', articleId: '', assigneeIds: [] });
+                          await load();
+                        }}
+                      >
+                        {fa
+                          ? `تخصیص به این مرحله (${assignState.stageId === st.id ? assignState.assigneeIds.length : 0} نفر)`
+                          : `Assign (${assignState.stageId === st.id ? assignState.assigneeIds.length : 0})`}
+                      </Button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {assignees.map((u) => {
+                        const selected = assignState.stageId === st.id && assignState.assigneeIds.includes(u.id);
+                        const roleBadges = (u.userRoles || []).map((ur: any) => ur.role?.code).filter(Boolean).join('/');
+                        return (
+                          <label
+                            key={u.id}
+                            className={`flex cursor-pointer items-center gap-1.5 rounded border px-2.5 py-1 text-[11px] transition ${
+                              selected
+                                ? 'border-teal-600 bg-teal-50 text-teal-900 dark:bg-teal-950/40 dark:text-teal-200'
+                                : 'border-slate-200 hover:bg-slate-50 dark:border-slate-800'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selected}
+                              onChange={() => {
+                                const cur = assignState.stageId === st.id ? assignState.assigneeIds : [];
+                                const next = selected ? cur.filter((x) => x !== u.id) : [...cur, u.id];
+                                setAssignState({
+                                  stageId: st.id,
+                                  articleId: assignState.stageId === st.id ? assignState.articleId : '',
+                                  assigneeIds: next,
+                                });
+                              }}
+                            />
+                            <span>
+                              {u.firstNameFa || u.firstName} {u.lastNameFa || u.lastName}
+                            </span>
+                            <Badge tone="neutral">{roleBadges}</Badge>
+                          </label>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               ))}

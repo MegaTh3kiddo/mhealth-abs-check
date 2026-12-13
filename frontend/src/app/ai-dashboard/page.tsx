@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { apiFetch, getApiBaseUrl, getStoredTokens } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { Badge, Button, Card, CardContent, CardHeader, Input, Select } from '@/components/ui';
+import { ExcelImportWizard } from '@/components/ExcelImportWizard';
 
 export default function AiDashboardPage() {
   const { activeTenantId, lang, hasPermission } = useAuth();
@@ -24,6 +25,8 @@ export default function AiDashboardPage() {
   const [evaluations, setEvaluations] = useState<any[]>([]);
   const [streamStatus, setStreamStatus] = useState<string>('');
   const [busy, setBusy] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showImportWizard, setShowImportWizard] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
@@ -49,6 +52,16 @@ export default function AiDashboardPage() {
       .then(setEvaluations)
       .catch(() => setEvaluations([]));
   }, [activeTenantId, selectedId]);
+
+  const filteredArticles = articles.filter((a) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      (a.trackingCode || '').toLowerCase().includes(q) ||
+      (a.titleFa || '').toLowerCase().includes(q) ||
+      (a.title || '').toLowerCase().includes(q)
+    );
+  });
 
   const selectedArticle = articles.find((a) => a.id === selectedId);
   const latestEval = evaluations[0];
@@ -149,6 +162,7 @@ export default function AiDashboardPage() {
               <div>
                 <label className="mb-1 block font-semibold">{fa ? 'اولویت و نقش AI در فرآیند بررسی' : 'AI Precedence Mode'}</label>
                 <Select value={cfg.precedence} onChange={(e) => setCfg({ ...cfg, precedence: e.target.value })}>
+                  <option value="NO_AI">{fa ? 'بدون AI (غیرفعال / کاملاً انسانی)' : 'No AI (Disabled)'}</option>
                   <option value="AI_FIRST">{fa ? 'دست اول (ارزیابی AI پیش از داور/مترجم)' : 'AI First-Pass (Before Human)'}</option>
                   <option value="AI_SECOND">{fa ? 'دست دوم (هم‌تراز / پس از بررسی اولیه انسانی)' : 'AI Second-Opinion (After/With Human)'}</option>
                   <option value="AI_ADVISORY">{fa ? 'فقط مشورتی برای ادمین و سردبیر' : 'Admin/Editor Advisory Only'}</option>
@@ -181,11 +195,23 @@ export default function AiDashboardPage() {
           </Card>
 
           <Card>
-            <CardHeader>
-              <h2 className="text-sm font-bold">{fa ? `فهرست چکیده‌ها (${articles.length})` : `Abstracts (${articles.length})`}</h2>
+            <CardHeader className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold">{fa ? `فهرست چکیده‌ها (${filteredArticles.length})` : `Abstracts (${filteredArticles.length})`}</h2>
+                {hasPermission('tenant:manage') && (
+                  <Button size="sm" variant="outline" onClick={() => setShowImportWizard((v) => !v)}>
+                    {showImportWizard ? (fa ? 'بستن اکسل' : 'Close Excel') : (fa ? '+ ورود از اکسل' : '+ Import Excel')}
+                  </Button>
+                )}
+              </div>
+              <Input
+                placeholder={fa ? 'جستجو با کد مقاله یا عنوان...' : 'Search by code or title...'}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
             </CardHeader>
             <CardContent className="max-h-96 space-y-2 overflow-y-auto text-xs">
-              {articles.map((a) => (
+              {filteredArticles.map((a) => (
                 <button
                   key={a.id}
                   type="button"
@@ -196,16 +222,30 @@ export default function AiDashboardPage() {
                       : 'border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40'
                   }`}
                 >
-                  <div dir="ltr" className="font-mono text-[11px] text-slate-500">{a.trackingCode}</div>
+                  <div className="flex items-center justify-between gap-1">
+                    <span dir="ltr" className="font-mono text-[11px] text-slate-500">{a.trackingCode}</span>
+                    {a.articleType && <Badge tone="neutral">{a.articleType}</Badge>}
+                  </div>
                   <div className="mt-0.5 line-clamp-2 font-bold">{fa ? a.titleFa || a.title : a.title}</div>
                 </button>
               ))}
+              {!filteredArticles.length && (
+                <p className="py-4 text-center text-slate-400">{fa ? 'موردی یافت نشد.' : 'No matching abstracts.'}</p>
+              )}
             </CardContent>
           </Card>
         </div>
 
-        {/* Main: Abstract Preview + AI Trigger + Scorecard */}
+        {/* Main: Excel Import (optional) + Abstract Preview + AI Trigger + Scorecard */}
         <div className="space-y-4 lg:col-span-2">
+          {showImportWizard && (
+            <ExcelImportWizard
+              onImported={() => {
+                void loadData();
+                setMsg(fa ? 'فایل اکسل با موفقیت وارد شد و فهرست چکیده‌ها بروزرسانی گردید.' : 'Excel imported and list refreshed.');
+              }}
+            />
+          )}
           <Card>
             <CardHeader className="flex flex-wrap items-center justify-between gap-2">
               <div>
