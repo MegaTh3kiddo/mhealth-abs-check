@@ -1,5 +1,5 @@
-import { AiRevealPolicy } from '@prisma/client';
-import { buildStageFilteredPayload } from './visibility.util';
+import { AiPrecedence, AiRevealPolicy, StageTriggerCondition } from '@prisma/client';
+import { buildStageFilteredPayload, evaluateConditionalStageRules } from './visibility.util';
 
 describe('Review Event Field Visibility & AI Reveal Policy', () => {
   const sampleArticle = {
@@ -76,5 +76,64 @@ describe('Review Event Field Visibility & AI Reveal Policy', () => {
     expect(res.filteredArticle.authors).toHaveLength(1);
     expect(res.aiEvaluation).toBeNull();
     expect(res.aiAccessState).toBe('HIDDEN_BY_POLICY');
+  });
+
+  it('hides AI when event is NO_AI even if stage policy is ALWAYS_SHOW', () => {
+    const res = buildStageFilteredPayload({
+      article: sampleArticle,
+      stage: {
+        showAuthorIdentity: false,
+        aiRevealPolicy: AiRevealPolicy.ALWAYS_SHOW,
+        visibleFields: ['titleEn'],
+      },
+      eventAiPrecedence: AiPrecedence.NO_AI,
+      assignmentStatus: 'PENDING',
+      latestAiEvaluation: sampleAi,
+    });
+    expect(res.aiEvaluation).toBeNull();
+    expect(res.aiAccessState).toBe('HIDDEN_BY_POLICY');
+  });
+
+  it('triggers 3rd pass on score discrepancy >= threshold and ignores minor differences', () => {
+    const triggered = evaluateConditionalStageRules({
+      triggerCondition: StageTriggerCondition.ON_SCORE_DISCREPANCY,
+      discrepancyThreshold: 15,
+      priorStagesCompleted: true,
+      completedScores: [85, 60],
+      completedRecommendations: ['ACCEPT', 'MINOR_REVISION'],
+    });
+    expect(triggered.triggered).toBe(true);
+    expect(triggered.discrepancy).toBe(25);
+
+    const notTriggered = evaluateConditionalStageRules({
+      triggerCondition: StageTriggerCondition.ON_SCORE_DISCREPANCY,
+      discrepancyThreshold: 15,
+      priorStagesCompleted: true,
+      completedScores: [78, 70],
+      completedRecommendations: ['ACCEPT', 'ACCEPT'],
+    });
+    expect(notTriggered.triggered).toBe(false);
+    expect(notTriggered.discrepancy).toBe(8);
+  });
+
+  it('triggers on recommendation conflict and borderline average score', () => {
+    const conflict = evaluateConditionalStageRules({
+      triggerCondition: StageTriggerCondition.ON_RECOMMENDATION_CONFLICT,
+      priorStagesCompleted: true,
+      completedScores: [70, 68],
+      completedRecommendations: ['ACCEPT', 'REJECT'],
+    });
+    expect(conflict.triggered).toBe(true);
+
+    const borderline = evaluateConditionalStageRules({
+      triggerCondition: StageTriggerCondition.ON_BORDERLINE_SCORE,
+      borderlineMin: 45,
+      borderlineMax: 65,
+      priorStagesCompleted: true,
+      completedScores: [50, 60],
+      completedRecommendations: [],
+    });
+    expect(borderline.triggered).toBe(true);
+    expect(borderline.averageScore).toBe(55);
   });
 });

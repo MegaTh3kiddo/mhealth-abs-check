@@ -97,6 +97,7 @@ enum ScanStatus {
 }
 
 enum AiPrecedence {
+  NO_AI
   AI_FIRST
   AI_SECOND
   AI_ADVISORY
@@ -106,6 +107,22 @@ enum AiRevealPolicy {
   ALWAYS_SHOW
   SHOW_AFTER_HUMAN_CHECK
   NEVER_SHOW
+}
+
+enum StageTriggerCondition {
+  ALWAYS
+  AFTER_PREVIOUS_COMPLETE
+  ON_SCORE_DISCREPANCY
+  ON_RECOMMENDATION_CONFLICT
+  ON_BORDERLINE_SCORE
+  MANUAL_BY_EDITOR
+}
+
+enum StageKind {
+  TRANSLATION_SCREEN
+  HUMAN_REVIEW
+  TIE_BREAKER
+  FINAL_ADJUDICATION
 }
 
 // ==========================================
@@ -409,6 +426,7 @@ model Article {
   authorResponses AuthorResponse[]
   aiEvaluations   AiEvaluation[]
   stageAssigns    ReviewStageAssignment[]
+  stageTriggers   ReviewStageTrigger[]
 
   @@index([tenantId, status])
   @@index([submitterId])
@@ -802,15 +820,19 @@ model AiEvaluation {
 }
 
 model ReviewEvent {
-  id           String       @id @default(uuid())
-  tenantId     String
-  name         String
-  nameFa       String?
-  description  String?
-  aiPrecedence AiPrecedence @default(AI_FIRST)
-  isActive     Boolean      @default(true)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  id                   String       @id @default(uuid())
+  tenantId             String
+  name                 String
+  nameFa               String?
+  description          String?
+  aiPrecedence         AiPrecedence @default(AI_FIRST)
+  blindMode            String       @default("DOUBLE_BLIND")
+  scoringAggregation   String       @default("AVERAGE")
+  discrepancyThreshold Float        @default(15)
+  templateKey          String?
+  isActive             Boolean      @default(true)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
 
   tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   stages ReviewStage[]
@@ -819,19 +841,30 @@ model ReviewEvent {
 }
 
 model ReviewStage {
-  id                 String         @id @default(uuid())
-  eventId            String
-  order              Int
-  name               String
-  nameFa             String?
-  targetRoleCode     String         @default("TRANSLATOR")
-  showAuthorIdentity Boolean        @default(false)
-  aiRevealPolicy     AiRevealPolicy @default(SHOW_AFTER_HUMAN_CHECK)
-  visibleFields      String[]       @default(["titleFa", "titleEn", "abstract", "keywords", "category"])
-  requirePreCheck    Boolean        @default(true)
+  id                    String                @id @default(uuid())
+  eventId               String
+  order                 Int
+  name                  String
+  nameFa                String?
+  stageKind             StageKind             @default(HUMAN_REVIEW)
+  targetRoleCode        String                @default("TRANSLATOR")
+  triggerCondition      StageTriggerCondition @default(ALWAYS)
+  discrepancyThreshold  Float?
+  borderlineMin         Float?
+  borderlineMax         Float?
+  minRequiredReviewers  Int                   @default(1)
+  showAuthorIdentity    Boolean               @default(false)
+  blindBetweenReviewers Boolean               @default(true)
+  canSeePreviousStages  Boolean               @default(false)
+  allowAiInStage        Boolean               @default(true)
+  aiRevealPolicy        AiRevealPolicy        @default(SHOW_AFTER_HUMAN_CHECK)
+  visibleFields         String[]              @default(["titleFa", "titleEn", "abstract", "keywords", "category"])
+  requirePreCheck       Boolean               @default(true)
+  deadlineDays          Int                   @default(7)
 
   event       ReviewEvent             @relation(fields: [eventId], references: [id], onDelete: Cascade)
   assignments ReviewStageAssignment[]
+  triggers    ReviewStageTrigger[]
 
   @@index([eventId, order])
 }
@@ -846,6 +879,9 @@ model ReviewStageAssignment {
   translatedTitleFa    String?
   translatedAbstractFa String?
   notes                String?
+  humanScore           Float?
+  recommendation       String?
+  triggerReason        String?
   completedAt          DateTime?
   createdAt            DateTime  @default(now())
 
@@ -854,6 +890,24 @@ model ReviewStageAssignment {
 
   @@unique([stageId, articleId, assigneeId])
   @@index([assigneeId, status])
+}
+
+model ReviewStageTrigger {
+  id           String   @id @default(uuid())
+  stageId      String
+  articleId    String
+  reason       String
+  discrepancy  Float?
+  averageScore Float?
+  status       String   @default("TRIGGERED")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  stage   ReviewStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  article Article     @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([stageId, articleId])
+  @@index([articleId, status])
 }
 
 model EditorialDecision {

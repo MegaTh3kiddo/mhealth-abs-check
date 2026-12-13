@@ -364,9 +364,15 @@ describe('Academic Peer Review Platform (E2E)', () => {
 
   it('enforces ReviewEvent field visibility, blind identity, and SHOW_AFTER_HUMAN_CHECK for TRANSLATOR', async () => {
     const translatorToken = (await loginAs('translator@peerreview.local')).accessToken;
+    const transLogin = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email: 'translator@peerreview.local', password: 'PeerReview@2026!' })
+      .expect(200);
+    const transToken = transLogin.body.accessToken;
+
     const translatorMe = await request(app.getHttpServer())
       .get('/api/v1/auth/me')
-      .set('Authorization', `Bearer ${translatorToken}`)
+      .set('Authorization', `Bearer ${transToken}`)
       .expect(200);
 
     // Admin configures AI config (without exposing key)
@@ -463,5 +469,90 @@ describe('Academic Peer Review Platform (E2E)', () => {
       .expect(201);
     expect(completeRes.body.aiAccessState).toBe('VISIBLE');
     expect(completeRes.body.aiEvaluation.rawScore).toBe(90);
+  });
+
+  it('supports NO_AI two-pass human workflow and auto-triggers 3rd pass tie-breaker on score discrepancy', async () => {
+    const presetRes = await request(app.getHttpServer())
+      .post('/api/v1/review-events/presets')
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .set('x-tenant-id', tenantId)
+      .send({ templateKey: 'TWO_HUMAN_NO_AI_TIEBREAKER', discrepancyThreshold: 15 })
+      .expect(201);
+
+    expect(presetRes.body.aiPrecedence).toBe('NO_AI');
+    expect(presetRes.body.stages).toHaveLength(2);
+    const stage1 = presetRes.body.stages[0];
+    const stage2 = presetRes.body.stages[1];
+    expect(stage2.triggerCondition).toBe('ON_SCORE_DISCREPANCY');
+
+    const artRes = await request(app.getHttpServer())
+      .post('/api/v1/articles')
+      .set('Authorization', `Bearer ${authorToken}`)
+      .set('x-tenant-id', tenantId)
+      .send({
+        title: 'Two-Pass Discrepancy Study',
+        abstract: 'Testing automatic 3rd pass tie-breaker trigger.',
+        articleType: 'Original Research',
+      })
+      .expect(201);
+
+    const transLogin = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email: 'translator@peerreview.local', password: 'PeerReview@2026!' })
+      .expect(200);
+    const transToken = transLogin.body.accessToken;
+
+    const translatorMe = await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${transToken}`)
+      .expect(200);
+    const reviewerMe = await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${reviewerToken}`)
+      .expect(200);
+
+    // Ensure reviewer has stage:check or we assign two users and complete via service/API
+    await prisma.reviewStageAssignment.createMany({
+      data: [
+        {
+          stageId: stage1.id,
+          articleId: artRes.body.id,
+          assigneeId: translatorMe.body.id,
+          status: 'COMPLETED',
+          humanScore: 90,
+          recommendation: 'ACCEPT',
+          notes: 'Strong methodology.',
+          completedAt: new Date(),
+        },
+        {
+          stageId: stage1.id,
+          articleId: artRes.body.id,
+          assigneeId: reviewerMe.body.id,
+          status: 'COMPLETED',
+          humanScore: 62,
+          recommendation: 'MAJOR_REVISION',
+          notes: 'Weak sample size.',
+          completedAt: new Date(),
+        },
+      ],
+    });
+
+    const evalRes = await request(app.getHttpServer())
+      .post(`/api/v1/review-events/${presetRes.body.id}/articles/${artRes.body.id}/evaluate-triggers`)
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .set('x-tenant-id', tenantId)
+      .expect(201);
+
+    const tieBreakerResult = evalRes.body.evaluatedStages.find((s: any) => s.stageId === stage2.id);
+    expect(tieBreakerResult.triggered).toBe(true);
+    expect(tieBreakerResult.reason).toContain('28');
+
+    const triggersRes = await request(app.getHttpServer())
+      .get(`/api/v1/review-events/${presetRes.body.id}/triggers`)
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .set('x-tenant-id', tenantId)
+      .expect(200);
+
+    expect(triggersRes.body.some((t: any) => t.articleId === artRes.body.id && t.discrepancy === 28)).toBe(true);
   });
 });

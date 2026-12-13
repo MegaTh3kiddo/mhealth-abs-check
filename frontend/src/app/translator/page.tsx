@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { Badge, Button, Card, CardContent, CardHeader, Input, Textarea } from '@/components/ui';
+import { Badge, Button, Card, CardContent, CardHeader, Input, Select, Textarea } from '@/components/ui';
 
 export default function TranslatorWorkspacePage() {
   const { activeTenantId, lang } = useAuth();
@@ -14,6 +14,8 @@ export default function TranslatorWorkspacePage() {
   const [translatedTitleFa, setTranslatedTitleFa] = useState('');
   const [translatedAbstractFa, setTranslatedAbstractFa] = useState('');
   const [notes, setNotes] = useState('');
+  const [humanScore, setHumanScore] = useState<string>('');
+  const [recommendation, setRecommendation] = useState<string>('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
@@ -28,6 +30,8 @@ export default function TranslatorWorkspacePage() {
         setTranslatedTitleFa(target.translatedTitleFa || target.article.titleFa || '');
         setTranslatedAbstractFa(target.translatedAbstractFa || '');
         setNotes(target.notes || '');
+        setHumanScore(target.humanScore !== null && target.humanScore !== undefined ? String(target.humanScore) : '');
+        setRecommendation(target.recommendation || '');
       }
     } catch (e: any) {
       setErr(e.message || 'Failed to load translator tasks');
@@ -45,6 +49,8 @@ export default function TranslatorWorkspacePage() {
     setTranslatedTitleFa(task.translatedTitleFa || task.article.titleFa || '');
     setTranslatedAbstractFa(task.translatedAbstractFa || '');
     setNotes(task.notes || '');
+    setHumanScore(task.humanScore !== null && task.humanScore !== undefined ? String(task.humanScore) : '');
+    setRecommendation(task.recommendation || '');
     setErr('');
     setMsg('');
   };
@@ -64,6 +70,8 @@ export default function TranslatorWorkspacePage() {
           translatedTitleFa: translatedTitleFa || undefined,
           translatedAbstractFa: translatedAbstractFa || undefined,
           notes,
+          humanScore: humanScore !== '' ? Number(humanScore) : undefined,
+          recommendation: recommendation || undefined,
         }),
       });
       setMsg(fa ? 'بررسی اولیه با موفقیت ثبت شد.' : 'First-pass check completed.');
@@ -170,6 +178,30 @@ export default function TranslatorWorkspacePage() {
             </Card>
 
             {/* Translator Check & Bilingual Editor */}
+            {activeTask.previousStageSummaries?.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <h3 className="text-sm font-bold">{fa ? 'خلاصه ناشناس دست‌ها / مراحل قبلی' : 'Anonymized Previous Stage Summaries'}</h3>
+                </CardHeader>
+                <CardContent className="space-y-2 text-xs">
+                  {activeTask.previousStageSummaries.map((prev: any, idx: number) => (
+                    <div key={idx} className="rounded-lg border border-slate-200 p-2.5 dark:border-slate-800">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold">{prev.passLabel} — {prev.stageName}</span>
+                        <div className="flex gap-1.5">
+                          {prev.humanScore !== null && prev.humanScore !== undefined && (
+                            <Badge tone="info">{fa ? `نمره: ${prev.humanScore}` : `Score: ${prev.humanScore}`}</Badge>
+                          )}
+                          {prev.recommendation && <Badge tone="neutral">{prev.recommendation}</Badge>}
+                        </div>
+                      </div>
+                      {prev.notes && <p className="mt-1 text-slate-600 dark:text-slate-300">{prev.notes}</p>}
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+
             <Card>
               <CardHeader>
                 <h3 className="text-sm font-bold">{fa ? 'ثبت بررسی اولیه و ترجمه / یادداشت' : 'First-Pass Check & Translation'}</h3>
@@ -186,6 +218,22 @@ export default function TranslatorWorkspacePage() {
                 <div>
                   <label className="mb-1 block font-semibold">{fa ? 'گزارش بررسی اولیه و یادداشت برای دبیر *' : 'First-Pass Check Notes *'}</label>
                   <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block font-semibold">{fa ? 'نمره ارزیابی (۰ تا ۱۰۰ — اختیاری)' : 'Score (0-100, Optional)'}</label>
+                    <Input type="number" min={0} max={100} value={humanScore} onChange={(e) => setHumanScore(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold">{fa ? 'پیشنهاد نهایی (اختیاری)' : 'Recommendation (Optional)'}</label>
+                    <Select value={recommendation} onChange={(e) => setRecommendation(e.target.value)}>
+                      <option value="">{fa ? 'بدون پیشنهاد...' : 'None...'}</option>
+                      <option value="ACCEPT">{fa ? 'پذیرش' : 'Accept'}</option>
+                      <option value="MINOR_REVISION">{fa ? 'اصلاح جزئی' : 'Minor Revision'}</option>
+                      <option value="MAJOR_REVISION">{fa ? 'اصلاح کلی' : 'Major Revision'}</option>
+                      <option value="REJECT">{fa ? 'رد مقاله' : 'Reject'}</option>
+                    </Select>
+                  </div>
                 </div>
                 <Button onClick={() => void handleComplete()}>
                   {activeTask.status === 'COMPLETED'

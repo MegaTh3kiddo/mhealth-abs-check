@@ -7,6 +7,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
 import {
+  ApplyPresetDto,
   AssignStageDto,
   CompleteStageAssignmentDto,
   CreateReviewEventDto,
@@ -31,6 +32,44 @@ export class ReviewEventsController {
   @RequirePermissions('forms:manage')
   createEvent(@TenantId() tenantId: string, @Body() dto: CreateReviewEventDto) {
     return this.events.createEvent(tenantId!, dto);
+  }
+
+  @Post('presets')
+  @RequirePermissions('forms:manage')
+  applyPreset(@TenantId() tenantId: string, @Body() dto: ApplyPresetDto) {
+    return this.events.applyPresetTemplate(tenantId!, dto);
+  }
+
+  @Patch(':eventId')
+  @RequirePermissions('forms:manage')
+  updateEvent(
+    @TenantId() tenantId: string,
+    @Param('eventId') eventId: string,
+    @Body() dto: Partial<CreateReviewEventDto>,
+  ) {
+    return this.events.updateEvent(tenantId!, eventId, dto);
+  }
+
+  @Delete(':eventId')
+  @RequirePermissions('forms:manage')
+  deleteEvent(@TenantId() tenantId: string, @Param('eventId') eventId: string) {
+    return this.events.deleteEvent(tenantId!, eventId);
+  }
+
+  @Get(':eventId/triggers')
+  @RequirePermissions('forms:manage')
+  listTriggers(@TenantId() tenantId: string, @Param('eventId') eventId: string) {
+    return this.events.listEventTriggers(tenantId!, eventId);
+  }
+
+  @Post(':eventId/articles/:articleId/evaluate-triggers')
+  @RequirePermissions('forms:manage')
+  evaluateTriggers(
+    @TenantId() tenantId: string,
+    @Param('eventId') eventId: string,
+    @Param('articleId') articleId: string,
+  ) {
+    return this.events.evaluateTriggersForArticle(tenantId!, eventId, articleId);
   }
 
   @Post(':eventId/stages')
