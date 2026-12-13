@@ -4,8 +4,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ArticleStatus, FileKind, ReviewMode } from '@prisma/client';
+import { ArticleStatus, FileKind, ReviewMode, ScanStatus } from '@prisma/client';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { sanitizeFilename, validateMagicBytes } from '../../common/utils/security.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from '../../storage/storage.service';
 import { QueueService } from '../../queue/queue.service';
@@ -416,9 +417,24 @@ export class ArticlesService {
         coverLetter: null,
         conflictOfInterest: '[Redacted in Double-Blind Review]',
         fundingInfo: '[Redacted in Double-Blind Review]',
-        files: article.files.filter(
-          (f) => f.kind !== FileKind.MAIN_MANUSCRIPT && f.kind !== FileKind.COVER_LETTER,
-        ),
+        doubleBlindNotice:
+          'Double-Blind Review active: Author identities are redacted by the system, but please report if document content or metadata reveals author identity.',
+        statusHistory: article.statusHistory.map((h) => ({
+          ...h,
+          changedBy: { id: 'redacted', firstName: 'System', lastName: 'User' },
+        })),
+        files: article.files
+          .filter(
+            (f) =>
+              f.kind !== FileKind.MAIN_MANUSCRIPT &&
+              f.kind !== FileKind.COVER_LETTER &&
+              f.scanStatus === ScanStatus.CLEAN &&
+              f.scanClean,
+          )
+          .map((f) => ({
+            ...f,
+            originalName: `${article.trackingCode}-${f.kind}`,
+          })),
       };
     }
 
@@ -441,22 +457,84 @@ export class ArticlesService {
       throw new ForbiddenException('Only submitter can upload article files');
     }
 
-    const uploaded = await this.storage.uploadPrivateFile(tenantId, `articles/${articleId}`, file);
-    return this.prisma.articleFile.create({
+    validateMagicBytes(file.buffer, file.mimetype);
+    const safeName = sanitizeFilename(file.originalname);
+
+    const uploaded = await this.storage.uploadPrivateFile(tenantId, `articles/${articleId}`, {
+      ...file,
+      originalname: safeName,
+    });
+    const created = await this.prisma.articleFile.create({
       data: {
         articleId,
         versionId: article.versions[0]?.id || null,
         uploadedById: userId,
         kind,
-        originalName: uploaded.originalName,
+        originalName: safeName,
         storageKey: uploaded.storageKey,
         mimeType: uploaded.mimeType,
         sizeBytes: uploaded.sizeBytes,
         sha256: uploaded.sha256,
-        isScanned: true,
-        scanClean: true,
+        isScanned: false,
+        scanClean: false,
+        scanStatus: ScanStatus.PENDING,
       },
     });
+
+    await this.queue.enqueueFileScan(created.id, tenantId, 1);
+    return created;
+  }
+
+  async rescanFile(tenantId: string, articleId: string, fileId: string) {
+    const file = await this.prisma.articleFile.findFirst({
+      where: { id: fileId, articleId, article: { tenantId } },
+    });
+    if (!file) throw new NotFoundException('File not found');
+    if (file.scanStatus === ScanStatus.INFECTED) {
+      throw new BadRequestException('Quarantined infected files cannot be rescanned for release');
+    }
+    await this.prisma.articleFile.update({
+      where: { id: file.id },
+      data: { scanStatus: ScanStatus.PENDING, isScanned: false, scanClean: false },
+    });
+    await this.queue.enqueueFileScan(file.id, tenantId, 1);
+    return { queued: true, fileId: file.id };
+  }
+
+  private assertFileAccessAndClean(file: any, user: AuthUser, assignment: any) {
+    const isEditorialOrAdmin =
+      user.isSuperAdmin ||
+      (user.permissions || []).includes('article:view_all') ||
+      file.article.assignedEditorId === user.userId;
+    const isSubmitter = file.article.submitterId === user.userId;
+
+    if (!isEditorialOrAdmin && !isSubmitter && !assignment) {
+      throw new ForbiddenException('You do not have permission to access this file');
+    }
+
+    if (file.scanStatus === ScanStatus.INFECTED) {
+      throw new ForbiddenException('File has been quarantined due to malware detection');
+    }
+
+    if (file.scanStatus !== ScanStatus.CLEAN || !file.scanClean) {
+      throw new ForbiddenException(`File cannot be accessed until malware scan completes (status: ${file.scanStatus})`);
+    }
+
+    const isDoubleBlindReviewer =
+      !isEditorialOrAdmin && !isSubmitter && file.article.tenant.reviewMode === ReviewMode.DOUBLE_BLIND;
+
+    if (
+      isDoubleBlindReviewer &&
+      (file.kind === FileKind.MAIN_MANUSCRIPT || file.kind === FileKind.COVER_LETTER)
+    ) {
+      throw new ForbiddenException('File hidden under Double-Blind review policy');
+    }
+
+    return {
+      safeDisplayName: isDoubleBlindReviewer
+        ? `${file.article.trackingCode}-${file.kind}`
+        : file.originalName,
+    };
   }
 
   async getSignedFileUrl(tenantId: string, articleId: string, fileId: string, user: AuthUser) {
@@ -466,30 +544,13 @@ export class ArticlesService {
     });
     if (!file) throw new NotFoundException('File not found');
 
-    const isEditorialOrAdmin =
-      user.isSuperAdmin ||
-      (user.permissions || []).includes('article:view_all') ||
-      file.article.assignedEditorId === user.userId;
-    const isSubmitter = file.article.submitterId === user.userId;
     const assignment = await this.prisma.reviewAssignment.findFirst({
       where: { reviewerId: user.userId, round: { articleId } },
     });
-
-    if (!isEditorialOrAdmin && !isSubmitter && !assignment) {
-      throw new ForbiddenException('You do not have permission to download this file');
-    }
-
-    if (
-      !isEditorialOrAdmin &&
-      !isSubmitter &&
-      file.article.tenant.reviewMode === ReviewMode.DOUBLE_BLIND &&
-      (file.kind === FileKind.MAIN_MANUSCRIPT || file.kind === FileKind.COVER_LETTER)
-    ) {
-      throw new ForbiddenException('File hidden under Double-Blind review policy');
-    }
+    const { safeDisplayName } = this.assertFileAccessAndClean(file, user, assignment);
 
     const url = await this.storage.getSignedDownloadUrl(file.storageKey, 300);
-    return { url, expiresInSeconds: 300, originalName: file.originalName };
+    return { url, expiresInSeconds: 300, originalName: safeDisplayName };
   }
 
   async getFilePreviewStream(tenantId: string, articleId: string, fileId: string, user: AuthUser) {
@@ -499,28 +560,12 @@ export class ArticlesService {
     });
     if (!file) throw new NotFoundException('File not found');
 
-    const isEditorialOrAdmin =
-      user.isSuperAdmin ||
-      (user.permissions || []).includes('article:view_all') ||
-      file.article.assignedEditorId === user.userId;
-    const isSubmitter = file.article.submitterId === user.userId;
     const assignment = await this.prisma.reviewAssignment.findFirst({
       where: { reviewerId: user.userId, round: { articleId } },
     });
-
-    if (!isEditorialOrAdmin && !isSubmitter && !assignment) {
-      throw new ForbiddenException('You do not have permission to preview this file');
-    }
-    if (
-      !isEditorialOrAdmin &&
-      !isSubmitter &&
-      file.article.tenant.reviewMode === ReviewMode.DOUBLE_BLIND &&
-      (file.kind === FileKind.MAIN_MANUSCRIPT || file.kind === FileKind.COVER_LETTER)
-    ) {
-      throw new ForbiddenException('File hidden under Double-Blind review policy');
-    }
+    const { safeDisplayName } = this.assertFileAccessAndClean(file, user, assignment);
 
     const stream = await this.storage.getObjectStream(file.storageKey);
-    return { stream, mimeType: file.mimeType, originalName: file.originalName };
+    return { stream, mimeType: file.mimeType, originalName: safeDisplayName };
   }
 }

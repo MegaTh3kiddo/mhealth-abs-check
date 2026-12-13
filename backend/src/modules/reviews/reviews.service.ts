@@ -14,13 +14,17 @@ import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { QueueService } from '../../queue/queue.service';
 import {
+  BulkDecisionDto,
+  BulkInviteReviewersDto,
   CreateReviewFormDto,
   DeclareCoiDto,
   EditorialDecisionDto,
   InviteReviewerDto,
   RespondInvitationDto,
+  SaveReviewDraftDto,
   SubmitReviewDto,
 } from './reviews.dto';
+import { calculateReviewScores, computeAggregateStats } from './scoring.util';
 
 @Injectable()
 export class ReviewsService {
@@ -145,12 +149,14 @@ export class ReviewsService {
     return invitation;
   }
 
-  async respondToInvitation(invitationId: string, reviewerId: string, dto: RespondInvitationDto) {
+  async respondToInvitation(tenantId: string, invitationId: string, reviewerId: string, dto: RespondInvitationDto) {
     const invitation = await this.prisma.reviewerInvitation.findUnique({
       where: { id: invitationId },
       include: { round: { include: { article: true } } },
     });
-    if (!invitation) throw new NotFoundException('Invitation not found');
+    if (!invitation || invitation.round.article.tenantId !== tenantId) {
+      throw new NotFoundException('Invitation not found');
+    }
     if (invitation.reviewerId !== reviewerId) throw new ForbiddenException('Not your invitation');
 
     const status = dto.accept ? InvitationStatus.ACCEPTED : InvitationStatus.DECLINED;
@@ -196,7 +202,9 @@ export class ReviewsService {
     return updated;
   }
 
-  async declareCoi(articleId: string, userId: string, dto: DeclareCoiDto) {
+  async declareCoi(tenantId: string, articleId: string, userId: string, dto: DeclareCoiDto) {
+    const article = await this.prisma.article.findFirst({ where: { id: articleId, tenantId } });
+    if (!article) throw new NotFoundException('Article not found');
     return this.prisma.conflictOfInterest.upsert({
       where: { articleId_userId: { articleId, userId } },
       update: { declared: dto.declared, reason: dto.reason },
@@ -262,18 +270,13 @@ export class ReviewsService {
     });
     if (!form) throw new NotFoundException('Review form not found');
 
-    // Calculate weighted score
-    const qMap = new Map(form.questions.map((q) => [q.id, q]));
-    let totalWeight = 0;
-    let weightedSum = 0;
-    for (const ans of dto.answers) {
-      const q = qMap.get(ans.questionId);
-      if (q && typeof ans.numericValue === 'number') {
-        weightedSum += ans.numericValue * (q.weight || 1);
-        totalWeight += q.weight || 1;
-      }
-    }
-    const weightedScore = totalWeight > 0 ? Math.round((weightedSum / totalWeight) * 100) / 100 : null;
+    // Calculate raw, percentage, normalized, and weighted scores with validation
+    const scoreSummary = calculateReviewScores(
+      form.questions,
+      dto.answers,
+      form.scaleMax,
+      form.roundingDigits,
+    );
 
     const review = await this.prisma.$transaction(async (tx) => {
       const created = await tx.review.create({
@@ -283,7 +286,12 @@ export class ReviewsService {
           reviewerId,
           formId: form.id,
           recommendation: dto.recommendation,
-          weightedScore,
+          weightedScore: scoreSummary.weightedScore,
+          rawScore: scoreSummary.rawScore,
+          maxPossibleScore: scoreSummary.maxPossibleScore,
+          percentageScore: scoreSummary.percentageScore,
+          normalizedScore: scoreSummary.normalizedScore,
+          isLocked: true,
           commentsForAuthor: dto.commentsForAuthor,
           confidentialComments: dto.confidentialComments,
           answers: {
@@ -291,11 +299,14 @@ export class ReviewsService {
               questionId: a.questionId,
               textValue: a.textValue,
               numericValue: a.numericValue,
+              isNotApplicable: Boolean(a.isNotApplicable),
             })),
           },
         },
         include: { answers: true },
       });
+
+      await tx.reviewDraft.deleteMany({ where: { assignmentId } });
 
       await tx.reviewAssignment.update({
         where: { id: assignmentId },
@@ -380,9 +391,13 @@ export class ReviewsService {
 
     const statusMap: Record<DecisionType, ArticleStatus> = {
       ACCEPT: ArticleStatus.ACCEPTED,
+      ACCEPT_ORAL: ArticleStatus.ACCEPTED,
+      ACCEPT_POSTER: ArticleStatus.ACCEPTED,
+      ACCEPT_WITH_REVISION: ArticleStatus.MINOR_REVISION,
       MINOR_REVISION: ArticleStatus.MINOR_REVISION,
       MAJOR_REVISION: ArticleStatus.MAJOR_REVISION,
       REJECT: ArticleStatus.REJECTED,
+      PENDING_COMMITTEE: ArticleStatus.AWAITING_DECISION,
     };
     const nextStatus = statusMap[dto.decision];
 
@@ -412,6 +427,7 @@ export class ReviewsService {
         where: { id: articleId },
         data: {
           status: nextStatus,
+          committeeDecision: dto.decision,
           statusHistory: {
             create: {
               fromStatus: article.status,
@@ -445,18 +461,28 @@ export class ReviewsService {
     return result;
   }
 
-  async extendAssignmentDueDate(assignmentId: string, newDueDate: string) {
+  async extendAssignmentDueDate(tenantId: string, assignmentId: string, newDueDate: string) {
+    const existing = await this.prisma.reviewAssignment.findUnique({
+      where: { id: assignmentId },
+      include: { round: { include: { article: true } } },
+    });
+    if (!existing || existing.round.article.tenantId !== tenantId) {
+      throw new NotFoundException('Assignment not found');
+    }
     return this.prisma.reviewAssignment.update({
       where: { id: assignmentId },
       data: { dueDate: new Date(newDueDate) },
     });
   }
 
-  async sendReviewerReminder(assignmentId: string) {
-    const assignment = await this.prisma.reviewAssignment.findUniqueOrThrow({
+  async sendReviewerReminder(tenantId: string, assignmentId: string) {
+    const assignment = await this.prisma.reviewAssignment.findUnique({
       where: { id: assignmentId },
       include: { reviewer: true, round: { include: { article: true } } },
     });
+    if (!assignment || assignment.round.article.tenantId !== tenantId) {
+      throw new NotFoundException('Assignment not found');
+    }
     await this.prisma.reviewAssignment.update({
       where: { id: assignmentId },
       data: { remindedAt: new Date() },
@@ -476,5 +502,222 @@ export class ReviewsService {
       html: `<p>Please complete your review for <b>${assignment.round.article.title}</b>.</p>`,
     });
     return { reminded: true };
+  }
+
+  async saveReviewDraft(tenantId: string, assignmentId: string, reviewerId: string, dto: SaveReviewDraftDto) {
+    const assignment = await this.prisma.reviewAssignment.findUnique({
+      where: { id: assignmentId },
+      include: { round: { include: { article: true } } },
+    });
+    if (!assignment || assignment.round.article.tenantId !== tenantId) {
+      throw new NotFoundException('Assignment not found');
+    }
+    if (assignment.reviewerId !== reviewerId) throw new ForbiddenException('Not your assignment');
+
+    return this.prisma.reviewDraft.upsert({
+      where: { assignmentId },
+      update: {
+        formId: dto.formId,
+        recommendation: dto.recommendation,
+        commentsForAuthor: dto.commentsForAuthor,
+        confidentialComments: dto.confidentialComments,
+        answersJson: dto.answers as any,
+      },
+      create: {
+        assignmentId,
+        reviewerId,
+        formId: dto.formId,
+        recommendation: dto.recommendation,
+        commentsForAuthor: dto.commentsForAuthor,
+        confidentialComments: dto.confidentialComments,
+        answersJson: dto.answers as any,
+      },
+    });
+  }
+
+  async getReviewDraft(tenantId: string, assignmentId: string, reviewerId: string) {
+    const assignment = await this.prisma.reviewAssignment.findUnique({
+      where: { id: assignmentId },
+      include: { round: { include: { article: true } } },
+    });
+    if (!assignment || assignment.round.article.tenantId !== tenantId) {
+      throw new NotFoundException('Assignment not found');
+    }
+    if (assignment.reviewerId !== reviewerId) throw new ForbiddenException('Not your assignment');
+    return this.prisma.reviewDraft.findUnique({ where: { assignmentId } });
+  }
+
+  async reopenReview(tenantId: string, reviewId: string, actorId: string, reason: string) {
+    const review = await this.prisma.review.findUnique({
+      where: { id: reviewId },
+      include: { round: { include: { article: true } } },
+    });
+    if (!review || review.round.article.tenantId !== tenantId) {
+      throw new NotFoundException('Review not found');
+    }
+    const updated = await this.prisma.review.update({
+      where: { id: reviewId },
+      data: { isLocked: false, reopenedById: actorId, reopenedReason: reason },
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: actorId,
+        action: 'REVIEW_REOPENED',
+        entityType: 'Review',
+        entityId: reviewId,
+        metadata: { reason },
+      },
+    });
+    return updated;
+  }
+
+  async getDecisionCenter(tenantId: string) {
+    const articles = await this.prisma.article.findMany({
+      where: { tenantId, status: { not: ArticleStatus.DRAFT } },
+      include: {
+        category: true,
+        reviewRounds: {
+          orderBy: { roundNumber: 'desc' },
+          take: 1,
+          include: {
+            assignments: {
+              where: { isReplaced: false },
+              include: {
+                reviewer: { select: { id: true, firstName: true, lastName: true, email: true } },
+              },
+            },
+            reviews: true,
+          },
+        },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    return articles.map((a) => {
+      const latestRound = a.reviewRounds[0];
+      const assignments = latestRound?.assignments || [];
+      const reviews = latestRound?.reviews || [];
+      const normalizedScores = reviews
+        .map((r) => r.normalizedScore ?? r.weightedScore)
+        .filter((s): s is number => typeof s === 'number');
+      const rawScores = reviews
+        .map((r) => r.rawScore)
+        .filter((s): s is number => typeof s === 'number');
+
+      const stats = computeAggregateStats(normalizedScores, 2);
+      const rawStats = computeAggregateStats(rawScores, 2);
+
+      return {
+        id: a.id,
+        trackingCode: a.trackingCode,
+        title: a.title,
+        titleFa: a.titleFa,
+        category: a.category?.nameFa || a.category?.name || '-',
+        studyType: a.studyTypeKey || a.articleType,
+        scientificTrack: a.scientificTrack || '-',
+        status: a.status,
+        committeeDecision: a.committeeDecision || 'PENDING_COMMITTEE',
+        assignedReviewersCount: assignments.length,
+        completedReviewsCount: reviews.length,
+        assignedReviewers: assignments.map((as) => `${as.reviewer.firstName} ${as.reviewer.lastName}`),
+        rawScoreAvg: rawStats.average,
+        normalizedScoreAvg: stats.average,
+        stats,
+        recommendations: reviews.map((r) => r.recommendation),
+      };
+    });
+  }
+
+  async bulkDecision(tenantId: string, actorId: string, dto: BulkDecisionDto) {
+    const results: string[] = [];
+    for (const articleId of dto.articleIds) {
+      await this.recordEditorialDecision(tenantId, articleId, actorId, {
+        decision: dto.decision,
+        rationale: dto.rationale,
+      });
+      results.push(articleId);
+    }
+    await this.prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: actorId,
+        action: 'BULK_EDITORIAL_DECISION',
+        entityType: 'Article',
+        metadata: { count: results.length, decision: dto.decision, articleIds: results },
+      },
+    });
+    return { updatedCount: results.length, decision: dto.decision };
+  }
+
+  async bulkInviteReviewers(tenantId: string, actorId: string, dto: BulkInviteReviewersDto) {
+    const invited: Array<{ articleId: string; reviewerId: string; status: string }> = [];
+    for (const articleId of dto.articleIds) {
+      for (const reviewerId of dto.reviewerIds) {
+        const coi = await this.prisma.conflictOfInterest.findUnique({
+          where: { articleId_userId: { articleId, userId: reviewerId } },
+        });
+        if (coi?.declared) {
+          invited.push({ articleId, reviewerId, status: 'skipped_coi' });
+          continue;
+        }
+        await this.inviteReviewer(tenantId, articleId, { reviewerId, dueDate: dto.dueDate }, actorId);
+        invited.push({ articleId, reviewerId, status: 'invited' });
+      }
+    }
+    return { total: invited.length, items: invited };
+  }
+
+  async getAssignmentMatrix(tenantId: string) {
+    const [articles, reviewers] = await Promise.all([
+      this.prisma.article.findMany({
+        where: { tenantId, status: { not: ArticleStatus.DRAFT } },
+        select: {
+          id: true,
+          trackingCode: true,
+          title: true,
+          status: true,
+          reviewRounds: {
+            orderBy: { roundNumber: 'desc' },
+            take: 1,
+            include: {
+              assignments: {
+                where: { isReplaced: false },
+                include: { reviewer: { select: { id: true, firstName: true, lastName: true } }, review: true },
+              },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.user.findMany({
+        where: {
+          isActive: true,
+          userRoles: { some: { role: { code: 'REVIEWER' }, OR: [{ tenantId }, { tenantId: null }] } },
+        },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+          discipline: true,
+          researchFields: true,
+          reviewerProfile: true,
+          reviewAssignments: {
+            where: { completedAt: null, isReplaced: false, round: { article: { tenantId } } },
+            select: { id: true },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      articles,
+      reviewers: reviewers.map((r) => ({
+        ...r,
+        activeWorkload: r.reviewAssignments.length,
+        maxConcurrent: r.reviewerProfile?.maxConcurrent ?? 4,
+      })),
+    };
   }
 }

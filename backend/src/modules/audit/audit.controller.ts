@@ -97,6 +97,17 @@ export class AuditController {
     });
   }
 
+  @Get('scan-logs')
+  @RequirePermissions('audit:read')
+  listScanLogs(@Query('tenantId') tenantId?: string, @Query('limit') limit?: string) {
+    return this.prisma.fileScanLog.findMany({
+      where: tenantId ? { tenantId } : undefined,
+      include: { file: { select: { id: true, originalName: true, scanStatus: true, articleId: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: Math.min(200, Number(limit || 50)),
+    });
+  }
+
   @Get('system-settings')
   @RequirePermissions('system:manage')
   listSettings() {

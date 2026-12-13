@@ -86,6 +86,16 @@ export class AuthService {
     const email = dto.email.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({ where: { email } });
 
+    if (user) {
+      const fifteenMinAgo = new Date(Date.now() - 15 * 60 * 1000);
+      const recentFailures = await this.prisma.loginHistory.count({
+        where: { userId: user.id, success: false, createdAt: { gte: fifteenMinAgo } },
+      });
+      if (recentFailures >= 10) {
+        throw new UnauthorizedException('Too many failed login attempts. Please try again in 15 minutes.');
+      }
+    }
+
     if (!user || !(await verifySecret(user.passwordHash, dto.password))) {
       if (user) {
         await this.prisma.loginHistory.create({
@@ -231,6 +241,16 @@ export class AuthService {
   async forgotPassword(dto: ForgotPasswordDto) {
     const email = dto.email.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({ where: { email } });
+
+    if (user) {
+      const fifteenMinAgo = new Date(Date.now() - 15 * 60 * 1000);
+      const recentFailures = await this.prisma.loginHistory.count({
+        where: { userId: user.id, success: false, createdAt: { gte: fifteenMinAgo } },
+      });
+      if (recentFailures >= 10) {
+        throw new UnauthorizedException('Too many failed login attempts. Please try again in 15 minutes.');
+      }
+    }
     if (user) {
       const token = randomToken(24);
       await this.prisma.user.update({

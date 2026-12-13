@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { IsArray, IsBoolean, IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
+import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { TenantId } from '../../common/decorators/tenant.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -18,6 +18,20 @@ class CreateUserDto {
   @IsOptional() @IsString() discipline?: string;
   @IsOptional() @IsString() roleCode?: string;
   @IsOptional() @IsString() tenantId?: string;
+}
+
+class UpdateProfileDto {
+  @IsOptional() @IsString() firstName?: string;
+  @IsOptional() @IsString() lastName?: string;
+  @IsOptional() @IsString() firstNameFa?: string;
+  @IsOptional() @IsString() lastNameFa?: string;
+  @IsOptional() @IsString() university?: string;
+  @IsOptional() @IsString() organizationName?: string;
+  @IsOptional() @IsString() discipline?: string;
+  @IsOptional() @IsArray() researchFields?: string[];
+  @IsOptional() @IsString() orcid?: string;
+  @IsOptional() @IsString() degree?: string;
+  @IsOptional() @IsString() preferredLang?: string;
 }
 
 class SetActiveDto {
@@ -48,14 +62,14 @@ export class UsersController {
   }
 
   @Patch('me/profile')
-  updateMyProfile(@CurrentUser('userId') userId: string, @Body() body: Record<string, unknown>) {
-    return this.users.updateMyProfile(userId, body);
+  updateMyProfile(@CurrentUser('userId') userId: string, @Body() body: UpdateProfileDto) {
+    return this.users.updateMyProfile(userId, body as Record<string, unknown>);
   }
 
   @Patch(':id/status')
   @RequirePermissions('users:manage')
-  setUserActive(@Param('id') id: string, @Body() dto: SetActiveDto) {
-    return this.users.setUserActive(id, dto.isActive);
+  setUserActive(@Param('id') id: string, @Body() dto: SetActiveDto, @CurrentUser() actor: AuthUser) {
+    return this.users.setUserActive(id, dto.isActive, actor);
   }
 
   @Get('reviewers')

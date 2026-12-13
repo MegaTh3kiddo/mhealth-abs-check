@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsArray, IsOptional, IsString } from 'class-validator';
+import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
@@ -57,13 +58,16 @@ export class RbacController {
 
   @Post('user-roles')
   @RequirePermissions('users:manage')
-  assignUserRole(@Body() dto: AssignUserRoleDto) {
-    return this.rbac.assignRoleToUser(dto.userId, dto.roleId, dto.tenantId ?? null);
+  assignUserRole(@Body() dto: AssignUserRoleDto, @CurrentUser() actor: AuthUser) {
+    if (!actor.isSuperAdmin && !dto.tenantId) {
+      throw new ForbiddenException('Only Super Admin can assign global roles');
+    }
+    return this.rbac.assignRoleToUser(dto.userId, dto.roleId, dto.tenantId ?? null, actor);
   }
 
   @Delete('user-roles/:id')
   @RequirePermissions('users:manage')
-  revokeUserRole(@Param('id') id: string) {
-    return this.rbac.revokeUserRole(id);
+  revokeUserRole(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.rbac.revokeUserRole(id, actor);
   }
 }

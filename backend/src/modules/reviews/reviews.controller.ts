@@ -7,11 +7,14 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
 import {
+  BulkDecisionDto,
+  BulkInviteReviewersDto,
   CreateReviewFormDto,
   DeclareCoiDto,
   EditorialDecisionDto,
   InviteReviewerDto,
   RespondInvitationDto,
+  SaveReviewDraftDto,
   SubmitReviewDto,
 } from './reviews.dto';
 import { ReviewsService } from './reviews.service';
@@ -48,20 +51,22 @@ export class ReviewsController {
   @Post('invitations/:invitationId/respond')
   @RequirePermissions('review:submit')
   respondInvitation(
+    @TenantId() tenantId: string,
     @Param('invitationId') invitationId: string,
     @CurrentUser('userId') userId: string,
     @Body() dto: RespondInvitationDto,
   ) {
-    return this.reviews.respondToInvitation(invitationId, userId, dto);
+    return this.reviews.respondToInvitation(tenantId!, invitationId, userId, dto);
   }
 
   @Post('articles/:articleId/coi')
   declareCoi(
+    @TenantId() tenantId: string,
     @Param('articleId') articleId: string,
     @CurrentUser('userId') userId: string,
     @Body() dto: DeclareCoiDto,
   ) {
-    return this.reviews.declareCoi(articleId, userId, dto);
+    return this.reviews.declareCoi(tenantId!, articleId, userId, dto);
   }
 
   @Get('my-workspace')
@@ -103,13 +108,81 @@ export class ReviewsController {
 
   @Post('assignments/:assignmentId/extend')
   @RequirePermissions('review:invite')
-  extendDueDate(@Param('assignmentId') assignmentId: string, @Body('dueDate') dueDate: string) {
-    return this.reviews.extendAssignmentDueDate(assignmentId, dueDate);
+  extendDueDate(
+    @TenantId() tenantId: string,
+    @Param('assignmentId') assignmentId: string,
+    @Body('dueDate') dueDate: string,
+  ) {
+    return this.reviews.extendAssignmentDueDate(tenantId!, assignmentId, dueDate);
   }
 
   @Post('assignments/:assignmentId/remind')
   @RequirePermissions('review:invite')
-  sendReminder(@Param('assignmentId') assignmentId: string) {
-    return this.reviews.sendReviewerReminder(assignmentId);
+  sendReminder(@TenantId() tenantId: string, @Param('assignmentId') assignmentId: string) {
+    return this.reviews.sendReviewerReminder(tenantId!, assignmentId);
+  }
+
+  @Post('assignments/:assignmentId/draft')
+  @RequirePermissions('review:submit')
+  saveDraft(
+    @TenantId() tenantId: string,
+    @Param('assignmentId') assignmentId: string,
+    @CurrentUser('userId') userId: string,
+    @Body() dto: SaveReviewDraftDto,
+  ) {
+    return this.reviews.saveReviewDraft(tenantId!, assignmentId, userId, dto);
+  }
+
+  @Get('assignments/:assignmentId/draft')
+  @RequirePermissions('review:submit')
+  getDraft(
+    @TenantId() tenantId: string,
+    @Param('assignmentId') assignmentId: string,
+    @CurrentUser('userId') userId: string,
+  ) {
+    return this.reviews.getReviewDraft(tenantId!, assignmentId, userId);
+  }
+
+  @Post(':reviewId/reopen')
+  @RequirePermissions('article:decide')
+  reopenReview(
+    @TenantId() tenantId: string,
+    @Param('reviewId') reviewId: string,
+    @CurrentUser('userId') userId: string,
+    @Body('reason') reason: string,
+  ) {
+    return this.reviews.reopenReview(tenantId!, reviewId, userId, reason || 'Reopened by editor');
+  }
+
+  @Get('decision-center')
+  @RequirePermissions('article:view_all')
+  getDecisionCenter(@TenantId() tenantId: string) {
+    return this.reviews.getDecisionCenter(tenantId!);
+  }
+
+  @Post('decision-center/bulk-decision')
+  @RequirePermissions('article:decide')
+  bulkDecision(
+    @TenantId() tenantId: string,
+    @CurrentUser('userId') userId: string,
+    @Body() dto: BulkDecisionDto,
+  ) {
+    return this.reviews.bulkDecision(tenantId!, userId, dto);
+  }
+
+  @Post('assignments/bulk')
+  @RequirePermissions('review:invite')
+  bulkInvite(
+    @TenantId() tenantId: string,
+    @CurrentUser('userId') userId: string,
+    @Body() dto: BulkInviteReviewersDto,
+  ) {
+    return this.reviews.bulkInviteReviewers(tenantId!, userId, dto);
+  }
+
+  @Get('assignment-matrix')
+  @RequirePermissions('review:invite')
+  getAssignmentMatrix(@TenantId() tenantId: string) {
+    return this.reviews.getAssignmentMatrix(tenantId!);
   }
 }

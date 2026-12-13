@@ -53,6 +53,15 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  clamav:
+    image: clamav/clamav:1.4
+    container_name: peer_review_clamav
+    restart: unless-stopped
+    ports:
+      - "3310:3310"
+    volumes:
+      - clamav_data:/var/lib/clamav
+
   backend:
     build:
       context: ./backend
@@ -104,3 +113,4 @@ volumes:
   postgres_data:
   redis_data:
   minio_data:
+  clamav_data:

@@ -84,6 +84,23 @@ export class StorageService implements OnModuleInit {
     return this.client.getObject(this.bucket, storageKey);
   }
 
+  async getObjectBuffer(storageKey: string): Promise<Buffer> {
+    const stream = await this.client.getObject(this.bucket, storageKey);
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    return Buffer.concat(chunks);
+  }
+
+  async moveToQuarantine(storageKey: string, fileId: string): Promise<string> {
+    const filename = storageKey.split('/').pop() || 'infected.bin';
+    const quarantineKey = `quarantine/${fileId}/${filename}`;
+    await this.client.copyObject(this.bucket, quarantineKey, `/${this.bucket}/${storageKey}`);
+    await this.client.removeObject(this.bucket, storageKey);
+    return quarantineKey;
+  }
+
   async checkHealth(): Promise<{ ok: boolean; bucket: string; error?: string }> {
     try {
       const exists = await this.client.bucketExists(this.bucket);

@@ -1,4 +1,5 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
@@ -56,7 +57,19 @@ export class RbacService {
     });
   }
 
-  async assignRoleToUser(userId: string, roleId: string, tenantId: string | null) {
+  async assignRoleToUser(userId: string, roleId: string, tenantId: string | null, actor?: AuthUser) {
+    const role = await this.prisma.role.findUnique({ where: { id: roleId } });
+    if (!role) throw new NotFoundException('Role not found');
+    if ((role.code === 'SUPER_ADMIN' || tenantId === null) && !actor?.isSuperAdmin) {
+      throw new ForbiddenException('Only Super Admin can assign SUPER_ADMIN or global roles');
+    }
+    if (tenantId && actor && !actor.isSuperAdmin) {
+      const hasTenantAccess = actor.roles.some((r) => r.tenantId === tenantId);
+      if (!hasTenantAccess) {
+        throw new ForbiddenException('Cannot assign roles in another tenant');
+      }
+    }
+
     const existing = await this.prisma.userRole.findFirst({
       where: { userId, roleId, tenantId },
     });
@@ -76,7 +89,15 @@ export class RbacService {
     });
   }
 
-  async revokeUserRole(userRoleId: string) {
+  async revokeUserRole(userRoleId: string, actor?: AuthUser) {
+    const ur = await this.prisma.userRole.findUnique({
+      where: { id: userRoleId },
+      include: { role: true },
+    });
+    if (!ur) throw new NotFoundException('User role not found');
+    if ((ur.role.code === 'SUPER_ADMIN' || !ur.tenantId) && !actor?.isSuperAdmin) {
+      throw new ForbiddenException('Only Super Admin can revoke SUPER_ADMIN or global roles');
+    }
     await this.prisma.userRole.delete({ where: { id: userRoleId } });
     return { success: true };
   }

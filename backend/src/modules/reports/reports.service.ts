@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ArticleStatus, InvitationStatus } from '@prisma/client';
 import * as ExcelJS from 'exceljs';
 import * as PDFDocument from 'pdfkit';
+import { sanitizeSpreadsheetCell } from '../../common/utils/security.util';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
@@ -79,12 +80,12 @@ export class ReportsService {
     const header = 'TrackingCode,Title,Status,ArticleType,Category,Submitter,CreatedAt\n';
     const rows = articles.map((a) =>
       [
-        a.trackingCode,
-        `"${a.title.replace(/"/g, '""')}"`,
-        a.status,
-        a.articleType,
-        `"${a.category?.name || ''}"`,
-        `"${a.submitter.firstName} ${a.submitter.lastName}"`,
+        sanitizeSpreadsheetCell(a.trackingCode),
+        `"${sanitizeSpreadsheetCell(a.title).replace(/"/g, '""')}"`,
+        sanitizeSpreadsheetCell(a.status),
+        sanitizeSpreadsheetCell(a.articleType),
+        `"${sanitizeSpreadsheetCell(a.category?.name || '').replace(/"/g, '""')}"`,
+        `"${sanitizeSpreadsheetCell(`${a.submitter.firstName} ${a.submitter.lastName}`).replace(/"/g, '""')}"`,
         a.createdAt.toISOString(),
       ].join(','),
     );
@@ -112,12 +113,12 @@ export class ReportsService {
 
     for (const a of articles) {
       ws.addRow({
-        trackingCode: a.trackingCode,
-        title: a.title,
-        status: a.status,
-        articleType: a.articleType,
-        category: a.category?.name || '-',
-        submitter: `${a.submitter.firstName} ${a.submitter.lastName}`,
+        trackingCode: sanitizeSpreadsheetCell(a.trackingCode),
+        title: sanitizeSpreadsheetCell(a.title),
+        status: sanitizeSpreadsheetCell(a.status),
+        articleType: sanitizeSpreadsheetCell(a.articleType),
+        category: sanitizeSpreadsheetCell(a.category?.name || '-'),
+        submitter: sanitizeSpreadsheetCell(`${a.submitter.firstName} ${a.submitter.lastName}`),
         createdAt: a.createdAt.toISOString(),
       });
     }

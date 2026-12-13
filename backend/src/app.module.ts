@@ -15,6 +15,8 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { ReportsModule } from './modules/reports/reports.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { LegacyImportModule } from './modules/legacy-import/legacy-import.module';
+import { RemindersModule } from './modules/reminders/reminders.module';
+import { CertificatesModule } from './modules/certificates/certificates.module';
 import { HealthController } from './health.controller';
 
 @Module({
@@ -34,6 +36,8 @@ import { HealthController } from './health.controller';
     ReportsModule,
     AuditModule,
     LegacyImportModule,
+    RemindersModule,
+    CertificatesModule,
   ],
   controllers: [HealthController],
   providers: [

@@ -4,6 +4,8 @@ import * as request from 'supertest';
 import * as cookieParser from 'cookie-parser';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { ClamavService } from '../src/storage/clamav.service';
+import { StorageService } from '../src/storage/storage.service';
 
 describe('Academic Peer Review Platform (E2E)', () => {
   let app: INestApplication;
@@ -223,5 +225,140 @@ describe('Academic Peer Review Platform (E2E)', () => {
       .set('x-tenant-id', tenantId)
       .expect(200);
     expect(dashRes.body.adminMetrics.totalArticles).toBeGreaterThanOrEqual(1);
+  });
+
+  it('scans clean PDF and quarantines EICAR test file via real ClamAV', async () => {
+    const createRes = await request(app.getHttpServer())
+      .post('/api/v1/articles')
+      .set('Authorization', `Bearer ${authorToken}`)
+      .set('x-tenant-id', tenantId)
+      .send({
+        title: 'ClamAV Scan Verification Article',
+        abstract: 'Testing real ClamAV scanning and quarantine.',
+        articleType: 'Original Article',
+      })
+      .expect(201);
+    const articleId = createRes.body.id;
+
+    // Upload clean PDF
+    const cleanPdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+    const cleanUp = await request(app.getHttpServer())
+      .post(`/api/v1/articles/${articleId}/files`)
+      .set('Authorization', `Bearer ${authorToken}`)
+      .set('x-tenant-id', tenantId)
+      .field('kind', 'ANONYMOUS_MANUSCRIPT')
+      .attach('file', cleanPdf, { filename: 'clean.pdf', contentType: 'application/pdf' })
+      .expect(201);
+
+    let cleanStatus = 'PENDING';
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      const fClean = await prisma.articleFile.findUnique({ where: { id: cleanUp.body.id } });
+      cleanStatus = fClean?.scanStatus || 'PENDING';
+      if (cleanStatus === 'CLEAN') break;
+    }
+    expect(cleanStatus).toBe('CLEAN');
+
+    await request(app.getHttpServer())
+      .get(`/api/v1/articles/${articleId}/files/${cleanUp.body.id}/download`)
+      .set('Authorization', `Bearer ${authorToken}`)
+      .set('x-tenant-id', tenantId)
+      .expect(200);
+
+    // Real ClamAV EICAR detection + MinIO quarantine + 403 block
+    const clamav = app.get(ClamavService);
+    const storage = app.get(StorageService);
+    const eicarBuf = Buffer.from('X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*');
+    const eicarScan = await clamav.scanBuffer(eicarBuf);
+    expect(eicarScan.clean).toBe(false);
+    expect(eicarScan.threatName).toMatch(/Eicar/i);
+
+    const eicarUp = await storage.uploadPrivateFile(tenantId, `articles/${articleId}`, {
+      fieldname: 'file',
+      originalname: 'eicar.pdf',
+      encoding: '7bit',
+      mimetype: 'application/pdf',
+      size: eicarBuf.length,
+      buffer: eicarBuf,
+    } as any);
+    const authorMe = await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${authorToken}`)
+      .expect(200);
+    const infectedRec = await prisma.articleFile.create({
+      data: {
+        articleId,
+        uploadedById: authorMe.body.id,
+        kind: 'SUPPLEMENTARY',
+        originalName: 'eicar.pdf',
+        storageKey: eicarUp.storageKey,
+        mimeType: 'application/pdf',
+        sizeBytes: eicarBuf.length,
+        scanStatus: 'INFECTED',
+        isScanned: true,
+        scanClean: false,
+        scanEngine: 'ClamAV',
+        scanDetail: eicarScan.threatName,
+      },
+    });
+    const qKey = await storage.moveToQuarantine(eicarUp.storageKey, infectedRec.id);
+    expect(qKey).toContain('quarantine/');
+
+    await request(app.getHttpServer())
+      .get(`/api/v1/articles/${articleId}/files/${infectedRec.id}/download`)
+      .set('Authorization', `Bearer ${authorToken}`)
+      .set('x-tenant-id', tenantId)
+      .expect(403);
+  }, 20000);
+
+  it('issues, verifies publicly, and revokes certificates, and runs idempotent reminders', async () => {
+    const authorMe = await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${authorToken}`)
+      .expect(200);
+
+    const certRes = await request(app.getHttpServer())
+      .post('/api/v1/certificates')
+      .set('Authorization', `Bearer ${eicToken}`)
+      .set('x-tenant-id', tenantId)
+      .send({
+        userId: authorMe.body.id,
+        type: 'ORAL_ACCEPTANCE_LETTER',
+        title: 'Oral Presentation Acceptance Letter',
+        recipientName: 'Research Author',
+        signedByName: 'Prof. Chief Editor',
+        signedByTitle: 'Scientific Committee Chair',
+      })
+      .expect(201);
+
+    const verify1 = await request(app.getHttpServer())
+      .get(`/api/v1/certificates/verify/${certRes.body.certificateNumber}`)
+      .expect(200);
+    expect(verify1.body.isRevoked).toBe(false);
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/certificates/${certRes.body.id}/revoke`)
+      .set('Authorization', `Bearer ${eicToken}`)
+      .set('x-tenant-id', tenantId)
+      .send({ reason: 'Test revocation' })
+      .expect(201);
+
+    const verify2 = await request(app.getHttpServer())
+      .get(`/api/v1/certificates/verify/${certRes.body.certificateNumber}`)
+      .expect(200);
+    expect(verify2.body.isRevoked).toBe(true);
+
+    // Reminder sweep idempotency
+    await request(app.getHttpServer())
+      .post('/api/v1/reminders/run-sweep')
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .set('x-tenant-id', tenantId)
+      .expect(201);
+    const sweep2 = await request(app.getHttpServer())
+      .post('/api/v1/reminders/run-sweep')
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .set('x-tenant-id', tenantId)
+      .expect(201);
+    expect(sweep2.body.remindersSent).toBe(0);
   });
 });

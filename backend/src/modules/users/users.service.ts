@@ -1,4 +1,5 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { hashSecret } from '../../common/utils/crypto.util';
 
@@ -137,9 +138,16 @@ export class UsersService {
     });
   }
 
-  async setUserActive(userId: string, isActive: boolean) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+  async setUserActive(userId: string, isActive: boolean, actor?: AuthUser) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { userRoles: { include: { role: true } } },
+    });
     if (!user) throw new NotFoundException('User not found');
+    const targetIsSuperAdmin = user.userRoles.some((ur) => ur.role.code === 'SUPER_ADMIN');
+    if (targetIsSuperAdmin && !actor?.isSuperAdmin) {
+      throw new ForbiddenException('Only Super Admin can modify a Super Admin account');
+    }
     return this.prisma.user.update({
       where: { id: userId },
       data: { isActive },

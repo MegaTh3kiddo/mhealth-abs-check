@@ -79,9 +79,21 @@ enum QuestionType {
 
 enum DecisionType {
   ACCEPT
+  ACCEPT_ORAL
+  ACCEPT_POSTER
+  ACCEPT_WITH_REVISION
   MINOR_REVISION
   MAJOR_REVISION
   REJECT
+  PENDING_COMMITTEE
+}
+
+enum ScanStatus {
+  PENDING
+  SCANNING
+  CLEAN
+  INFECTED
+  FAILED
 }
 
 // ==========================================
@@ -248,6 +260,11 @@ model Tenant {
   primaryColor       String     @default("#0f766e")
   reviewMode         ReviewMode @default(DOUBLE_BLIND)
   defaultReviewDays  Int        @default(14)
+  timezone           String     @default("Asia/Tehran")
+  abstractWordLimit  Int        @default(500)
+  scientificTracks   String[]   @default([])
+  committeeMembers   Json?
+  brandingTagline    String?
   aiAssistantEnabled Boolean    @default(false)
   isActive           Boolean    @default(true)
   submissionDeadline DateTime?
@@ -264,6 +281,10 @@ model Tenant {
   reviewForms    ReviewForm[]
   emailTemplates EmailTemplate[]
   auditLogs      AuditLog[]
+  reminderRules  ReminderRule[]
+  reminderLogs   ReminderLog[]
+  certificates   Certificate[]
+  importJobs     ImportJob[]
 
   @@index([type, isActive])
 }
@@ -343,6 +364,9 @@ model Article {
   abstract            String
   abstractFa          String?
   articleType         String
+  studyTypeKey        String?
+  scientificTrack     String?
+  committeeDecision   DecisionType?
   researchFields      String[]      @default([])
   conflictOfInterest  String?
   fundingInfo         String?
@@ -427,13 +451,19 @@ model ArticleFile {
   mimeType     String
   sizeBytes    Int
   sha256       String?
-  isScanned    Boolean  @default(false)
-  scanClean    Boolean  @default(true)
-  createdAt    DateTime @default(now())
+  isScanned    Boolean    @default(false)
+  scanClean    Boolean    @default(false)
+  scanStatus   ScanStatus @default(PENDING)
+  scanEngine   String?
+  scanDetail   String?
+  quarantineKey String?
+  scannedAt    DateTime?
+  createdAt    DateTime   @default(now())
 
   article    Article         @relation(fields: [articleId], references: [id], onDelete: Cascade)
   version    ArticleVersion? @relation(fields: [versionId], references: [id], onDelete: SetNull)
   uploadedBy User            @relation(fields: [uploadedById], references: [id])
+  scanLogs   FileScanLog[]
 
   @@index([articleId, kind])
 }
@@ -521,15 +551,19 @@ model ReviewAssignment {
 }
 
 model ReviewForm {
-  id          String   @id @default(uuid())
-  tenantId    String
-  name        String
-  nameFa      String?
-  scaleMax    Int      @default(5)
-  isDefault   Boolean  @default(false)
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id             String   @id @default(uuid())
+  tenantId       String
+  name           String
+  nameFa         String?
+  studyType      String?
+  version        Int      @default(1)
+  maxScore       Float    @default(100)
+  roundingDigits Int      @default(2)
+  scaleMax       Int      @default(5)
+  isDefault      Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   questions ReviewQuestion[]
@@ -539,15 +573,19 @@ model ReviewForm {
 }
 
 model ReviewQuestion {
-  id         String       @id @default(uuid())
-  formId     String
-  order      Int
-  label      String
-  labelFa    String?
-  type       QuestionType
-  options    String[]     @default([])
-  weight     Float        @default(1)
-  isRequired Boolean      @default(true)
+  id            String       @id @default(uuid())
+  formId        String
+  order         Int
+  label         String
+  labelFa       String?
+  description   String?
+  descriptionFa String?
+  type          QuestionType
+  options       String[]     @default([])
+  weight        Float        @default(1)
+  maxScore      Float?
+  isOptional    Boolean      @default(false)
+  isRequired    Boolean      @default(true)
 
   form    ReviewForm     @relation(fields: [formId], references: [id], onDelete: Cascade)
   answers ReviewAnswer[]
@@ -556,17 +594,24 @@ model ReviewQuestion {
 }
 
 model Review {
-  id                    String               @id @default(uuid())
-  assignmentId          String               @unique
-  roundId               String
-  reviewerId            String
-  formId                String
-  recommendation        ReviewRecommendation
-  weightedScore         Float?
-  commentsForAuthor     String
-  confidentialComments  String?
-  attachmentKey         String?
-  submittedAt           DateTime             @default(now())
+  id                   String               @id @default(uuid())
+  assignmentId         String               @unique
+  roundId              String
+  reviewerId           String
+  formId               String
+  recommendation       ReviewRecommendation
+  weightedScore        Float?
+  rawScore             Float?
+  maxPossibleScore     Float?
+  percentageScore      Float?
+  normalizedScore      Float?
+  isLocked             Boolean              @default(true)
+  reopenedById         String?
+  reopenedReason       String?
+  commentsForAuthor    String
+  confidentialComments String?
+  attachmentKey        String?
+  submittedAt          DateTime             @default(now())
 
   assignment ReviewAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
   round      ReviewRound      @relation(fields: [roundId], references: [id], onDelete: Cascade)
@@ -579,17 +624,123 @@ model Review {
 }
 
 model ReviewAnswer {
-  id           String  @id @default(uuid())
-  reviewId     String
-  questionId   String
-  textValue    String?
-  numericValue Float?
-  fileKey      String?
+  id              String  @id @default(uuid())
+  reviewId        String
+  questionId      String
+  textValue       String?
+  numericValue    Float?
+  fileKey         String?
+  isNotApplicable Boolean @default(false)
 
   review   Review         @relation(fields: [reviewId], references: [id], onDelete: Cascade)
   question ReviewQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
 
   @@unique([reviewId, questionId])
+}
+
+model ReviewDraft {
+  id                   String   @id @default(uuid())
+  assignmentId         String   @unique
+  reviewerId           String
+  formId               String
+  recommendation       String?
+  commentsForAuthor    String?
+  confidentialComments String?
+  answersJson          Json
+  updatedAt            DateTime @updatedAt
+}
+
+model FileScanLog {
+  id           String     @id @default(uuid())
+  fileId       String
+  tenantId     String
+  status       ScanStatus
+  engine       String
+  threatName   String?
+  attempts     Int        @default(1)
+  errorMessage String?
+  createdAt    DateTime   @default(now())
+
+  file ArticleFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([fileId, createdAt])
+  @@index([tenantId, status])
+}
+
+model ReminderRule {
+  id         String   @id @default(uuid())
+  tenantId   String
+  eventType  String
+  daysOffset Int      @default(2)
+  isEnabled  Boolean  @default(true)
+  updatedAt  DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, eventType])
+}
+
+model ReminderLog {
+  id             String    @id @default(uuid())
+  tenantId       String
+  eventType      String
+  entityType     String
+  entityId       String
+  recipientId    String
+  idempotencyKey String    @unique
+  status         String
+  attempts       Int       @default(1)
+  errorMessage   String?
+  sentAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+}
+
+model Certificate {
+  id                String    @id @default(uuid())
+  certificateNumber String    @unique
+  tenantId          String
+  articleId         String?
+  userId            String
+  type              String
+  title             String
+  titleFa           String?
+  recipientName     String
+  recipientNameFa   String?
+  issuedById        String
+  signedByName      String
+  signedByTitle     String
+  storageKey        String?
+  isRevoked         Boolean   @default(false)
+  revokedReason     String?
+  revokedAt         DateTime?
+  issuedAt          DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, type])
+  @@index([certificateNumber])
+}
+
+model ImportJob {
+  id            String   @id @default(uuid())
+  tenantId      String
+  uploadedById  String
+  fileName      String
+  isDryRun      Boolean  @default(false)
+  totalRows     Int
+  importedCount Int
+  skippedCount  Int
+  errorCount    Int
+  summary       Json
+  createdAt     DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
 }
 
 model EditorialDecision {

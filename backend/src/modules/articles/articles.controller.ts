@@ -149,6 +149,16 @@ export class ArticlesController {
     return this.articles.getSignedFileUrl(tenantId!, id, fileId, user);
   }
 
+  @Post(':id/files/:fileId/rescan')
+  @RequirePermissions('article:technical_check')
+  rescanFile(
+    @TenantId() tenantId: string,
+    @Param('id') id: string,
+    @Param('fileId') fileId: string,
+  ) {
+    return this.articles.rescanFile(tenantId!, id, fileId);
+  }
+
   @Get(':id/files/:fileId/preview')
   async previewFile(
     @TenantId() tenantId: string,

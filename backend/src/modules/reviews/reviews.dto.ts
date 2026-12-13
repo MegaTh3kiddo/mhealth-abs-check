@@ -54,6 +54,27 @@ export class ReviewAnswerInputDto {
   @IsString() questionId: string;
   @IsOptional() @IsString() textValue?: string;
   @IsOptional() @IsNumber() numericValue?: number;
+  @IsOptional() @IsBoolean() isNotApplicable?: boolean;
+}
+
+export class SaveReviewDraftDto {
+  @ApiProperty() @IsString() formId: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() recommendation?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() commentsForAuthor?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() confidentialComments?: string;
+  @ApiProperty() @IsArray() answers: ReviewAnswerInputDto[];
+}
+
+export class BulkInviteReviewersDto {
+  @ApiProperty() @IsArray() articleIds: string[];
+  @ApiProperty() @IsArray() reviewerIds: string[];
+  @ApiPropertyOptional() @IsOptional() @IsDateString() dueDate?: string;
+}
+
+export class BulkDecisionDto {
+  @ApiProperty() @IsArray() articleIds: string[];
+  @ApiProperty({ enum: DecisionType }) @IsEnum(DecisionType) decision: DecisionType;
+  @ApiProperty() @IsString() rationale: string;
 }
 
 export class SubmitReviewDto {
