@@ -242,7 +242,7 @@ export function FloatingActionBar({
       role="region"
       aria-label={countLabel}
       className={cn(
-        'sticky bottom-4 z-overlay mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/35 bg-surface/95 px-4 py-3 shadow-lg backdrop-blur-md animate-pop-in',
+        'fixed bottom-4 inset-x-4 z-overlay flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/35 bg-surface/95 px-4 py-3 shadow-lg backdrop-blur-md lg:start-[272px] lg:end-6',
         className,
       )}
     >

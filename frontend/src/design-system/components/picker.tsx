@@ -50,12 +50,14 @@ export function ItemPickerModal({
 }) {
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState<string[]>(selectedIds);
+  const wasOpenRef = React.useRef(false);
 
   React.useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setDraft(selectedIds);
       setQuery('');
     }
+    wasOpenRef.current = open;
   }, [open, selectedIds]);
 
   const filtered = useMemo(() => {
