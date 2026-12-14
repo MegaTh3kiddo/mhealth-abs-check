@@ -26,6 +26,7 @@ export class TenantsService {
     reviewMode?: ReviewMode;
     defaultReviewDays?: number;
     description?: string;
+    submissionDeadline?: string;
   }) {
     const existing = await this.prisma.tenant.findUnique({ where: { slug: data.slug } });
     if (existing) throw new ConflictException('Tenant slug already exists');
@@ -39,6 +40,7 @@ export class TenantsService {
         reviewMode: data.reviewMode || ReviewMode.DOUBLE_BLIND,
         defaultReviewDays: data.defaultReviewDays || 14,
         description: data.description,
+        submissionDeadline: data.submissionDeadline ? new Date(data.submissionDeadline) : undefined,
         journal: data.type === TenantType.JOURNAL ? { create: {} } : undefined,
         conference: data.type === TenantType.CONFERENCE ? { create: {} } : undefined,
       },
@@ -56,11 +58,21 @@ export class TenantsService {
       aiAssistantEnabled?: boolean;
       primaryColor?: string;
       isActive?: boolean;
+      submissionDeadline?: string;
     },
   ) {
     const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId } });
     if (!tenant) throw new NotFoundException('Tenant not found');
-    return this.prisma.tenant.update({ where: { id: tenantId }, data });
+    const { submissionDeadline, ...rest } = data;
+    return this.prisma.tenant.update({
+      where: { id: tenantId },
+      data: {
+        ...rest,
+        ...(submissionDeadline !== undefined
+          ? { submissionDeadline: submissionDeadline ? new Date(submissionDeadline) : null }
+          : {}),
+      },
+    });
   }
 
   listCategories(tenantId: string) {

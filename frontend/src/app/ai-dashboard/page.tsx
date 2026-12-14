@@ -149,7 +149,7 @@ export default function AiDashboardPage() {
   return (
     <PageContainer className="space-y-6">
       <PageHeader
-        title={fa ? 'داشبورد ارزیابی هوش مصنوعی MHealth' : 'MHealth AI Evaluation Dashboard'}
+        title={fa ? 'داشبورد ارزیابی هوشمند (AI)' : 'AI Evaluation Dashboard'}
         description={fa ? 'تنظیم کلید رمزنگاری‌شده، اولویت AI (دست اول/دوم/بدون AI)، ورود مستقیم اکسل و ارزیابی جریانی بر اساس چک‌لیست رسمی' : 'Configure encrypted API keys, AI precedence, Excel import, and streaming rubric evaluation.'}
       />
       {msg && <Alert tone="success">{msg}</Alert>}
@@ -281,7 +281,7 @@ export default function AiDashboardPage() {
             <Card>
               <CardHeader className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-bold">{fa ? 'کارنامه چک‌لیست رسمی MHealth (هوش مصنوعی)' : 'AI Checklist Scorecard'}</h3>
+                  <h3 className="text-sm font-bold">{fa ? 'کارنامه چک‌لیست رسمی (هوش مصنوعی)' : 'AI Checklist Scorecard'}</h3>
                   <Badge tone="success">{latestEval.rawScore} / {latestEval.ceilingScore} ({latestEval.percentage}%)</Badge>
                   <Badge tone="info">{latestEval.precedence}</Badge>
                 </div>

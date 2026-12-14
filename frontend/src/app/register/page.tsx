@@ -55,9 +55,11 @@ export default function RegisterPage() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-sm font-bold text-primary-foreground">
-            M
+            P
           </span>
-          <span className="text-sm font-bold text-foreground">MHealth · PeerReview</span>
+          <span className="text-sm font-bold text-foreground">
+            {fa ? 'سامانه جامع داوری علمی' : 'Scientific PeerReview'}
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" onClick={() => setLang(fa ? 'en' : 'fa')}>
@@ -119,7 +121,7 @@ export default function RegisterPage() {
       </div>
 
       <footer className="text-center text-xs text-subtle-foreground">
-        MHealth Academic Peer Review &amp; Editorial Management Platform
+        {fa ? 'سامانه جامع مدیریت همایش‌ها و داوری علمی' : 'Academic Peer Review & Conference Management Platform'}
       </footer>
     </div>
   );

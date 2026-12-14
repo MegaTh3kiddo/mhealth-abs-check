@@ -9,8 +9,8 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'sw
 const vazirmatn = Vazirmatn({ subsets: ['arabic', 'latin'], variable: '--font-vazirmatn', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: 'MHealth · Scientific Review Platform',
-  description: 'Abstract submission, peer review and scientific decision management for the mHealth congress',
+  title: 'سامانه جامع داوری علمی | PeerReview Platform',
+  description: 'سامانه یکپارچه ارسال مقاله، داوری همتا و مدیریت علمی کنگره‌ها و همایش‌ها',
 };
 
 export const viewport: Viewport = {

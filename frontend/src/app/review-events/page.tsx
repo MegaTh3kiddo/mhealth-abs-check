@@ -274,6 +274,15 @@ export default function ReviewEventsPage() {
         }
       />
 
+      <Alert
+        tone="info"
+        title={fa ? 'در این صفحه چه قابلیت‌هایی دارید؟ (استایل‌های داوری دست اول، دوم، سوم و AI)' : 'How Review Styles & Visibility Work'}
+      >
+        {fa
+          ? 'می‌توانید یکی از استایل‌های آماده (مثلاً: دو داور انسانی + داور سوم حل اختلاف در صورت اختلاف امتیاز بیش از ۱۵٪، یا ترکیب با هوش مصنوعی) را با یک کلیک اعمال کنید و برای هر مرحله مشخص کنید که آیا داوران نظر و امتیاز مراحل قبل را ببینند یا خیر، و نظر AI چه زمانی نمایش داده شود.'
+          : 'Apply a preset (2 human passes + 3rd tie-breaker, or AI-assisted workflows) and configure stage-by-stage blindness, whether reviewers see prior passes, and when AI feedback is revealed.'}
+      </Alert>
+
       {events.length === 0 ? (
         <EmptyState
           icon={<Layers className="h-5 w-5" />}

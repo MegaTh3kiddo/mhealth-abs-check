@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  Activity,
   Award,
   BarChart3,
   Bell,
@@ -14,6 +15,7 @@ import {
   Command,
   FilePlus2,
   Files,
+  FolderKanban,
   Globe,
   HelpCircle,
   Inbox,
@@ -159,6 +161,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           titleEn: 'My Workspace',
           items: [
             { href: '/', label: t.nav.dashboard, icon: LayoutDashboard, show: true },
+            { href: '/conferences', label: fa ? 'کنگره‌ها و رویدادها' : 'Conferences & Events', icon: FolderKanban, show: true },
             { href: '/inbox', label: t.nav.inbox, icon: Inbox, show: true },
             { href: '/submit', label: t.nav.submit, icon: FilePlus2, show: hasPermission('article:create') },
           ],
@@ -176,6 +179,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               show: hasPermission('stage:check') || hasPermission('article:technical_check'),
             },
             { href: '/assignments', label: t.nav.assignments, icon: Users, show: hasPermission('review:invite') },
+            {
+              href: '/review-tracking',
+              label: fa ? 'پیگیری وضعیت داوری‌ها' : 'Review Tracking',
+              icon: Activity,
+              show: hasPermission('article:view_all') || hasPermission('review:invite'),
+            },
             { href: '/reviewer', label: t.nav.reviewer, icon: UserCheck, show: hasPermission('review:submit') },
             { href: '/decisions', label: t.nav.decisions, icon: Scale, show: hasPermission('article:view_all') },
             {
@@ -291,12 +300,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {!isCompact && (
           <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
-              M
+              P
             </span>
             <div className="min-w-0 leading-tight">
-              <div className="truncate text-sm font-bold text-foreground">MHealth</div>
+              <div className="truncate text-sm font-bold text-foreground">
+                {fa ? 'سامانه جامع داوری' : 'PeerReview Core'}
+              </div>
               <div className="truncate text-[11px] text-muted-foreground">
-                {fa ? 'سامانه داوری علمی' : 'Peer Review'}
+                {fa ? 'مدیریت همایش‌ها و مقالات' : 'Conference & Journal Platform'}
               </div>
             </div>
           </Link>
@@ -445,6 +456,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 );
               })}
             </Select>
+            <Link
+              href="/conferences"
+              className="hidden h-control-sm items-center gap-1.5 rounded-md border border-border bg-surface-muted/50 px-2.5 text-xs font-medium text-foreground hover:bg-surface-muted sm:inline-flex"
+              title={fa ? 'مشاهده و انتخاب کنگره‌ها و رویدادها' : 'Browse & switch conferences'}
+            >
+              <FolderKanban className="h-3.5 w-3.5 text-primary" />
+              <span>{fa ? 'همه رویدادها' : 'All Events'}</span>
+            </Link>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">

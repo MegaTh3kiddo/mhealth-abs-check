@@ -88,7 +88,7 @@ export default function DesignSystemShowcasePage() {
   return (
     <PageContainer>
       <PageHeader
-        title={fa ? 'سیستم طراحی MHealth (مستندات زنده)' : 'MHealth Enterprise Design System'}
+        title={fa ? 'سیستم طراحی سامانه (مستندات زنده)' : 'Enterprise Design System'}
         description={
           fa
             ? 'توکن‌های رنگ، تایپوگرافی دوزبانه (Vazirmatn / Inter)، کامپوننت‌های پایه، جدول داده و الگوهای بازخورد'

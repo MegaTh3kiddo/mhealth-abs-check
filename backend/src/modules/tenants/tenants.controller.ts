@@ -16,6 +16,7 @@ class CreateTenantDto {
   @IsOptional() @IsEnum(ReviewMode) reviewMode?: ReviewMode;
   @IsOptional() @IsInt() defaultReviewDays?: number;
   @IsOptional() @IsString() description?: string;
+  @IsOptional() @IsString() submissionDeadline?: string;
 }
 
 class UpdateTenantDto {
@@ -26,6 +27,7 @@ class UpdateTenantDto {
   @IsOptional() @IsBoolean() aiAssistantEnabled?: boolean;
   @IsOptional() @IsString() primaryColor?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @IsString() submissionDeadline?: string;
 }
 
 class CreateCategoryDto {
