@@ -41,21 +41,60 @@ export function labelDecision(decision: string, lang: Lang): string {
   return DECISION_LABELS[decision]?.[lang] || decision;
 }
 
+export const REVIEW_MODE_LABELS: Record<string, { fa: string; en: string }> = {
+  DOUBLE_BLIND: { fa: 'داوری دوسوکور', en: 'Double-Blind Review' },
+  SINGLE_BLIND: { fa: 'داوری تک‌سوکور', en: 'Single-Blind Review' },
+  OPEN: { fa: 'داوری باز', en: 'Open Review' },
+};
+
+export function labelReviewMode(mode: string, lang: Lang): string {
+  return REVIEW_MODE_LABELS[mode]?.[lang] || mode;
+}
+
+export const INVITATION_STATUS_LABELS: Record<string, { fa: string; en: string }> = {
+  PENDING: { fa: 'در انتظار پاسخ', en: 'Pending Response' },
+  ACCEPTED: { fa: 'پذیرفته‌شده', en: 'Accepted' },
+  DECLINED: { fa: 'ردشده', en: 'Declined' },
+  EXPIRED: { fa: 'منقضی‌شده', en: 'Expired' },
+  COMPLETED: { fa: 'تکمیل‌شده', en: 'Completed' },
+};
+
+export function labelInvitationStatus(status: string, lang: Lang): string {
+  return INVITATION_STATUS_LABELS[status]?.[lang] || status;
+}
+
+export const ROLE_LABELS: Record<string, { fa: string; en: string }> = {
+  'Super Admin': { fa: 'مدیر کل سامانه', en: 'Super Admin' },
+  'Journal/Conf Admin': { fa: 'مدیر همایش', en: 'Conference Admin' },
+  'Editor-in-Chief': { fa: 'سردبیر / دبیر علمی کل', en: 'Editor-in-Chief' },
+  'Associate Editor': { fa: 'دبیر علمی', en: 'Associate Editor' },
+  'Technical Editor': { fa: 'دبیر فنی', en: 'Technical Editor' },
+  Reviewer: { fa: 'داور علمی', en: 'Reviewer' },
+  Author: { fa: 'نویسنده', en: 'Author' },
+  Translator: { fa: 'دبیر بررسی اولیه / مترجم', en: 'Screening / Translator' },
+};
+
+export function labelRole(roleName: string, lang: Lang): string {
+  return ROLE_LABELS[roleName]?.[lang] || roleName;
+}
+
 export const dictionaries = {
   fa: {
     appName: 'سامانه جامع مدیریت و داوری مقالات علمی',
     nav: {
-      dashboard: 'داشبورد',
+      dashboard: 'پیشخوان',
+      inbox: 'کارتابل و وظایف من',
       submit: 'ارسال مقاله جدید',
-      articles: 'مدیریت مقالات',
-      assignments: 'تخصیص و مدیریت داوران',
-      reviewEvents: 'رویدادهای بررسی و دسترسی‌ها',
-      aiDashboard: 'داشبورد ارزیابی هوش مصنوعی',
-      translator: 'میز کار مترجم / بررسی اولیه',
-      decisions: 'مرکز تصمیم‌گیری علمی',
-      reviewer: 'میز کار داور',
-      admin: 'پنل مدیریت و اتوماسیون',
+      articles: 'مقالات ارسالی',
+      assignments: 'تخصیص داور',
+      reviewEvents: 'دوره‌های بررسی و دسترسی‌ها',
+      aiDashboard: 'ارزیابی هوشمند',
+      translator: 'بررسی اولیه و فنی',
+      decisions: 'تصمیم علمی و رتبه‌بندی',
+      reviewer: 'میز کار داوری علمی',
+      admin: 'مدیریت و تنظیمات سامانه',
       settings: 'تنظیمات حساب و امنیت',
+      help: 'راهنمای استفاده',
       logout: 'خروج',
     },
     auth: {
@@ -114,16 +153,18 @@ export const dictionaries = {
     appName: 'Academic Article Submission & Peer Review Platform',
     nav: {
       dashboard: 'Dashboard',
+      inbox: 'Task Inbox',
       submit: 'Submit Article',
-      articles: 'Articles',
-      assignments: 'Reviewer Assignments',
-      reviewEvents: 'Review Events & Visibility',
-      aiDashboard: 'AI Evaluation Dashboard',
-      translator: 'Translator Workspace',
-      decisions: 'Decision & Ranking Center',
-      reviewer: 'Reviewer Workspace',
-      admin: 'Admin & Automations',
+      articles: 'Submissions',
+      assignments: 'Reviewer Assignment',
+      reviewEvents: 'Review Events & Access',
+      aiDashboard: 'AI Evaluation',
+      translator: 'Initial Screening',
+      decisions: 'Scientific Decision Center',
+      reviewer: 'Peer Review Workspace',
+      admin: 'System & Conference Admin',
       settings: 'Account & Security',
+      help: 'User Guide',
       logout: 'Logout',
     },
     auth: {

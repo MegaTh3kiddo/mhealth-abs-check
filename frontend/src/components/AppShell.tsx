@@ -4,12 +4,19 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  Award,
+  BarChart3,
   Bell,
   Bot,
+  CalendarClock,
+  CheckCircle2,
+  ClipboardList,
   Command,
   FilePlus2,
   Files,
   Globe,
+  HelpCircle,
+  Inbox,
   Languages,
   Layers,
   LayoutDashboard,
@@ -29,6 +36,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { labelReviewMode, labelRole } from '@/i18n/dictionaries';
 import { Avatar, Badge, Modal, SearchInput, Select, cn } from '@/design-system';
 
 interface NavItem {
@@ -66,6 +74,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [currentSearch, setCurrentSearch] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -76,6 +85,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const notifMenuRef = useRef<HTMLDivElement>(null);
 
   const isPublicAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/register');
+
+  useEffect(() => {
+    setMobileOpen(false);
+    if (typeof window !== 'undefined') {
+      setCurrentSearch(window.location.search.replace(/^\?/, ''));
+    }
+  }, [pathname]);
 
   useEffect(() => {
     if (!loading && !user && !isPublicAuthRoute) {
@@ -138,40 +154,97 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     () =>
       [
         {
-          id: 'overview',
-          titleFa: 'نمای کلی',
-          titleEn: 'Overview',
+          id: 'workspace',
+          titleFa: 'فضای کاری من',
+          titleEn: 'My Workspace',
           items: [
             { href: '/', label: t.nav.dashboard, icon: LayoutDashboard, show: true },
+            { href: '/inbox', label: t.nav.inbox, icon: Inbox, show: true },
             { href: '/submit', label: t.nav.submit, icon: FilePlus2, show: hasPermission('article:create') },
-            { href: '/articles', label: t.nav.articles, icon: Files, show: true },
           ],
         },
         {
           id: 'scientific',
-          titleFa: 'فرآیند داوری علمی',
-          titleEn: 'Scientific Review',
+          titleFa: 'مدیریت فرآیند علمی',
+          titleEn: 'Scientific Workflow',
           items: [
+            { href: '/articles', label: t.nav.articles, icon: Files, show: true },
+            {
+              href: '/translator',
+              label: t.nav.translator,
+              icon: Languages,
+              show: hasPermission('stage:check') || hasPermission('article:technical_check'),
+            },
             { href: '/assignments', label: t.nav.assignments, icon: Users, show: hasPermission('review:invite') },
-            { href: '/review-events', label: t.nav.reviewEvents, icon: Layers, show: hasPermission('forms:manage') },
-            { href: '/ai-dashboard', label: t.nav.aiDashboard, icon: Bot, show: hasPermission('ai:use') },
-            { href: '/translator', label: t.nav.translator, icon: Languages, show: hasPermission('stage:check') },
             { href: '/reviewer', label: t.nav.reviewer, icon: UserCheck, show: hasPermission('review:submit') },
             { href: '/decisions', label: t.nav.decisions, icon: Scale, show: hasPermission('article:view_all') },
+            {
+              href: '/articles?status=ACCEPTED',
+              label: fa ? 'نتایج نهایی' : 'Final Results',
+              icon: CheckCircle2,
+              show: hasPermission('article:view_all'),
+            },
+          ],
+        },
+        {
+          id: 'conference',
+          titleFa: 'مدیریت همایش و فرم‌ها',
+          titleEn: 'Conference & Forms',
+          items: [
+            {
+              href: '/admin?tab=tenants',
+              label: fa ? 'دوره‌های همایش' : 'Conference Editions',
+              icon: CalendarClock,
+              show: hasPermission('tenant:manage'),
+            },
+            {
+              href: '/admin?tab=forms',
+              label: fa ? 'فرم‌های داوری علمی' : 'Review Forms',
+              icon: ClipboardList,
+              show: hasPermission('forms:manage') || hasPermission('tenant:manage'),
+            },
+            { href: '/review-events', label: t.nav.reviewEvents, icon: Layers, show: hasPermission('forms:manage') },
+            { href: '/ai-dashboard', label: t.nav.aiDashboard, icon: Bot, show: hasPermission('ai:use') },
           ],
         },
         {
           id: 'system',
-          titleFa: 'مدیریت و پیکربندی',
-          titleEn: 'Administration',
+          titleFa: 'مدیریت سامانه و گزارش‌ها',
+          titleEn: 'System & Reports',
           items: [
             {
-              href: '/admin',
-              label: t.nav.admin,
+              href: '/admin?tab=users',
+              label: fa ? 'کاربران و داوران' : 'Users & Reviewers',
+              icon: Users,
+              show: hasPermission('users:manage'),
+            },
+            {
+              href: '/admin?tab=rbac',
+              label: fa ? 'نقش‌ها و دسترسی‌ها' : 'Roles & Permissions',
               icon: ShieldCheck,
-              show: hasPermission('rbac:manage') || hasPermission('users:manage') || hasPermission('tenant:manage'),
+              show: hasPermission('rbac:manage'),
+            },
+            {
+              href: '/admin?tab=reports',
+              label: fa ? 'گزارش‌ها و گواهی‌ها' : 'Reports & Certificates',
+              icon: BarChart3,
+              show: hasPermission('report:view') || hasPermission('tenant:manage'),
+            },
+            {
+              href: '/admin?tab=automations',
+              label: fa ? 'اتوماسیون و تاریخچه' : 'Automations & Audit',
+              icon: Award,
+              show: hasPermission('tenant:manage') || hasPermission('rbac:manage'),
             },
             { href: '/settings', label: t.nav.settings, icon: Settings, show: true },
+          ],
+        },
+        {
+          id: 'help',
+          titleFa: 'راهنما و استانداردها',
+          titleEn: 'Help & Standards',
+          items: [
+            { href: '/help', label: t.nav.help, icon: HelpCircle, show: true },
             {
               href: '/design-system',
               label: fa ? 'سیستم طراحی (UI)' : 'Design System',
@@ -258,11 +331,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
             {group.items.map((item) => {
               const Icon = item.icon;
-              const active = pathname === item.href || (item.href !== '/' && pathname.startsWith(`${item.href}/`));
+              const [itemPath, itemQuery] = item.href.split('?');
+              const active = itemQuery
+                ? pathname === itemPath && currentSearch.includes(itemQuery)
+                : (pathname === itemPath && !currentSearch) || (itemPath !== '/' && pathname.startsWith(`${itemPath}/`) && !itemQuery);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
+                  onClick={() => setCurrentSearch(itemQuery || '')}
                   title={isCompact ? item.label : undefined}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
@@ -290,7 +367,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="min-w-0 flex-1">
               <div className="truncate text-xs font-semibold text-foreground">{displayName}</div>
               <div className="truncate text-[11px] text-muted-foreground">
-                {primaryRole ? (fa ? primaryRole.nameFa : primaryRole.name) : 'User'}
+                {primaryRole ? (fa ? primaryRole.nameFa || labelRole(primaryRole.name, 'fa') : primaryRole.name) : 'User'}
               </div>
             </div>
           </div>
@@ -360,13 +437,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="h-control-sm max-w-[200px] text-xs sm:max-w-xs"
             >
               {tenants.map((tn) => {
-                const modeLabel = fa
-                  ? tn.reviewMode === 'DOUBLE_BLIND'
-                    ? 'دوسوکور'
-                    : tn.reviewMode === 'SINGLE_BLIND'
-                      ? 'تک‌سوکور'
-                      : 'باز'
-                  : tn.reviewMode;
+                const modeLabel = labelReviewMode(tn.reviewMode, lang);
                 return (
                   <option key={tn.id} value={tn.id}>
                     {fa ? tn.nameFa || tn.name : tn.name} ({modeLabel})

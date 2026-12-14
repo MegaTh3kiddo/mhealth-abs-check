@@ -51,18 +51,35 @@ export default function DashboardPage() {
   const fa = lang === 'fa';
   const [data, setData] = useState<any>(null);
   const [recentArticles, setRecentArticles] = useState<any[]>([]);
+  const [formsCount, setFormsCount] = useState<number | null>(null);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    try {
+      setOnboardingDismissed(localStorage.getItem(`mhealth_onboarding_dismissed_${user.id}`) === '1');
+    } catch {}
+  }, [user?.id]);
 
   useEffect(() => {
     if (!activeTenantId) return;
     setLoading(true);
-    Promise.all([
+    const reqs: Promise<any>[] = [
       apiFetch('/reports/dashboard', { tenantId: activeTenantId }).then(setData).catch(() => {}),
       apiFetch<any>('/articles?page=1&limit=7', { tenantId: activeTenantId })
         .then((res) => setRecentArticles(res.items || []))
         .catch(() => {}),
-    ]).finally(() => setLoading(false));
-  }, [activeTenantId]);
+    ];
+    if (hasPermission('tenant:manage') || hasPermission('forms:manage')) {
+      reqs.push(
+        apiFetch<any[]>('/reviews/forms', { tenantId: activeTenantId })
+          .then((res) => setFormsCount(Array.isArray(res) ? res.length : 0))
+          .catch(() => setFormsCount(null))
+      );
+    }
+    Promise.all(reqs).finally(() => setLoading(false));
+  }, [activeTenantId, hasPermission]);
 
   const admin = data?.adminMetrics || {};
   const author = data?.authorMetrics || {};
@@ -106,10 +123,21 @@ export default function DashboardPage() {
   const workloadData = data?.reviewerWorkload || [];
 
   const actionItems = useMemo(() => {
-    const submittedCount = statusCounts.SUBMITTED || 0;
-    const awaitingDecisionCount = statusCounts.AWAITING_DECISION || 0;
+    const submittedCount = (statusCounts.SUBMITTED || 0) + (statusCounts.AWAITING_REVIEWER_ASSIGNMENT || 0);
+    const screeningCount = (statusCounts.TECHNICAL_CHECK || 0) + (statusCounts.INITIAL_SCREENING || 0);
+    const awaitingDecisionCount = (statusCounts.AWAITING_DECISION || 0) + (statusCounts.REVIEW_COMPLETED || 0);
     const overdueCount = admin.overdueReviews || 0;
     const items = [
+      {
+        key: 'screening',
+        count: screeningCount,
+        title: fa ? 'در انتظار بررسی اولیه و فنی' : 'Pending Initial Screening',
+        hint: fa ? 'مقالاتی که نیاز به کنترل فنی و ناشناس‌سازی دارند' : 'Articles awaiting technical check & anonymization',
+        href: '/translator',
+        cta: fa ? 'بررسی اولیه' : 'Screen Now',
+        tone: screeningCount > 0 ? ('info' as const) : ('neutral' as const),
+        icon: Languages,
+      },
       {
         key: 'awaiting_decision',
         count: awaitingDecisionCount,
@@ -135,14 +163,80 @@ export default function DashboardPage() {
         count: overdueCount,
         title: fa ? 'داوری‌های دارای تأخیر' : 'Overdue Peer Reviews',
         hint: fa ? 'دعوت‌نامه‌ها یا داوری‌هایی که از مهلت مقرر گذشته‌اند' : 'Assignments past their scheduled review deadline',
-        href: '/assignments',
-        cta: fa ? 'پیگیری مهلت‌ها' : 'Inspect Deadlines',
+        href: '/inbox',
+        cta: fa ? 'مشاهده در کارتابل' : 'View in Inbox',
         tone: overdueCount > 0 ? ('danger' as const) : ('neutral' as const),
         icon: AlertTriangle,
       },
     ];
     return items;
   }, [statusCounts, admin.overdueReviews, fa]);
+
+  const onboardingSteps = useMemo(() => {
+    if (hasPermission('tenant:manage')) {
+      return [
+        {
+          id: 'tenant',
+          done: tenants.length > 0,
+          label: fa ? 'تنظیم دوره فعال همایش و حالت داوری' : 'Configure active conference edition & review mode',
+          href: '/admin?tab=tenants',
+        },
+        {
+          id: 'forms',
+          done: (formsCount ?? 0) > 0,
+          label: fa ? 'تأیید فرم داوری علمی و معیارهای امتیازدهی' : 'Verify peer-review evaluation form & rubrics',
+          href: '/admin?tab=forms',
+        },
+        {
+          id: 'reviewers',
+          done: (workloadData?.length ?? 0) > 0 || (admin.underReview ?? 0) > 0,
+          label: fa ? 'معرفی داوران و دبیران علمی' : 'Add reviewers and scientific editors',
+          href: '/admin?tab=users',
+        },
+        {
+          id: 'articles',
+          done: (admin.totalArticles ?? 0) > 0,
+          label: fa ? 'دریافت یا ورود گروهی مقالات ارسالی' : 'Receive or import manuscript submissions',
+          href: '/articles',
+        },
+      ];
+    }
+    if (isReviewerOnly) {
+      return [
+        {
+          id: 'inv',
+          done: (reviewer.pendingInvitations ?? 0) === 0,
+          label: fa ? 'پاسخ به دعوت‌نامه‌های داوری در انتظار' : 'Respond to pending review invitations',
+          href: '/reviewer',
+        },
+        {
+          id: 'rev',
+          done: (reviewer.pendingReviews ?? 0) === 0 && (reviewer.completedReviews ?? 0) > 0,
+          label: fa ? 'تکمیل و ثبت نهایی ارزیابی‌های علمی' : 'Complete and submit assigned peer reviews',
+          href: '/reviewer',
+        },
+      ];
+    }
+    if (!isAdminOrEditor && !isTranslatorOnly) {
+      return [
+        {
+          id: 'sub',
+          done: (author.myArticles ?? 0) > 0,
+          label: fa ? 'ارسال اولین مقاله یا چکیده علمی' : 'Submit your first manuscript or abstract',
+          href: '/submit',
+        },
+        {
+          id: 'track',
+          done: false,
+          label: fa ? 'پیگیری وضعیت مراحل ۷گانه در کارتابل' : 'Track 7-stage progress in Task Inbox',
+          href: '/inbox',
+        },
+      ];
+    }
+    return [];
+  }, [hasPermission, tenants.length, formsCount, workloadData, admin, isReviewerOnly, reviewer, isAdminOrEditor, isTranslatorOnly, author, fa]);
+
+  const showOnboarding = !onboardingDismissed && onboardingSteps.length > 0 && onboardingSteps.some((s) => !s.done);
 
   return (
     <PageContainer>
@@ -156,6 +250,12 @@ export default function DashboardPage() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Link href="/inbox">
+              <Button size="sm" variant="outline">
+                <Inbox className="h-4 w-4" />
+                {t.nav.inbox}
+              </Button>
+            </Link>
             {hasPermission('article:create') && (
               <Link href="/submit">
                 <Button size="sm">
@@ -183,6 +283,53 @@ export default function DashboardPage() {
           </div>
         }
       />
+
+      {!loading && showOnboarding && (
+        <Card className="mb-5 border-primary/30 bg-primary-soft/20">
+          <CardContent className="p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 className="text-sm font-bold text-foreground">
+                  {fa ? 'چک‌لیست شروع سریع نقش شما' : 'Quick-Start Checklist for Your Role'}
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  {fa
+                    ? 'بر اساس وضعیت واقعی سامانه، گام‌های زیر برای تکمیل راه‌اندازی یا شروع کار پیشنهاد می‌شود:'
+                    : 'Recommended next steps derived from your live conference state:'}
+                </p>
+              </div>
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => {
+                  setOnboardingDismissed(true);
+                  try {
+                    if (user?.id) localStorage.setItem(`mhealth_onboarding_dismissed_${user.id}`, '1');
+                  } catch {}
+                }}
+              >
+                {fa ? 'بستن راهنما' : 'Dismiss'}
+              </Button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {onboardingSteps.map((step) => (
+                <Link
+                  key={step.id}
+                  href={step.href}
+                  className="flex items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs hover:border-primary/50 transition-colors"
+                >
+                  <CheckCircle2
+                    className={`h-4 w-4 shrink-0 ${step.done ? 'text-success' : 'text-muted-foreground/40'}`}
+                  />
+                  <span className={step.done ? 'line-through text-muted-foreground' : 'font-medium text-foreground'}>
+                    {step.label}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {loading ? (
         <LoadingState rows={4} />

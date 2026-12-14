@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { ExternalLink, FilePlus2, Pencil, Plus } from 'lucide-react';
 import { labelStatus } from '@/i18n/dictionaries';
 import { apiFetch } from '@/lib/api';
@@ -37,13 +38,28 @@ const ALL_STATUSES = [
   'IN_PRODUCTION', 'PUBLISHED', 'ARCHIVED',
 ];
 
-export default function ArticlesListPage() {
+function ArticlesListContent() {
   const { activeTenantId, lang, t, hasPermission } = useAuth();
+  const searchParams = useSearchParams();
+  const urlStatus = searchParams.get('status') || '';
+  const urlSearch = searchParams.get('search') || '';
   const fa = lang === 'fa';
   const { toast } = useToast();
 
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('');
+  const [search, setSearch] = useState(urlSearch);
+  const [status, setStatus] = useState(urlStatus);
+
+  useEffect(() => {
+    setStatus(urlStatus);
+    setPage(1);
+  }, [urlStatus]);
+
+  useEffect(() => {
+    if (urlSearch) {
+      setSearch(urlSearch);
+      setPage(1);
+    }
+  }, [urlSearch]);
   const [density, setDensity] = useState<'comfortable' | 'compact'>('comfortable');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -395,5 +411,13 @@ export default function ArticlesListPage() {
         </div>
       </Modal>
     </PageContainer>
+  );
+}
+
+export default function ArticlesListPage() {
+  return (
+    <Suspense fallback={<PageContainer className="py-10 text-sm text-muted-foreground">Loading...</PageContainer>}>
+      <ArticlesListContent />
+    </Suspense>
   );
 }

@@ -1,12 +1,14 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Download, Eye, FileText, History, Layers, Scale, ShieldAlert, Users } from 'lucide-react';
 import { labelDecision, labelStatus } from '@/i18n/dictionaries';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { formatDate } from '@/lib/date';
+import { ArticleWorkflow } from '@/components/ArticleWorkflow';
 import {
   Alert,
   Badge,
@@ -124,16 +126,51 @@ export default function ArticleDetailPage() {
     { key: 'timeline', label: fa ? 'تاریخچه وضعیت' : 'Status History', count: article.statusHistory?.length || 0, icon: <History className="h-3.5 w-3.5" /> },
   ];
 
+  const contextualAction = (() => {
+    if (!article) return null;
+    const st = article.status;
+    if (['SUBMITTED', 'TECHNICAL_CHECK', 'INITIAL_SCREENING'].includes(st) && hasPermission('article:technical_check')) {
+      return (
+        <Button size="sm" onClick={() => setActiveTab('editorial')}>
+          {fa ? 'بررسی اولیه و تغییر مرحله' : 'Screen & Advance'}
+        </Button>
+      );
+    }
+    if (['AWAITING_EDITOR_ASSIGNMENT', 'AWAITING_REVIEWER_ASSIGNMENT', 'RESUBMITTED'].includes(st) && hasPermission('review:invite')) {
+      return (
+        <Button size="sm" onClick={() => setActiveTab('editorial')}>
+          {fa ? 'تخصیص داور به مقاله' : 'Assign Reviewers'}
+        </Button>
+      );
+    }
+    if (['REVIEW_COMPLETED', 'AWAITING_DECISION'].includes(st) && hasPermission('article:decide')) {
+      return (
+        <Button size="sm" onClick={() => setActiveTab('editorial')}>
+          {fa ? 'ثبت تصمیم نهایی علمی' : 'Record Final Decision'}
+        </Button>
+      );
+    }
+    if (st === 'UNDER_REVIEW' && hasPermission('review:submit')) {
+      return (
+        <Link href="/reviewer">
+          <Button size="sm">{fa ? 'شروع / ادامه داوری علمی' : 'Open Reviewer Workspace'}</Button>
+        </Link>
+      );
+    }
+    return null;
+  })();
+
   return (
     <PageContainer className="space-y-5">
       <PageHeader
         breadcrumbs={[
-          { label: fa ? 'داشبورد' : 'Dashboard', href: '/' },
-          { label: fa ? 'مقالات' : 'Articles', href: '/articles' },
+          { label: fa ? 'پیشخوان' : 'Dashboard', href: '/' },
+          { label: fa ? 'مقالات ارسالی' : 'Submissions', href: '/articles' },
           { label: article.trackingCode },
         ]}
         title={fa ? article.titleFa || article.title : article.title}
         description={article.titleFa && fa ? article.title : undefined}
+        actions={contextualAction}
         status={
           <div className="flex flex-wrap items-center gap-2">
             <span className="ds-code rounded border border-border bg-surface-muted px-2 py-0.5 text-xs font-medium">
@@ -144,8 +181,19 @@ export default function ArticleDetailPage() {
         }
       />
 
+      <ArticleWorkflow
+        status={article.status}
+        lang={lang}
+        finalDecision={article.finalDecision}
+        currentRound={article.reviewRounds?.length || 1}
+        completedReviewsCount={reviews.length}
+        requiredReviewsCount={2}
+        statusHistory={article.statusHistory || []}
+        compact
+      />
+
       {article.doubleBlindNotice && (
-        <Alert tone="warning" title={fa ? 'محرمانگی داوری دوسوکور (Double-Blind)' : 'Double-Blind Confidentiality'}>
+        <Alert tone="warning" title={fa ? 'محرمانگی داوری دوسوکور' : 'Double-Blind Confidentiality'}>
           {fa
             ? 'مشخصات نویسندگان مخفی شده است. در صورت مشاهده نام نویسنده در متن فایل، به دبیر علمی گزارش دهید.'
             : article.doubleBlindNotice}

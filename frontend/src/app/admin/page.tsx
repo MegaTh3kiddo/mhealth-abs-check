@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { ExternalLink, Trash2, UserCog, UserPlus } from 'lucide-react';
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { labelStatus } from '@/i18n/dictionaries';
@@ -20,9 +21,19 @@ const REMINDER_EVENTS = [
   { key: 'DECISION_PENDING', labelFa: 'تأخیر در ثبت تصمیم نهایی دبیر', labelEn: 'Editorial Decision Pending', defaultDays: 3 },
 ];
 
-export default function AdminPage() {
+const VALID_TABS: TabKey[] = ['users', 'rbac', 'tenants', 'forms', 'automations', 'templates', 'reports', 'system'];
+
+function AdminPageContent() {
   const { activeTenantId, tenants, hasPermission, refreshMe, lang } = useAuth();
-  const [tab, setTab] = useState<TabKey>('users');
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get('tab') as TabKey | null;
+  const [tab, setTab] = useState<TabKey>(urlTab && VALID_TABS.includes(urlTab) ? urlTab : 'users');
+
+  useEffect(() => {
+    if (urlTab && VALID_TABS.includes(urlTab)) {
+      setTab(urlTab);
+    }
+  }, [urlTab]);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
@@ -219,6 +230,17 @@ export default function AdminPage() {
         activeKey={tab}
         onChange={(k) => setTab(k as TabKey)}
       />
+
+      <div className="rounded-lg border border-border bg-surface-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
+        {tab === 'users' && (fa ? 'در این بخش می‌توانید حساب پژوهشگران، داوران و دبیران را ایجاد کرده و نقش هر کاربر را مدیریت کنید.' : 'Create researcher, reviewer, and editor accounts and manage their role assignments.')}
+        {tab === 'rbac' && (fa ? 'ماتریس کنترل دسترسی مبتنی بر نقش (RBAC): مجوزهای دقیق هر نقش را برای مشاهده، داوری، تخصیص و تصمیم‌گیری علمی تنظیم کنید.' : 'Role-Based Access Control matrix: configure granular permissions per role.')}
+        {tab === 'tenants' && (fa ? 'مدیریت دوره‌های همایش و محورهای علمی: حالت داوری (دوسوکور/تک‌سوکور)، مهلت پیش‌فرض داوری و محورهای موضوعی را پیکربندی کنید.' : 'Configure conference editions, blind review mode, default review deadlines, and scientific tracks.')}
+        {tab === 'forms' && (fa ? 'فرم‌های رسمی داوری علمی و ورود گروهی مقالات از اکسل: معیارها و سقف امتیازهای ارزیابی را تنظیم یا دسته‌ای وارد کنید.' : 'Configure official peer-review scoring forms and batch-import manuscripts from Excel.')}
+        {tab === 'automations' && (fa ? 'یادآورهای خودکار مهلت داوری و گزارش اسکن امنیتی فایل‌های بارگذاری‌شده.' : 'Configure automated review deadline reminders and inspect file security scan logs.')}
+        {tab === 'templates' && (fa ? 'ویرایش قالب پیام‌ها و ایمیل‌های اطلاع‌رسانی خودکار سامانه.' : 'Customize automated notification and email templates.')}
+        {tab === 'reports' && (fa ? 'خروجی اکسل/CSV، گزارش‌های آماری وضعیت مقالات و تاریخچه ممیزی فعالیت‌های سامانه.' : 'Export Excel/CSV reports, view pipeline analytics, and inspect system audit logs.')}
+        {tab === 'system' && (fa ? 'پارامترهای سراسری پیکربندی سامانه و وضعیت نگهداری.' : 'Global system configuration parameters and maintenance controls.')}
+      </div>
 
       {msg && <Alert tone="success">{msg}</Alert>}
       {err && <Alert tone="error">{err}</Alert>}
@@ -1183,5 +1205,13 @@ export default function AdminPage() {
         </Card>
       )}
     </PageContainer>
+  );
+}
+
+export default function AdminPage() {
+  return (
+    <Suspense fallback={<PageContainer className="py-10 text-sm text-muted-foreground">Loading...</PageContainer>}>
+      <AdminPageContent />
+    </Suspense>
   );
 }
