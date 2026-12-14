@@ -9,6 +9,8 @@ import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import {
   Alert,
+  Badge,
+  BulkActionBar,
   Button,
   Card,
   CardContent,
@@ -17,12 +19,17 @@ import {
   ConfirmationDialog,
   DataColumn,
   DataTable,
+  Drawer,
   FloatingActionBar,
+  FormField,
   Input,
+  KeyValueList,
+  PageContainer,
   PageHeader,
   Select,
   StatCard,
   StatusBadge,
+  Textarea,
   useToast,
 } from '@/design-system';
 
@@ -43,6 +50,10 @@ export default function DecisionCenterPage() {
   const [bulkRationale, setBulkRationale] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submittingBulk, setSubmittingBulk] = useState(false);
+  const [activeRow, setActiveRow] = useState<any | null>(null);
+  const [drawerDecision, setDrawerDecision] = useState('ACCEPT_ORAL');
+  const [drawerRationale, setDrawerRationale] = useState('');
+  const [savingDrawer, setSavingDrawer] = useState(false);
 
   const load = async () => {
     if (!activeTenantId || !hasPermission('article:view_all')) return;
@@ -88,9 +99,9 @@ export default function DecisionCenterPage() {
       sortable: true,
       sortValue: (r) => r.trackingCode,
       render: (r) => (
-        <Link href={`/articles/${r.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 ds-code font-medium text-primary hover:underline">
+        <Link href={`/articles/${r.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 whitespace-nowrap ds-code font-medium text-primary hover:underline">
           <span>{r.trackingCode}</span>
-          <ExternalLink className="h-3 w-3" />
+          <ExternalLink className="h-3 w-3 shrink-0" />
         </Link>
       ),
     },
@@ -100,7 +111,7 @@ export default function DecisionCenterPage() {
       sortable: true,
       sortValue: (r) => r.titleFa || r.title || '',
       render: (r) => (
-        <Link href={`/articles/${r.id}`} className="block max-w-sm truncate font-medium text-foreground hover:text-primary">
+        <Link href={`/articles/${r.id}`} dir="auto" className="block max-w-[220px] truncate font-medium text-foreground hover:text-primary">
           {r.titleFa || r.title}
         </Link>
       ),
@@ -152,6 +163,26 @@ export default function DecisionCenterPage() {
       header: fa ? 'تصمیم کمیته' : 'Decision',
       render: (r) => <StatusBadge status={r.committeeDecision} label={labelDecision(r.committeeDecision, lang)} />,
     },
+    {
+      key: 'inspect',
+      header: fa ? 'جزئیات' : 'Inspect',
+      align: 'end',
+      render: (r) => (
+          <Button
+            size="xs"
+            variant="outline"
+            className="whitespace-nowrap"
+            onClick={(e) => {
+              e.stopPropagation();
+              setActiveRow(r);
+              setDrawerDecision(r.committeeDecision || 'ACCEPT_ORAL');
+              setDrawerRationale('');
+            }}
+          >
+            {fa ? 'بررسی' : 'Inspect'}
+          </Button>
+      ),
+    },
   ];
 
   const confirmBulk = async () => {
@@ -181,7 +212,7 @@ export default function DecisionCenterPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <PageContainer className="space-y-5">
       <PageHeader
         title={fa ? 'مرکز رتبه‌بندی و تصمیم‌گیری کمیته علمی' : 'Scientific Committee Decision & Ranking Center'}
         description={
@@ -215,26 +246,40 @@ export default function DecisionCenterPage() {
             <CardTitle>{fa ? 'توزیع نمرات نرمال‌شده مقالات' : 'Normalized Score Distribution'}</CardTitle>
           </CardHeader>
           <CardContent className="h-52">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={[
-                  { range: '0–49', count: filtered.filter((r) => (r.normalizedScoreAvg || 0) < 50).length },
-                  { range: '50–69', count: filtered.filter((r) => (r.normalizedScoreAvg || 0) >= 50 && (r.normalizedScoreAvg || 0) < 70).length },
-                  { range: '70–84', count: filtered.filter((r) => (r.normalizedScoreAvg || 0) >= 70 && (r.normalizedScoreAvg || 0) < 85).length },
-                  { range: '85–100', count: filtered.filter((r) => (r.normalizedScoreAvg || 0) >= 85).length },
-                ]}
-                margin={{ top: 6, right: 8, left: 0, bottom: 4 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--chart-grid))" vertical={false} />
-                <XAxis dataKey="range" tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ backgroundColor: 'hsl(var(--surface))', borderColor: 'hsl(var(--border))', borderRadius: '8px', fontSize: '12px' }} />
-                <Bar name={fa ? 'تعداد مقاله' : 'Articles'} dataKey="count" fill="hsl(var(--chart-1))" radius={[4, 4, 0, 0]} maxBarSize={48} />
-              </BarChart>
-            </ResponsiveContainer>
+            <div dir="ltr" className="h-full w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={[
+                    { range: '0–49', count: filtered.filter((r) => (r.normalizedScoreAvg || 0) < 50).length },
+                    { range: '50–69', count: filtered.filter((r) => (r.normalizedScoreAvg || 0) >= 50 && (r.normalizedScoreAvg || 0) < 70).length },
+                    { range: '70–84', count: filtered.filter((r) => (r.normalizedScoreAvg || 0) >= 70 && (r.normalizedScoreAvg || 0) < 85).length },
+                    { range: '85–100', count: filtered.filter((r) => (r.normalizedScoreAvg || 0) >= 85).length },
+                  ]}
+                  margin={{ top: 6, right: 8, left: -12, bottom: 4 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--chart-grid))" vertical={false} />
+                  <XAxis dataKey="range" tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={{ backgroundColor: 'hsl(var(--surface))', borderColor: 'hsl(var(--border))', borderRadius: '8px', fontSize: '12px' }} />
+                  <Bar name={fa ? 'تعداد مقاله' : 'Articles'} dataKey="count" fill="hsl(var(--chart-1))" radius={[4, 4, 0, 0]} maxBarSize={48} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </CardContent>
         </Card>
       )}
+
+      <BulkActionBar
+        count={hasPermission('article:decide') ? selectedIds.length : 0}
+        label={fa ? `${selectedIds.length} مقاله انتخاب‌شده` : `${selectedIds.length} selected`}
+        onClear={() => setSelectedIds([])}
+        clearLabel={fa ? 'لغو انتخاب' : 'Clear'}
+        actions={
+          <Button size="xs" onClick={() => setConfirmOpen(true)}>
+            {fa ? 'ثبت تصمیم گروهی' : 'Apply Bulk Decision'}
+          </Button>
+        }
+      />
 
       <DataTable
         data={filtered}
@@ -247,6 +292,13 @@ export default function DecisionCenterPage() {
         selectedKeys={selectedIds}
         onSelectionChange={setSelectedIds}
         density="compact"
+        enableColumnToggle
+        columnToggleLabel={fa ? 'ستون‌ها' : 'Columns'}
+        onRowClick={(r) => {
+          setActiveRow(r);
+          setDrawerDecision(r.committeeDecision || 'ACCEPT_ORAL');
+          setDrawerRationale('');
+        }}
         emptyTitle={fa ? 'مقاله‌ای یافت نشد' : 'No matching records'}
         toolbar={
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -323,6 +375,111 @@ export default function DecisionCenterPage() {
         confirmLabel={fa ? 'ثبت نهایی' : 'Confirm'}
         cancelLabel={fa ? 'انصراف' : 'Cancel'}
       />
-    </div>
+
+      <Drawer
+        open={Boolean(activeRow)}
+        onClose={() => setActiveRow(null)}
+        title={activeRow ? `${activeRow.trackingCode} — ${activeRow.titleFa || activeRow.title}` : ''}
+        description={activeRow?.studyType}
+      >
+        {activeRow && (
+          <div className="space-y-5">
+            <KeyValueList
+              columns={2}
+              items={[
+                { label: fa ? 'نمره نرمال (۱۰۰)' : 'Normalized (100)', value: <span className="font-bold tabular-nums text-primary">{activeRow.normalizedScoreAvg}</span> },
+                { label: fa ? 'میانگین خام' : 'Raw Avg', value: <span className="tabular-nums">{activeRow.rawScoreAvg}</span> },
+                { label: fa ? 'تعداد داوری' : 'Reviews', value: <span className="tabular-nums">{activeRow.completedReviewsCount} / {activeRow.assignedReviewersCount}</span> },
+                { label: fa ? 'اختلاف نظر' : 'Disagreement', value: <span className="tabular-nums">{activeRow.stats?.disagreement ?? 0}</span> },
+              ]}
+            />
+
+            {(activeRow.stats?.disagreement ?? 0) >= 15 && (
+              <Alert tone="warning" title={fa ? 'اختلاف نمره بالا بین داوران' : 'High Reviewer Disagreement'}>
+                {fa ? 'توصیه می‌شود پیش از ثبت تصمیم نهایی، جزئیات نظرات داوران و داوری سوم بررسی شود.' : 'Inspect individual reviewer comments and tie-breaker status before deciding.'}
+              </Alert>
+            )}
+
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-foreground">{fa ? 'خلاصه نمرات و پیشنهادهای داوران' : 'Individual Reviewer Assessments'}</div>
+              {(activeRow.recommendations || []).length > 0 ? (
+                <div className="divide-y divide-border rounded-lg border border-border">
+                  {(activeRow.recommendations || []).map((rec: string, idx: number) => {
+                    const normScore = activeRow.stats?.scores?.[idx];
+                    const revName = activeRow.assignedReviewers?.[idx] || (fa ? `داور ${idx + 1}` : `Reviewer ${idx + 1}`);
+                    return (
+                      <div key={idx} className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
+                        <div>
+                          <span className="font-semibold text-foreground">{revName}</span>
+                          <div className="mt-0.5 text-[11px] text-muted-foreground">{labelDecision(rec, lang)}</div>
+                        </div>
+                        <Badge tone="info" className="tabular-nums">
+                          {typeof normScore === 'number' ? `${normScore}%` : '—'}
+                        </Badge>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">{fa ? 'داوری ثبت‌شده‌ای برای نمایش وجود ندارد.' : 'No completed reviews recorded yet.'}</p>
+              )}
+            </div>
+
+            {hasPermission('article:decide') && (
+              <div className="space-y-3 border-t border-border pt-4">
+                <FormField label={fa ? 'تصمیم نهایی کمیته علمی' : 'Final Committee Decision'}>
+                  <Select value={drawerDecision} onChange={(e) => setDrawerDecision(e.target.value)}>
+                    <option value="PENDING_COMMITTEE">{labelDecision('PENDING_COMMITTEE', lang)}</option>
+                    <option value="ACCEPT_ORAL">{labelDecision('ACCEPT_ORAL', lang)}</option>
+                    <option value="ACCEPT_POSTER">{labelDecision('ACCEPT_POSTER', lang)}</option>
+                    <option value="ACCEPT_WITH_REVISION">{labelDecision('ACCEPT_WITH_REVISION', lang)}</option>
+                    <option value="REJECT">{labelDecision('REJECT', lang)}</option>
+                  </Select>
+                </FormField>
+                <FormField label={fa ? 'استدلال کمیته علمی' : 'Committee Rationale'}>
+                  <Textarea
+                    rows={3}
+                    placeholder={fa ? 'توضیحات تصمیم کمیته...' : 'Scientific committee rationale...'}
+                    value={drawerRationale}
+                    onChange={(e) => setDrawerRationale(e.target.value)}
+                  />
+                </FormField>
+                <div className="flex items-center justify-between gap-2">
+                  <Link href={`/articles/${activeRow.id}`} className="text-xs font-medium text-primary hover:underline">
+                    {fa ? 'باز کردن پرونده کامل مقاله' : 'Open Full Article Dossier'}
+                  </Link>
+                  <Button
+                    size="sm"
+                    loading={savingDrawer}
+                    onClick={async () => {
+                      setSavingDrawer(true);
+                      try {
+                        await apiFetch('/reviews/decision-center/bulk-decision', {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            articleIds: [activeRow.id],
+                            decision: drawerDecision,
+                            rationale: drawerRationale || 'Scientific committee decision',
+                          }),
+                        });
+                        toast({ tone: 'success', title: fa ? 'تصمیم کمیته ثبت شد' : 'Committee decision saved' });
+                        setActiveRow(null);
+                        await load();
+                      } catch (e: any) {
+                        toast({ tone: 'error', title: e.message || 'Failed to save decision' });
+                      } finally {
+                        setSavingDrawer(false);
+                      }
+                    }}
+                  >
+                    {fa ? 'ثبت تصمیم' : 'Save Decision'}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </Drawer>
+    </PageContainer>
   );
 }

@@ -8,14 +8,16 @@ import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { formatDate } from '@/lib/date';
 import {
+  BulkActionBar,
   Button,
   DataColumn,
   DataTable,
-  FloatingActionBar,
+  FilterToolbar,
   FormField,
   IconButton,
   Input,
   Modal,
+  PageContainer,
   PageHeader,
   Pagination,
   SearchInput,
@@ -42,6 +44,7 @@ export default function ArticlesListPage() {
 
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
+  const [density, setDensity] = useState<'comfortable' | 'compact'>('comfortable');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -141,7 +144,7 @@ export default function ArticlesListPage() {
       sortable: true,
       sortValue: (a) => a.trackingCode,
       render: (a) => (
-        <Link href={`/articles/${a.id}`} className="ds-code font-medium text-primary hover:underline">
+        <Link href={`/articles/${a.id}`} className="whitespace-nowrap ds-code font-medium text-primary hover:underline">
           {a.trackingCode}
         </Link>
       ),
@@ -152,7 +155,7 @@ export default function ArticlesListPage() {
       sortable: true,
       sortValue: (a) => a.titleFa || a.title || '',
       render: (a) => (
-        <Link href={`/articles/${a.id}`} className="block max-w-md truncate font-medium text-foreground hover:text-primary">
+        <Link href={`/articles/${a.id}`} dir="auto" className="block max-w-md truncate font-medium text-foreground hover:text-primary">
           {fa ? a.titleFa || a.title : a.title}
         </Link>
       ),
@@ -198,42 +201,30 @@ export default function ArticlesListPage() {
           >
             <ExternalLink className="h-3.5 w-3.5" />
           </Link>
-          <FloatingActionBar
-        open={selectedIds.length > 0}
-        countLabel={fa ? `${selectedIds.length} مقاله انتخاب‌شده` : `${selectedIds.length} selected`}
-        onClear={() => setSelectedIds([])}
-        clearLabel={fa ? 'لغو انتخاب' : 'Clear'}
-      >
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            const chosen = data.items.filter((a) => selectedIds.includes(a.id));
-            const csv = [
-              'TrackingCode,Title,StudyType,Status',
-              ...chosen.map((a) => `"${a.trackingCode}","${(a.titleFa || a.title || '').replace(/"/g, '""')}","${a.articleType}","${a.status}"`),
-            ].join('\n');
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const el = document.createElement('a');
-            el.href = url;
-            el.download = 'selected-articles.csv';
-            el.click();
-            URL.revokeObjectURL(url);
-          }}
-        >
-          {fa ? 'خروجی CSV موارد انتخاب‌شده' : 'Export Selected CSV'}
-        </Button>
-      </FloatingActionBar>
-    </div>
+        </div>
       ),
     },
   ];
 
   const totalPages = Math.max(1, Math.ceil(data.total / (data.limit || 15)));
 
+  const exportSelectedCsv = () => {
+    const chosen = data.items.filter((a) => selectedIds.includes(a.id));
+    const csv = [
+      'TrackingCode,Title,StudyType,Status',
+      ...chosen.map((a) => `"${a.trackingCode}","${(a.titleFa || a.title || '').replace(/"/g, '""')}","${a.articleType}","${a.status}"`),
+    ].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const el = document.createElement('a');
+    el.href = url;
+    el.download = 'selected-articles.csv';
+    el.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
-    <div className="space-y-4">
+    <PageContainer className="space-y-4">
       <PageHeader
         title={t.nav.articles}
         description={fa ? 'فهرست، جستجو، ویرایش و پیگیری وضعیت مقالات ارسالی در دوره فعال' : 'Browse, search, edit, and track submitted manuscripts'}
@@ -257,34 +248,7 @@ export default function ArticlesListPage() {
                   {t.nav.submit}
                 </Button>
               </Link>
-              <FloatingActionBar
-        open={selectedIds.length > 0}
-        countLabel={fa ? `${selectedIds.length} مقاله انتخاب‌شده` : `${selectedIds.length} selected`}
-        onClear={() => setSelectedIds([])}
-        clearLabel={fa ? 'لغو انتخاب' : 'Clear'}
-      >
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            const chosen = data.items.filter((a) => selectedIds.includes(a.id));
-            const csv = [
-              'TrackingCode,Title,StudyType,Status',
-              ...chosen.map((a) => `"${a.trackingCode}","${(a.titleFa || a.title || '').replace(/"/g, '""')}","${a.articleType}","${a.status}"`),
-            ].join('\n');
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const el = document.createElement('a');
-            el.href = url;
-            el.download = 'selected-articles.csv';
-            el.click();
-            URL.revokeObjectURL(url);
-          }}
-        >
-          {fa ? 'خروجی CSV موارد انتخاب‌شده' : 'Export Selected CSV'}
-        </Button>
-      </FloatingActionBar>
-    </div>
+            </div>
           )
         }
       />
@@ -298,6 +262,18 @@ export default function ArticlesListPage() {
         }}
       />
 
+      <BulkActionBar
+        count={selectedIds.length}
+        label={fa ? `${selectedIds.length} مقاله انتخاب‌شده` : `${selectedIds.length} selected`}
+        onClear={() => setSelectedIds([])}
+        clearLabel={fa ? 'لغو انتخاب' : 'Clear'}
+        actions={
+          <Button size="xs" variant="outline" onClick={exportSelectedCsv}>
+            {fa ? 'خروجی CSV' : 'Export CSV'}
+          </Button>
+        }
+      />
+
       <DataTable
         data={data.items}
         columns={columns}
@@ -308,66 +284,56 @@ export default function ArticlesListPage() {
         selectable
         selectedKeys={selectedIds}
         onSelectionChange={setSelectedIds}
+        density={density}
+        enableColumnToggle
+        columnToggleLabel={fa ? 'ستون‌ها' : 'Columns'}
         emptyTitle={t.common.noData}
         emptyDescription={fa ? 'مقاله‌ای با این فیلتر یافت نشد.' : 'No articles match the current filters.'}
         toolbar={
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <SearchInput
-              placeholder={t.common.search}
-              value={search}
-              onChange={(e) => {
-                setPage(1);
-                setSearch(e.target.value);
-              }}
-              onClear={() => {
-                setPage(1);
-                setSearch('');
-              }}
-              className="w-full sm:w-72"
-            />
-            <Select
-              value={status}
-              onChange={(e) => {
-                setPage(1);
-                setStatus(e.target.value);
-              }}
-              className="w-full sm:w-52"
-            >
-              <option value="">{t.common.allStatuses}</option>
-              {ALL_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {labelStatus(s, lang)}
-                </option>
-              ))}
-            </Select>
-            <FloatingActionBar
-        open={selectedIds.length > 0}
-        countLabel={fa ? `${selectedIds.length} مقاله انتخاب‌شده` : `${selectedIds.length} selected`}
-        onClear={() => setSelectedIds([])}
-        clearLabel={fa ? 'لغو انتخاب' : 'Clear'}
-      >
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            const chosen = data.items.filter((a) => selectedIds.includes(a.id));
-            const csv = [
-              'TrackingCode,Title,StudyType,Status',
-              ...chosen.map((a) => `"${a.trackingCode}","${(a.titleFa || a.title || '').replace(/"/g, '""')}","${a.articleType}","${a.status}"`),
-            ].join('\n');
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const el = document.createElement('a');
-            el.href = url;
-            el.download = 'selected-articles.csv';
-            el.click();
-            URL.revokeObjectURL(url);
-          }}
-        >
-          {fa ? 'خروجی CSV موارد انتخاب‌شده' : 'Export Selected CSV'}
-        </Button>
-      </FloatingActionBar>
-    </div>
+          <FilterToolbar
+            search={
+              <SearchInput
+                placeholder={t.common.search}
+                value={search}
+                onChange={(e) => {
+                  setPage(1);
+                  setSearch(e.target.value);
+                }}
+                onClear={() => {
+                  setPage(1);
+                  setSearch('');
+                }}
+                className="w-full sm:w-72"
+              />
+            }
+            filters={
+              <Select
+                aria-label={t.common.allStatuses}
+                value={status}
+                onChange={(e) => {
+                  setPage(1);
+                  setStatus(e.target.value);
+                }}
+                className="w-full sm:w-48"
+              >
+                <option value="">{t.common.allStatuses}</option>
+                {ALL_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {labelStatus(s, lang)}
+                  </option>
+                ))}
+              </Select>
+            }
+            actions={
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => setDensity((d) => (d === 'comfortable' ? 'compact' : 'comfortable'))}
+              >
+                {density === 'comfortable' ? (fa ? 'نمای فشرده' : 'Compact') : fa ? 'نمای استاندارد' : 'Comfortable'}
+              </Button>
+            }
+          />
         }
         pagination={
           <Pagination
@@ -426,62 +392,8 @@ export default function ArticlesListPage() {
           <FormField label={fa ? 'متن چکیده' : 'Abstract'} required>
             <Textarea rows={5} value={formState.abstract} onChange={(e) => setFormState({ ...formState, abstract: e.target.value })} />
           </FormField>
-          <FloatingActionBar
-        open={selectedIds.length > 0}
-        countLabel={fa ? `${selectedIds.length} مقاله انتخاب‌شده` : `${selectedIds.length} selected`}
-        onClear={() => setSelectedIds([])}
-        clearLabel={fa ? 'لغو انتخاب' : 'Clear'}
-      >
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            const chosen = data.items.filter((a) => selectedIds.includes(a.id));
-            const csv = [
-              'TrackingCode,Title,StudyType,Status',
-              ...chosen.map((a) => `"${a.trackingCode}","${(a.titleFa || a.title || '').replace(/"/g, '""')}","${a.articleType}","${a.status}"`),
-            ].join('\n');
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const el = document.createElement('a');
-            el.href = url;
-            el.download = 'selected-articles.csv';
-            el.click();
-            URL.revokeObjectURL(url);
-          }}
-        >
-          {fa ? 'خروجی CSV موارد انتخاب‌شده' : 'Export Selected CSV'}
-        </Button>
-      </FloatingActionBar>
-    </div>
+        </div>
       </Modal>
-      <FloatingActionBar
-        open={selectedIds.length > 0}
-        countLabel={fa ? `${selectedIds.length} مقاله انتخاب‌شده` : `${selectedIds.length} selected`}
-        onClear={() => setSelectedIds([])}
-        clearLabel={fa ? 'لغو انتخاب' : 'Clear'}
-      >
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            const chosen = data.items.filter((a) => selectedIds.includes(a.id));
-            const csv = [
-              'TrackingCode,Title,StudyType,Status',
-              ...chosen.map((a) => `"${a.trackingCode}","${(a.titleFa || a.title || '').replace(/"/g, '""')}","${a.articleType}","${a.status}"`),
-            ].join('\n');
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const el = document.createElement('a');
-            el.href = url;
-            el.download = 'selected-articles.csv';
-            el.click();
-            URL.revokeObjectURL(url);
-          }}
-        >
-          {fa ? 'خروجی CSV موارد انتخاب‌شده' : 'Export Selected CSV'}
-        </Button>
-      </FloatingActionBar>
-    </div>
+    </PageContainer>
   );
 }

@@ -19,6 +19,7 @@ import {
   ErrorState,
   KeyValueList,
   LoadingState,
+  PageContainer,
   PageHeader,
   Select,
   StatusBadge,
@@ -124,7 +125,7 @@ export default function ArticleDetailPage() {
   ];
 
   return (
-    <div className="space-y-5">
+    <PageContainer className="space-y-5">
       <PageHeader
         breadcrumbs={[
           { label: fa ? 'داشبورد' : 'Dashboard', href: '/' },
@@ -193,7 +194,7 @@ export default function ArticleDetailPage() {
               <CardTitle>{fa ? 'چکیده مقاله' : 'Abstract'}</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{article.abstract}</p>
+              <p dir="auto" className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{article.abstract}</p>
             </CardContent>
           </Card>
         </div>
@@ -446,6 +447,6 @@ export default function ArticleDetailPage() {
           </CardContent>
         </Card>
       )}
-    </div>
+    </PageContainer>
   );
 }

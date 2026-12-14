@@ -4,7 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { Badge, Button, Card, CardContent, Input, PageHeader, Select, Stepper, Textarea } from '@/components/ui';
+import { Badge, Button, Card, CardContent, Input, PageContainer,
+  PageHeader, Select, Stepper, Textarea } from '@/components/ui';
 
 export default function SubmitArticlePage() {
   const { activeTenantId, user, lang } = useAuth();

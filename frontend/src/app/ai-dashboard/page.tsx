@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch, getApiBaseUrl, getStoredTokens } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { Alert, Badge, Button, Card, CardContent, CardHeader, Input, PageHeader, Select } from '@/components/ui';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, Input, PageContainer,
+  PageHeader, Select } from '@/components/ui';
 import { ExcelImportWizard } from '@/components/ExcelImportWizard';
 
 export default function AiDashboardPage() {
@@ -146,7 +147,7 @@ export default function AiDashboardPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <PageContainer className="space-y-6">
       <PageHeader
         title={fa ? 'داشبورد ارزیابی هوش مصنوعی MHealth' : 'MHealth AI Evaluation Dashboard'}
         description={fa ? 'تنظیم کلید رمزنگاری‌شده، اولویت AI (دست اول/دوم/بدون AI)، ورود مستقیم اکسل و ارزیابی جریانی بر اساس چک‌لیست رسمی' : 'Configure encrypted API keys, AI precedence, Excel import, and streaming rubric evaluation.'}
@@ -331,6 +332,6 @@ export default function AiDashboardPage() {
           )}
         </div>
       </div>
-    </div>
+    </PageContainer>
   );
 }

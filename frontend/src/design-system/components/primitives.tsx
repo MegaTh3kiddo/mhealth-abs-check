@@ -53,7 +53,7 @@ export function CardFooter({ className, ...props }: React.HTMLAttributes<HTMLDiv
  * Buttons
  * ============================================================ */
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
-export type ButtonSize = 'sm' | 'md' | 'lg';
+export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg';
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary: 'bg-primary text-primary-foreground hover:bg-primary-hover shadow-xs',
@@ -64,6 +64,7 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
+  xs: 'h-7 px-2 text-xs gap-1 rounded-md',
   sm: 'h-control-sm px-2.5 text-xs gap-1.5 rounded-md',
   md: 'h-control-md px-3.5 text-sm gap-2 rounded-md',
   lg: 'h-control-lg px-4 text-sm gap-2 rounded-lg',
@@ -121,6 +122,7 @@ export function IconButton({
   ...props
 }: IconButtonProps) {
   const iconSizes: Record<ButtonSize, string> = {
+    xs: 'h-7 w-7 rounded-md',
     sm: 'h-8 w-8 rounded-md',
     md: 'h-9 w-9 rounded-md',
     lg: 'h-10 w-10 rounded-lg',

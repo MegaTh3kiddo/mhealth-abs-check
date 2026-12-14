@@ -97,7 +97,7 @@ export default function LoginPage() {
               <ShieldCheck className="h-4 w-4" />
               <span className="text-xs font-semibold">{fa ? 'احراز هویت امن' : 'Secure Academic Sign-In'}</span>
             </div>
-            <CardTitle className="text-lg">{t.auth.loginTitle}</CardTitle>
+            <h1 className="text-xl font-bold tracking-tight text-foreground">{t.auth.loginTitle}</h1>
             <p className="text-xs text-muted-foreground">{t.appName}</p>
           </CardHeader>
 

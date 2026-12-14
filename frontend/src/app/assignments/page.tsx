@@ -19,6 +19,7 @@ import {
   FloatingActionBar,
   Input,
   LoadingState,
+  PageContainer,
   PageHeader,
   SearchInput,
   StatusBadge,
@@ -114,7 +115,7 @@ export default function AssignmentsPage() {
   if (err) return <ErrorState title={err} onRetry={() => void load()} />;
 
   return (
-    <div className="space-y-5">
+    <PageContainer className="space-y-5">
       <PageHeader
         title={fa ? 'تخصیص داوران و ماتریس بار کاری' : 'Reviewer Assignment & Workload Matrix'}
         description={
@@ -281,6 +282,6 @@ export default function AssignmentsPage() {
           {fa ? 'تخصیص و ارسال دعوت‌نامه' : 'Assign & Invite'}
         </Button>
       </FloatingActionBar>
-    </div>
+    </PageContainer>
   );
 }

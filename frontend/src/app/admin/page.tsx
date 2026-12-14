@@ -8,7 +8,8 @@ import { labelStatus } from '@/i18n/dictionaries';
 import { apiFetch, getApiBaseUrl, getStoredTokens } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { ExcelImportWizard } from '@/components/ExcelImportWizard';
-import { Alert, Badge, Button, Card, CardContent, CardHeader, FloatingActionBar, FormField, Input, Modal, PageHeader, SearchInput, Select, StatusBadge, Switch, Tabs, Textarea } from '@/components/ui';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, FloatingActionBar, FormField, Input, Modal, PageContainer,
+  PageHeader, SearchInput, Select, StatusBadge, Switch, Tabs, Textarea } from '@/components/ui';
 
 type TabKey = 'users' | 'rbac' | 'tenants' | 'forms' | 'automations' | 'templates' | 'reports' | 'system';
 
@@ -203,7 +204,7 @@ export default function AdminPage() {
   ];
 
   return (
-    <div className="space-y-5">
+    <PageContainer className="space-y-5">
       <PageHeader
         title={fa ? 'پنل مدیریت و پیکربندی سامانه' : 'Administration & System Configuration'}
         description={
@@ -289,19 +290,31 @@ export default function AdminPage() {
               <CardHeader>
                 <h2 className="text-sm font-bold">{fa ? 'توزیع نقش‌های کاربران' : 'User Role Distribution'}</h2>
               </CardHeader>
-              <CardContent className="h-60">
+              <CardContent className="flex h-64 flex-col justify-between">
                 {roleChartData.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie data={roleChartData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={42} outerRadius={70} paddingAngle={3}>
-                        {roleChartData.map((_, idx) => (
-                          <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip contentStyle={{ backgroundColor: 'hsl(var(--surface))', borderColor: 'hsl(var(--border))', borderRadius: '8px', fontSize: '12px' }} />
-                      <Legend wrapperStyle={{ fontSize: '11px' }} />
-                    </PieChart>
-                  </ResponsiveContainer>
+                  <>
+                    <div dir="ltr" className="min-h-0 flex-1">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie data={roleChartData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={40} outerRadius={68} paddingAngle={3} isAnimationActive={false}>
+                            {roleChartData.map((_, idx) => (
+                              <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+                            ))}
+                          </Pie>
+                          <Tooltip contentStyle={{ backgroundColor: 'hsl(var(--surface))', borderColor: 'hsl(var(--border))', borderRadius: '8px', fontSize: '12px' }} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <ul className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-2 text-[11px] text-muted-foreground">
+                      {roleChartData.map((r, idx) => (
+                        <li key={idx} className="inline-flex items-center gap-1">
+                          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }} />
+                          <span>{r.name}</span>
+                          <span className="font-semibold tabular-nums text-foreground">({r.value})</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
                 ) : (
                   <p className="py-12 text-center text-xs text-muted-foreground">{fa ? 'داده‌ای نیست' : 'No data'}</p>
                 )}
@@ -381,13 +394,13 @@ export default function AdminPage() {
                           <Badge tone={u.isActive ? 'success' : 'danger'}>{u.isActive ? (fa ? 'فعال' : 'Active') : (fa ? 'غیرفعال' : 'Inactive')}</Badge>
                         </td>
                         <td className="flex flex-wrap items-center gap-1.5 py-2.5">
-                          <Button size="sm" variant="primary" onClick={() => void openUserInspector(u)}>
+                          <Button size="sm" variant="outline" onClick={() => void openUserInspector(u)}>
                             <UserCog className="h-3.5 w-3.5" />
                             {fa ? 'پرونده و ویرایش' : 'Inspect / Edit'}
                           </Button>
                           <Button
                             size="sm"
-                            variant="outline"
+                            variant="ghost"
                             onClick={async () => {
                               await apiFetch(`/users/${u.id}/status`, {
                                 method: 'PATCH',
@@ -1169,6 +1182,6 @@ export default function AdminPage() {
           </CardContent>
         </Card>
       )}
-    </div>
+    </PageContainer>
   );
 }

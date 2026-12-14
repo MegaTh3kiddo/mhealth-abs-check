@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { Alert, Badge, Button, Card, CardContent, CardHeader, Input, PageHeader, Select, Textarea } from '@/components/ui';
+import { Alert, Badge, Button, Card, CardContent, CardHeader, Input, PageContainer,
+  PageHeader, Select, Textarea } from '@/components/ui';
 
 export default function TranslatorWorkspacePage() {
   const { activeTenantId, lang } = useAuth();
@@ -82,7 +83,7 @@ export default function TranslatorWorkspacePage() {
   };
 
   return (
-    <div className="space-y-6">
+    <PageContainer className="space-y-6">
       <PageHeader
         title={fa ? 'میز کار مترجم و بررسی اولیه' : 'Translator & First-Pass Workspace'}
         description={fa ? 'بررسی فیلدهای مجاز مرحله، ثبت ترجمه و نمره اولیه و مشاهده خلاصه مراحل پیشین طبق سیاست محرمانگی' : 'Inspect stage-permitted fields, record translations and initial scores under blind policy.'}
@@ -306,6 +307,6 @@ export default function TranslatorWorkspacePage() {
           </Card>
         )}
       </div>
-    </div>
+    </PageContainer>
   );
 }

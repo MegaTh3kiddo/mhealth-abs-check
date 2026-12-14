@@ -69,8 +69,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<Array<{ id: string; title: string; titleFa?: string; message?: string; isRead: boolean; createdAt: string }>>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const notifMenuRef = useRef<HTMLDivElement>(null);
 
   const isPublicAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/register');
 
@@ -83,17 +86,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setMobileOpen(false);
     setProfileMenuOpen(false);
+    setNotifOpen(false);
   }, [pathname]);
 
   useEffect(() => {
-    if (!profileMenuOpen) return;
+    if (!profileMenuOpen && !notifOpen) return;
     const onDocClick = (e: MouseEvent) => {
       if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
         setProfileMenuOpen(false);
       }
+      if (notifMenuRef.current && !notifMenuRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setProfileMenuOpen(false);
+      if (e.key === 'Escape') {
+        setProfileMenuOpen(false);
+        setNotifOpen(false);
+      }
     };
     document.addEventListener('mousedown', onDocClick);
     window.addEventListener('keydown', onKey);
@@ -101,12 +111,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       document.removeEventListener('mousedown', onDocClick);
       window.removeEventListener('keydown', onKey);
     };
-  }, [profileMenuOpen]);
+  }, [profileMenuOpen, notifOpen]);
 
   useEffect(() => {
     if (!user) return;
-    apiFetch<Array<{ isRead: boolean }>>('/notifications')
-      .then((list) => setUnreadCount(list.filter((n) => !n.isRead).length))
+    apiFetch<Array<{ id: string; title: string; titleFa?: string; message?: string; isRead: boolean; createdAt: string }>>('/notifications')
+      .then((list) => {
+        setNotifications(list.slice(0, 6));
+        setUnreadCount(list.filter((n) => !n.isRead).length);
+      })
       .catch(() => {});
   }, [user, pathname]);
 
@@ -346,11 +359,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onChange={(e) => setActiveTenantId(e.target.value)}
               className="h-control-sm max-w-[200px] text-xs sm:max-w-xs"
             >
-              {tenants.map((tn) => (
-                <option key={tn.id} value={tn.id}>
-                  {fa ? tn.nameFa || tn.name : tn.name} ({tn.reviewMode})
-                </option>
-              ))}
+              {tenants.map((tn) => {
+                const modeLabel = fa
+                  ? tn.reviewMode === 'DOUBLE_BLIND'
+                    ? 'دوسوکور'
+                    : tn.reviewMode === 'SINGLE_BLIND'
+                      ? 'تک‌سوکور'
+                      : 'باز'
+                  : tn.reviewMode;
+                return (
+                  <option key={tn.id} value={tn.id}>
+                    {fa ? tn.nameFa || tn.name : tn.name} ({modeLabel})
+                  </option>
+                );
+              })}
             </Select>
           </div>
 
@@ -365,21 +387,53 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Command className="h-3.5 w-3.5" />
               <span>{fa ? 'پرش سریع...' : 'Quick jump...'}</span>
-              <kbd className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-mono text-subtle-foreground">⌘K</kbd>
+              <kbd dir="ltr" className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-mono text-subtle-foreground">⌘K</kbd>
             </button>
 
-            <Link
-              href="/settings"
-              className="relative inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-muted hover:text-foreground"
-              aria-label={fa ? 'اعلان‌ها' : 'Notifications'}
-            >
-              <Bell className="h-4 w-4" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-0.5 end-0.5 rounded-full bg-danger-solid px-1.5 text-[10px] font-bold text-white tabular-nums">
-                  {unreadCount}
-                </span>
+            <div ref={notifMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((v) => !v)}
+                aria-expanded={notifOpen}
+                aria-haspopup="menu"
+                aria-label={fa ? 'اعلان‌ها' : 'Notifications'}
+                className="relative inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-muted hover:text-foreground"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 end-0.5 rounded-full bg-danger-solid px-1.5 text-[10px] font-bold text-white tabular-nums">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+              {notifOpen && (
+                <div
+                  role="menu"
+                  className="absolute end-0 z-modal mt-2 w-72 rounded-lg border border-border bg-surface p-2 text-xs shadow-lg"
+                >
+                  <div className="flex items-center justify-between border-b border-border px-2.5 py-2">
+                    <span className="font-semibold text-foreground">{fa ? 'اعلان‌های اخیر' : 'Recent Notifications'}</span>
+                    <Link href="/settings" onClick={() => setNotifOpen(false)} className="text-[11px] font-medium text-primary hover:underline">
+                      {fa ? 'تنظیمات' : 'Settings'}
+                    </Link>
+                  </div>
+                  <div className="max-h-60 divide-y divide-border/60 overflow-y-auto">
+                    {notifications.length > 0 ? (
+                      notifications.map((n) => (
+                        <div key={n.id} className={cn('px-2.5 py-2', !n.isRead && 'bg-primary-soft/40')}>
+                          <div className="font-medium text-foreground">{fa ? n.titleFa || n.title : n.title}</div>
+                          {n.message && <div className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">{n.message}</div>}
+                        </div>
+                      ))
+                    ) : (
+                      <div className="px-2.5 py-6 text-center text-muted-foreground">
+                        {fa ? 'اعلان جدیدی وجود ندارد' : 'No new notifications'}
+                      </div>
+                    )}
+                  </div>
+                </div>
               )}
-            </Link>
+            </div>
 
             <button
               type="button"

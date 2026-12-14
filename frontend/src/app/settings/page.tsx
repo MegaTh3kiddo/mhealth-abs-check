@@ -16,6 +16,7 @@ import {
   EmptyState,
   FormField,
   Input,
+  PageContainer,
   PageHeader,
   StatusBadge,
   Tabs,
@@ -60,7 +61,7 @@ export default function SettingsPage() {
   }, []);
 
   return (
-    <div className="space-y-5">
+    <PageContainer className="space-y-5">
       <PageHeader
         title={fa ? 'تنظیمات حساب، امنیت و دستگاه‌ها' : 'Account, Security & Devices'}
         description={
@@ -326,6 +327,6 @@ export default function SettingsPage() {
         confirmLabel={fa ? 'لغو نشست' : 'Revoke'}
         cancelLabel={fa ? 'انصراف' : 'Cancel'}
       />
-    </div>
+    </PageContainer>
   );
 }

@@ -32,6 +32,7 @@ import {
   Input,
   ItemPickerModal,
   Modal,
+  PageContainer,
   PageHeader,
   PickerItem,
   PickerTrigger,
@@ -230,7 +231,7 @@ export default function ReviewEventsPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <PageContainer className="space-y-5">
       <PageHeader
         title={fa ? 'رویدادهای بررسی چندمرحله‌ای و کنترل دسترسی فیلدها' : 'Multi-Stage Review Events & Field Visibility'}
         description={
@@ -773,6 +774,6 @@ export default function ReviewEventsPage() {
         cancelLabel={fa ? 'انصراف' : 'Cancel'}
         searchPlaceholder={fa ? 'جستجوی مقاله...' : 'Search article...'}
       />
-    </div>
+    </PageContainer>
   );
 }

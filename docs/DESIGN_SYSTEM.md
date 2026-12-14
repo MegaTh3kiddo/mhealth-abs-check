@@ -1,6 +1,7 @@
 # MHealth Enterprise Design System
 
-Live interactive showcase route: `/design-system` (accessible to authenticated admins/RBAC managers).
+Live interactive showcase route: `/design-system` (RBAC-protected for administrators).
+Single authoritative specification: `DESIGN.md` (paired with `PRODUCT.md`, `.interface-design/system.md`, `design-system/mhealth-peer-review/MASTER.md`, `.impeccable/config.json`, and `.gemini/rules/design-system.md`).
 
 ## 1. Architecture
 
@@ -12,24 +13,22 @@ frontend/src/
   design-system/
     utilities/cn.ts     # clsx + tailwind-merge helper
     components/
-      primitives.tsx    # Card, Button, IconButton, ButtonGroup, Input, SearchInput, Textarea, Select, Checkbox, Switch, FormField, Badge, StatusBadge, Avatar, Separator
-      feedback.tsx      # ToastProvider, useToast, Alert, Skeleton, LoadingState, EmptyState, ErrorState
+      primitives.tsx    # Card, Button (xs/sm/md/lg), IconButton, ButtonGroup, Input, SearchInput, Textarea, Select, Checkbox, Switch, FormField, Badge, StatusBadge, Avatar, Separator
+      feedback.tsx      # ToastProvider, useToast, Alert, Skeleton, LoadingState, EmptyState, ErrorState, FloatingActionBar
       overlay.tsx       # Modal, ConfirmationDialog, Drawer
-      data-display.tsx  # StatCard, KeyValueList, ProgressIndicator, ScoreIndicator, Tabs, Stepper, Pagination, DataTable
+      picker.tsx        # ItemPickerModal, PickerTrigger
+      data-display.tsx  # StatCard, KeyValueList, ProgressIndicator, ScoreIndicator, Tabs, Stepper, Pagination, DataTable (with column toggle)
+      extended.tsx      # RadioGroup, DropdownMenu, Tooltip, Timeline, FileUploader
     layouts/
       PageHeader.tsx    # Standard page header with breadcrumbs, title, status & actions
+      Layouts.tsx       # PageContainer, SectionHeader, DetailLayout, SettingsLayout, SplitWorkspace, FilterToolbar, BulkActionBar
     index.ts            # Barrel exports
   components/ui.tsx     # Consolidated re-export of @/design-system
 ```
 
-## 2. Token Layers
+## 2. Token & Bilingual Rules
 
-- **Primitive Palette**: `--p-ink-*` (deep navy/slate), `--p-teal-*` (medical teal accent), `--p-green-*`, `--p-amber-*`, `--p-red-*`, `--p-blue-*`.
-- **Semantic Tokens**: `--background`, `--foreground`, `--surface`, `--surface-elevated`, `--surface-muted`, `--surface-sunken`, `--sidebar`, `--primary`, `--secondary`, `--accent`, `--border`, `--input`, `--ring`, `--success`, `--warning`, `--danger`, `--info`, `--chart-1..6`.
-- **Theme Boot**: `layout.tsx` injects a pre-paint script reading `pr_theme` (`light`/`dark`) and `pr_lang` (`fa`/`en`) before hydration to prevent theme/direction flash.
-
-## 3. Bilingual Typography & RTL Rules
-
-- **Persian (`html[lang="fa"]`, `dir="rtl"`)**: `Vazirmatn` primary font, `line-height: 1.75`, no Latin letter-spacing.
-- **English (`html[lang="en"]`, `dir="ltr"`)**: `Inter` primary font, `-0.015em` display tightening.
-- **Identifiers & Metrics**: `.ds-code` enforces `direction: ltr; unicode-bidi: isolate` for tracking codes, emails, and URLs; `.tabular-nums` aligns numerical columns.
+- **Primary**: Medical Teal `--primary` (`hsl(183 72% 27%)`); Surfaces: `--background` (`#F8F9FB` light / `#090E1A` dark), `--surface`.
+- **Persian (`fa`, `dir="rtl"`)**: `Vazirmatn`, `14px` base, `1.75` line-height, `.ds-title` `1.5rem` (`24px`).
+- **English (`en`, `dir="ltr"`)**: `Inter`, `14px` base, `1.6` line-height.
+- **Identifiers & Charts**: `.ds-code` (`ltr` isolated) for tracking IDs/emails; `dir="auto"` on manuscript titles/abstracts; Recharts wrapped in `<div dir="ltr">` with `isAnimationActive={false}` and custom flex-wrap legends.

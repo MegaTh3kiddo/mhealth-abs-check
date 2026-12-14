@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, Columns3 } from 'lucide-react';
 import { cn } from '../utilities/cn';
 import { Button } from './primitives';
 import { EmptyState, ErrorState, LoadingState } from './feedback';
@@ -357,6 +357,8 @@ export function DataTable<T>({
   density = 'comfortable',
   toolbar,
   pagination,
+  columnToggleLabel,
+  enableColumnToggle = false,
 }: {
   data: T[];
   columns: DataColumn<T>[];
@@ -374,9 +376,18 @@ export function DataTable<T>({
   density?: 'compact' | 'comfortable';
   toolbar?: React.ReactNode;
   pagination?: React.ReactNode;
+  columnToggleLabel?: string;
+  enableColumnToggle?: boolean;
 }) {
   const [sortKey, setSortKey] = useState<string>('');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [colMenuOpen, setColMenuOpen] = useState(false);
+  const [hiddenCols, setHiddenCols] = useState<string[]>([]);
+
+  const visibleColumns = useMemo(
+    () => columns.filter((c) => !hiddenCols.includes(c.key)),
+    [columns, hiddenCols],
+  );
 
   const sortedData = useMemo(() => {
     if (!sortKey) return data;
@@ -411,7 +422,46 @@ export function DataTable<T>({
 
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-xs">
-      {toolbar && <div className="border-b border-border px-4 py-3">{toolbar}</div>}
+      {(toolbar || enableColumnToggle) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+          <div className="min-w-0 flex-1">{toolbar}</div>
+          {enableColumnToggle && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setColMenuOpen((o) => !o)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-muted-foreground hover:bg-surface-muted hover:text-foreground"
+              >
+                <Columns3 className="h-3.5 w-3.5" />
+                <span>{columnToggleLabel || 'Columns'}</span>
+              </button>
+              {colMenuOpen && (
+                <div className="absolute end-0 top-full z-dropdown mt-1.5 w-48 rounded-lg border border-border bg-surface-elevated p-2 shadow-md">
+                  {columns.map((c) => {
+                    const visible = !hiddenCols.includes(c.key);
+                    return (
+                      <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs hover:bg-surface-muted">
+                        <input
+                          type="checkbox"
+                          checked={visible}
+                          disabled={visible && visibleColumns.length <= 2}
+                          onChange={() =>
+                            setHiddenCols((prev) =>
+                              prev.includes(c.key) ? prev.filter((k) => k !== c.key) : [...prev, c.key],
+                            )
+                          }
+                          className="h-3.5 w-3.5 accent-primary"
+                        />
+                        <span className="truncate">{c.header}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {sortedData.length === 0 ? (
         <div className="p-6">
@@ -435,7 +485,7 @@ export function DataTable<T>({
                     />
                   </th>
                 )}
-                {columns.map((col) => {
+                {visibleColumns.map((col) => {
                   const alignCls = col.align === 'center' ? 'text-center' : col.align === 'end' ? 'text-end' : 'text-start';
                   return (
                     <th key={col.key} style={col.width ? { width: col.width } : undefined} className={cn('whitespace-nowrap', cellPad, alignCls)}>
@@ -488,7 +538,7 @@ export function DataTable<T>({
                         />
                       </td>
                     )}
-                    {columns.map((col) => {
+                    {visibleColumns.map((col) => {
                       const alignCls = col.align === 'center' ? 'text-center' : col.align === 'end' ? 'text-end' : 'text-start';
                       return (
                         <td key={col.key} className={cn('align-middle text-foreground', cellPad, alignCls)}>

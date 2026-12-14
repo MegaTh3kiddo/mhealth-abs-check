@@ -1,0 +1,146 @@
+{
+  "captures": [
+    {
+      "name": "dashboard_1440",
+      "route": "/",
+      "vp": {
+        "width": 1440,
+        "height": 900
+      },
+      "overflowX": false
+    },
+    {
+      "name": "dashboard_1920",
+      "route": "/",
+      "vp": {
+        "width": 1920,
+        "height": 1080
+      },
+      "overflowX": false
+    },
+    {
+      "name": "dashboard_768",
+      "route": "/",
+      "vp": {
+        "width": 768,
+        "height": 1024
+      },
+      "overflowX": false
+    },
+    {
+      "name": "dashboard_390",
+      "route": "/",
+      "vp": {
+        "width": 390,
+        "height": 844
+      },
+      "overflowX": false
+    },
+    {
+      "name": "articles_1440",
+      "route": "/articles",
+      "vp": {
+        "width": 1440,
+        "height": 900
+      },
+      "overflowX": false
+    },
+    {
+      "name": "articles_390",
+      "route": "/articles",
+      "vp": {
+        "width": 390,
+        "height": 844
+      },
+      "overflowX": false
+    },
+    {
+      "name": "decisions_1440",
+      "route": "/decisions",
+      "vp": {
+        "width": 1440,
+        "height": 900
+      },
+      "overflowX": false
+    },
+    {
+      "name": "decisions_390",
+      "route": "/decisions",
+      "vp": {
+        "width": 390,
+        "height": 844
+      },
+      "overflowX": false
+    },
+    {
+      "name": "admin_1440",
+      "route": "/admin",
+      "vp": {
+        "width": 1440,
+        "height": 900
+      },
+      "overflowX": false
+    },
+    {
+      "name": "design_system_1440",
+      "route": "/design-system",
+      "vp": {
+        "width": 1440,
+        "height": 900
+      },
+      "overflowX": false
+    },
+    {
+      "name": "dashboard_en_1440",
+      "route": "/",
+      "dir": "ltr"
+    }
+  ],
+  "rolesTested": [
+    {
+      "role": "SUPER_ADMIN",
+      "email": "superadmin@peerreview.local",
+      "targetRoute": "/",
+      "ok": true
+    },
+    {
+      "role": "TENANT_ADMIN",
+      "email": "admin@peerreview.local",
+      "targetRoute": "/",
+      "ok": true
+    },
+    {
+      "role": "EDITOR_IN_CHIEF",
+      "email": "eic@peerreview.local",
+      "targetRoute": "/decisions",
+      "ok": true
+    },
+    {
+      "role": "ASSOCIATE_EDITOR",
+      "email": "editor@peerreview.local",
+      "targetRoute": "/assignments",
+      "ok": true
+    },
+    {
+      "role": "TECHNICAL_EDITOR",
+      "email": "tech@peerreview.local",
+      "targetRoute": "/translator",
+      "ok": true
+    },
+    {
+      "role": "REVIEWER",
+      "email": "reviewer@peerreview.local",
+      "targetRoute": "/reviewer",
+      "ok": true
+    },
+    {
+      "role": "AUTHOR",
+      "email": "author@peerreview.local",
+      "targetRoute": "/articles",
+      "ok": true
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": []
+}

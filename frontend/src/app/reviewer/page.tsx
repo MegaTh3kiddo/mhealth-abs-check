@@ -1,7 +1,19 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Eye, FileText, Lock, Maximize2, Minimize2, ShieldAlert, UserCheck } from 'lucide-react';
+import {
+  CheckCircle2,
+  Clock,
+  Eye,
+  Lock,
+  Maximize2,
+  Minimize2,
+  Save,
+  ShieldAlert,
+  UserCheck,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import { labelDecision } from '@/i18n/dictionaries';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -19,12 +31,14 @@ import {
   FormField,
   Input,
   LoadingState,
+  PageContainer,
   PageHeader,
   ProgressIndicator,
+  RadioGroup,
   ScoreIndicator,
   Select,
+  SplitWorkspace,
   StatusBadge,
-  Tabs,
   Textarea,
   useToast,
 } from '@/design-system';
@@ -40,14 +54,15 @@ export default function ReviewerWorkspacePage() {
   const [selectedFormId, setSelectedFormId] = useState<string>('');
   const [articleDetail, setArticleDetail] = useState<any>(null);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+  const [pdfZoom, setPdfZoom] = useState<number>(100);
   const [fullScreenDoc, setFullScreenDoc] = useState(false);
-  const [mobilePanel, setMobilePanel] = useState<'manuscript' | 'evaluation'>('manuscript');
   const [loading, setLoading] = useState(true);
 
   const [recommendation, setRecommendation] = useState('ACCEPT');
   const [commentsForAuthor, setCommentsForAuthor] = useState('');
   const [confidentialComments, setConfidentialComments] = useState('');
   const [scores, setScores] = useState<Record<string, number>>({});
+  const [naMap, setNaMap] = useState<Record<string, boolean>>({});
   const [coiReason, setCoiReason] = useState('');
   const [autosaveState, setAutosaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
@@ -84,68 +99,114 @@ export default function ReviewerWorkspacePage() {
   const openAssignment = async (assignment: any) => {
     setActiveAssignment(assignment);
     setPdfPreviewUrl(null);
+    setPdfZoom(100);
     setAutosaveState('idle');
+    setNaMap({});
     const [detail, draft] = await Promise.all([
       apiFetch<any>(`/articles/${assignment.round.article.id}`, { tenantId: activeTenantId }).catch(() => null),
-      apiFetch<any>(`/reviews/assignments/${assignment.id}/draft`, { tenantId: activeTenantId }).catch(() => null),
+      assignment.review
+        ? Promise.resolve(null)
+        : apiFetch<any>(`/reviews/assignments/${assignment.id}/draft`, { tenantId: activeTenantId }).catch(() => null),
     ]);
     setArticleDetail(detail);
-    if (draft) {
-      if (draft.formId) setSelectedFormId(draft.formId);
-      if (draft.recommendation) setRecommendation(draft.recommendation);
-      if (draft.commentsForAuthor) setCommentsForAuthor(draft.commentsForAuthor);
-      if (draft.confidentialComments) setConfidentialComments(draft.confidentialComments);
-      if (Array.isArray(draft.answersJson)) {
+    const source = assignment.review || draft;
+    if (source) {
+      if (source.formId) setSelectedFormId(source.formId);
+      if (source.recommendation) setRecommendation(source.recommendation);
+      if (source.commentsForAuthor) setCommentsForAuthor(source.commentsForAuthor);
+      if (source.confidentialComments) setConfidentialComments(source.confidentialComments);
+      const ans = source.answers || source.answersJson;
+      if (Array.isArray(ans)) {
         const recovered: Record<string, number> = {};
-        for (const a of draft.answersJson) {
-          if (typeof a.numericValue === 'number') recovered[a.questionId] = a.numericValue;
+        const recoveredNa: Record<string, boolean> = {};
+        for (const a of ans) {
+          if (a.isNa) recoveredNa[a.questionId] = true;
+          else if (typeof a.numericValue === 'number') recovered[a.questionId] = a.numericValue;
         }
         setScores(recovered);
+        setNaMap(recoveredNa);
       }
-      toast({ tone: 'info', title: fa ? 'پیش‌نویس ذخیره‌شده بازیابی شد' : 'Recovered saved draft' });
+      if (!assignment.review && draft) {
+        toast({ tone: 'info', title: fa ? 'پیش‌نویس ذخیره‌شده بازیابی شد' : 'Recovered saved draft' });
+      }
     }
   };
 
   const liveStats = useMemo(() => {
-    if (!activeForm) return { raw: 0, max: 0, normalized: 0, answered: 0, total: 0 };
+    if (!activeForm) {
+      return { raw: 0, max: 0, normalized: 0, answered: 0, total: 0, completionPct: 0, remainingRequired: 0 };
+    }
     let raw = 0;
     let max = 0;
     let answered = 0;
-    for (const q of activeForm.questions) {
+    let remainingRequired = 0;
+    for (const q of activeForm.questions || []) {
       const qMax = q.maxScore ?? activeForm.scaleMax;
-      max += qMax;
+      const isNa = Boolean(naMap[q.id]);
       const val = scores[q.id];
-      if (typeof val === 'number' && !Number.isNaN(val)) {
-        raw += val;
+      const hasAnswer = isNa || (typeof val === 'number' && !Number.isNaN(val));
+      if (!isNa) {
+        max += qMax;
+        if (typeof val === 'number' && !Number.isNaN(val)) {
+          raw += val;
+        }
+      }
+      if (hasAnswer) {
         answered++;
+      } else if (q.isRequired !== false) {
+        remainingRequired++;
       }
     }
+    const total = (activeForm.questions || []).length;
     const normalized = max > 0 ? Math.round((raw / max) * 10000) / 100 : 0;
-    return { raw: Math.round(raw * 100) / 100, max, normalized, answered, total: activeForm.questions.length };
-  }, [activeForm, scores]);
+    const completionPct = total > 0 ? Math.round((answered / total) * 100) : 0;
+    return {
+      raw: Math.round(raw * 100) / 100,
+      max,
+      normalized,
+      answered,
+      total,
+      completionPct,
+      remainingRequired: remainingRequired + (commentsForAuthor.trim() ? 0 : 1),
+    };
+  }, [activeForm, scores, naMap, commentsForAuthor]);
 
-  useEffect(() => {
+  const buildAnswersPayload = () =>
+    (activeForm?.questions || []).map((q: any) => ({
+      questionId: q.id,
+      numericValue: naMap[q.id] ? null : (scores[q.id] ?? (q.maxScore ?? activeForm.scaleMax)),
+      isNa: Boolean(naMap[q.id]),
+    }));
+
+  const saveDraftNow = async (silent = false) => {
     if (!activeAssignment || !activeForm || activeAssignment.review) return;
     setAutosaveState('saving');
-    const timer = setTimeout(() => {
-      apiFetch(`/reviews/assignments/${activeAssignment.id}/draft`, {
+    try {
+      await apiFetch(`/reviews/assignments/${activeAssignment.id}/draft`, {
         method: 'POST',
         body: JSON.stringify({
           formId: activeForm.id,
           recommendation,
           commentsForAuthor,
           confidentialComments,
-          answers: activeForm.questions.map((q: any) => ({
-            questionId: q.id,
-            numericValue: scores[q.id] ?? (q.maxScore ?? activeForm.scaleMax),
-          })),
+          answers: buildAnswersPayload(),
         }),
-      })
-        .then(() => setAutosaveState('saved'))
-        .catch(() => setAutosaveState('idle'));
+      });
+      setAutosaveState('saved');
+      if (!silent) toast({ tone: 'success', title: fa ? 'پیش‌نویس ذخیره شد' : 'Draft saved' });
+    } catch {
+      setAutosaveState('idle');
+    }
+  };
+
+  useEffect(() => {
+    if (!activeAssignment || !activeForm || activeAssignment.review) return;
+    setAutosaveState('saving');
+    const timer = setTimeout(() => {
+      void saveDraftNow(true);
     }, 1000);
     return () => clearTimeout(timer);
-  }, [scores, recommendation, commentsForAuthor, confidentialComments, activeAssignment, activeForm]);
+  }, [scores, naMap, recommendation, commentsForAuthor, confidentialComments, activeAssignment, activeForm]);
 
   const loadPdfPreview = async (fileId: string) => {
     const token = localStorage.getItem('pr_access_token');
@@ -168,10 +229,7 @@ export default function ReviewerWorkspacePage() {
           recommendation,
           commentsForAuthor,
           confidentialComments,
-          answers: activeForm.questions.map((q: any) => ({
-            questionId: q.id,
-            numericValue: scores[q.id] ?? (q.maxScore ?? activeForm.scaleMax),
-          })),
+          answers: buildAnswersPayload(),
         }),
       });
       setConfirmSubmitOpen(false);
@@ -187,18 +245,269 @@ export default function ReviewerWorkspacePage() {
 
   if (loading) return <LoadingState rows={6} />;
 
+  const manuscriptPane = activeAssignment && (
+    <Card className="flex flex-col lg:max-h-[calc(100vh-14.5rem)]">
+      <CardHeader className="shrink-0">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="ds-code rounded border border-border bg-surface-muted px-2 py-0.5 text-xs font-medium text-primary">
+              {activeAssignment.round.article.trackingCode}
+            </span>
+            {articleDetail?.articleType && <Badge tone="neutral">{articleDetail.articleType}</Badge>}
+          </div>
+          <CardTitle dir="auto" className="text-base">
+            {articleDetail?.titleFa || activeAssignment.round.article.title}
+          </CardTitle>
+        </div>
+        <Button size="xs" variant="outline" className="hidden shrink-0 lg:inline-flex" onClick={() => setFullScreenDoc(!fullScreenDoc)}>
+          {fullScreenDoc ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+          {fullScreenDoc ? (fa ? 'نمای دوپنجره‌ای' : 'Split View') : fa ? 'تمام‌صفحه' : 'Full Screen'}
+        </Button>
+      </CardHeader>
+
+      <CardContent className="flex-1 space-y-4 overflow-y-auto">
+        {articleDetail?.doubleBlindNotice && (
+          <Alert tone="warning" title={fa ? 'داوری دوسوکور فعال است' : 'Double-Blind Review'}>
+            {fa ? 'هویت نویسندگان جهت حفظ بی‌طرفی علمی مخفی شده است.' : articleDetail.doubleBlindNotice}
+          </Alert>
+        )}
+
+        <div>
+          <div className="mb-1.5 text-xs font-semibold text-muted-foreground">{fa ? 'چکیده ساختاریافته مقاله' : 'Structured Abstract'}</div>
+          <div
+            dir="auto"
+            className="whitespace-pre-wrap rounded-md border border-border bg-surface-muted/30 p-3.5 text-sm leading-relaxed text-foreground"
+          >
+            {articleDetail?.abstract || activeAssignment.round.article.abstract}
+          </div>
+        </div>
+
+        {articleDetail?.files?.length > 0 && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-muted-foreground">{fa ? 'فایل‌های نسخه خطی' : 'Manuscript Files'}</span>
+              {pdfPreviewUrl && (
+                <div className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-muted px-1.5 py-0.5 text-xs">
+                  <button
+                    type="button"
+                    aria-label={fa ? 'کوچک‌نمایی' : 'Zoom out'}
+                    onClick={() => setPdfZoom((z) => Math.max(75, z - 25))}
+                    className="rounded p-1 hover:bg-surface"
+                  >
+                    <ZoomOut className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="min-w-10 text-center tabular-nums font-medium">{pdfZoom}%</span>
+                  <button
+                    type="button"
+                    aria-label={fa ? 'بزرگ‌نمایی' : 'Zoom in'}
+                    onClick={() => setPdfZoom((z) => Math.min(175, z + 25))}
+                    className="rounded p-1 hover:bg-surface"
+                  >
+                    <ZoomIn className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {articleDetail.files.map((f: any) => (
+                <Button key={f.id} size="xs" variant="secondary" onClick={() => void loadPdfPreview(f.id)}>
+                  <Eye className="h-3.5 w-3.5" />
+                  {f.title ? `${f.title} (${f.originalName})` : f.originalName}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {pdfPreviewUrl && (
+          <div className="overflow-auto rounded-md border border-border bg-surface-muted/40">
+            <iframe
+              src={pdfPreviewUrl}
+              style={{ width: `${pdfZoom}%`, minWidth: '100%' }}
+              className="h-[440px] border-0"
+              title="Manuscript Preview"
+            />
+          </div>
+        )}
+
+        <div className="border-t border-border pt-3">
+          <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-foreground">
+            <ShieldAlert className="h-3.5 w-3.5 text-warning" />
+            <span>{fa ? 'اعلام تعارض منافع (COI)' : 'Declare Conflict of Interest'}</span>
+          </div>
+          <div className="flex gap-2">
+            <Input
+              placeholder={fa ? 'در صورت وجود تعارض منافع دلیل را بنویسید...' : 'Reason for conflict of interest...'}
+              value={coiReason}
+              onChange={(e) => setCoiReason(e.target.value)}
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!coiReason.trim()}
+              onClick={async () => {
+                await apiFetch(`/reviews/articles/${activeAssignment.round.article.id}/coi`, {
+                  method: 'POST',
+                  body: JSON.stringify({ declared: true, reason: coiReason }),
+                });
+                toast({ tone: 'warning', title: fa ? 'تعارض منافع ثبت شد' : 'COI declared' });
+                setCoiReason('');
+              }}
+            >
+              {fa ? 'ثبت تعارض' : 'Declare'}
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+
+  const evaluationPane = activeAssignment && activeForm && (
+    <Card className="flex flex-col lg:max-h-[calc(100vh-14.5rem)]">
+      <CardHeader className="shrink-0">
+        <div className="flex w-full flex-wrap items-center justify-between gap-3">
+          <Select className="sm:w-72" value={selectedFormId} onChange={(e) => setSelectedFormId(e.target.value)}>
+            {forms.map((f) => (
+              <option key={f.id} value={f.id}>{fa ? f.nameFa || f.name : f.name}</option>
+            ))}
+          </Select>
+          <ScoreIndicator
+            raw={liveStats.raw}
+            max={liveStats.max}
+            normalized={liveStats.normalized}
+            rawLabel={fa ? 'نمره خام' : 'Raw'}
+            normLabel={fa ? 'نرمال' : 'Norm'}
+          />
+        </div>
+        <div className="w-full pt-1">
+          <ProgressIndicator
+            value={liveStats.answered}
+            max={Math.max(1, liveStats.total)}
+            label={fa ? `معیارهای تکمیل‌شده (${liveStats.answered} از ${liveStats.total})` : `Criteria answered (${liveStats.answered}/${liveStats.total})`}
+          />
+        </div>
+      </CardHeader>
+
+      <CardContent className="flex-1 space-y-5 overflow-y-auto">
+        <div className="divide-y divide-border/70">
+          {(activeForm.questions || []).map((q: any) => {
+            const qMax = q.maxScore ?? activeForm.scaleMax;
+            const isNa = Boolean(naMap[q.id]);
+            const isRequired = q.isRequired !== false;
+            return (
+              <div key={q.id} className="space-y-2 py-3.5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-foreground">
+                      <span>
+                        {q.order}. {fa ? q.labelFa || q.label : q.label}
+                      </span>
+                      {isRequired ? (
+                        <Badge tone="primary">{fa ? 'الزامی' : 'Required'}</Badge>
+                      ) : (
+                        <Badge tone="neutral">{fa ? 'اختیاری' : 'Optional'}</Badge>
+                      )}
+                    </div>
+                    {(q.descriptionFa || q.description) && (
+                      <p className="mt-0.5 text-xs text-muted-foreground">{fa ? q.descriptionFa || q.description : q.description}</p>
+                    )}
+                    <div className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
+                      {fa ? `سقف امتیاز: ${qMax}` : `Max score: ${qMax}`}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      step="0.5"
+                      min={0}
+                      max={qMax}
+                      disabled={isNa}
+                      className="w-20 text-center tabular-nums"
+                      value={isNa ? '' : (scores[q.id] ?? '')}
+                      placeholder={String(qMax)}
+                      onChange={(e) => {
+                        const rawVal = e.target.value;
+                        if (rawVal === '') {
+                          const copy = { ...scores };
+                          delete copy[q.id];
+                          setScores(copy);
+                        } else {
+                          const clamped = Math.min(qMax, Math.max(0, Number(rawVal)));
+                          setScores({ ...scores, [q.id]: clamped });
+                        }
+                      }}
+                    />
+                    {!isRequired && (
+                      <Button
+                        size="xs"
+                        variant={isNa ? 'primary' : 'outline'}
+                        onClick={() => setNaMap((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
+                      >
+                        N/A
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <FormField label={fa ? 'پیشنهاد نهایی داور' : 'Final Recommendation'} required>
+          <RadioGroup
+            name="recommendation"
+            columns={2}
+            value={recommendation}
+            onChange={setRecommendation}
+            options={[
+              { value: 'ACCEPT', label: labelDecision('ACCEPT', lang) },
+              { value: 'MINOR_REVISION', label: labelDecision('MINOR_REVISION', lang) },
+              { value: 'MAJOR_REVISION', label: labelDecision('MAJOR_REVISION', lang) },
+              { value: 'REJECT', label: labelDecision('REJECT', lang) },
+            ]}
+          />
+        </FormField>
+
+        <FormField label={fa ? 'نظرات قابل مشاهده برای نویسنده' : 'Comments for Author'} required>
+          <Textarea
+            rows={4}
+            placeholder={fa ? 'نقاط قوت، نقاط ضعف و پیشنهادهای اصلاحی سازنده...' : 'Constructive feedback for authors...'}
+            value={commentsForAuthor}
+            onChange={(e) => setCommentsForAuthor(e.target.value)}
+          />
+        </FormField>
+
+        <FormField label={fa ? 'نظرات محرمانه برای دبیر علمی' : 'Confidential Comments for Editor'}>
+          <Textarea
+            rows={3}
+            placeholder={fa ? 'این بخش فقط برای دبیر و کمیته علمی قابل مشاهده است...' : 'Visible only to editorial team...'}
+            value={confidentialComments}
+            onChange={(e) => setConfidentialComments(e.target.value)}
+          />
+        </FormField>
+      </CardContent>
+    </Card>
+  );
+
   return (
-    <div className="space-y-6">
+    <PageContainer size="full" className="space-y-4">
       <PageHeader
         title={fa ? 'میز کار تخصصی داور' : 'Reviewer Workspace'}
         description={
           fa
-            ? 'مدیریت دعوت‌نامه‌ها، مطالعه امن نسخه خطی و تکمیل چک‌لیست رسمی داوری با ذخیره خودکار'
-            : 'Manage invitations, inspect blinded manuscripts, and complete official evaluation checklists with autosave.'
+            ? 'مطالعه متمرکز نسخه خطی، ارزیابی معیارهای علمی و ذخیره خودکار پیش‌نویس'
+            : 'Side-by-side manuscript inspection and structured peer-review evaluation.'
+        }
+        actions={
+          activeAssignment ? (
+            <Button size="sm" variant="outline" onClick={() => setActiveAssignment(null)}>
+              {fa ? 'بازگشت به صف داوری' : 'Back to Queue'}
+            </Button>
+          ) : undefined
         }
       />
 
-      {/* Invitations + Assigned Reviews */}
       {!activeAssignment && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Card>
@@ -210,7 +519,7 @@ export default function ReviewerWorkspacePage() {
               {ws.invitations.map((inv) => (
                 <div key={inv.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs">
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-medium text-foreground">
+                    <div dir="auto" className="truncate text-sm font-medium text-foreground">
                       {fa ? inv.round.article.titleFa || inv.round.article.title : inv.round.article.title}
                     </div>
                     <div className="mt-0.5 text-muted-foreground">
@@ -219,7 +528,18 @@ export default function ReviewerWorkspacePage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <StatusBadge status={inv.status} />
+                    <StatusBadge
+                      status={inv.status}
+                      label={
+                        fa
+                          ? inv.status === 'ACCEPTED'
+                            ? 'پذیرفته‌شده'
+                            : inv.status === 'DECLINED'
+                              ? 'ردشده'
+                              : 'در انتظار پاسخ'
+                          : inv.status
+                      }
+                    />
                     {inv.status === 'PENDING' && (
                       <>
                         <Button
@@ -271,16 +591,22 @@ export default function ReviewerWorkspacePage() {
               {ws.assignments.map((a) => (
                 <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs">
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-medium text-foreground">
+                    <div dir="auto" className="truncate text-sm font-medium text-foreground">
                       {fa ? a.round.article.titleFa || a.round.article.title : a.round.article.title}
                     </div>
                     <div className="mt-0.5 ds-code text-muted-foreground">{a.round.article.trackingCode}</div>
                   </div>
                   {a.review ? (
-                    <Badge tone="success" dot>
-                      <Lock className="h-3 w-3" />
-                      {fa ? 'ثبت و قفل‌شده' : 'Locked'} ({a.review.rawScore ?? a.review.weightedScore} | {a.review.normalizedScore ?? '-'}%)
-                    </Badge>
+                    <div className="flex items-center gap-2">
+                      <Badge tone="success" dot>
+                        <Lock className="h-3 w-3" />
+                        {fa ? 'ثبت و قفل‌شده' : 'Locked'} ({a.review.rawScore ?? a.review.weightedScore} | {a.review.normalizedScore ?? '-'}%)
+                      </Badge>
+                      <Button size="xs" variant="outline" onClick={() => void openAssignment(a)}>
+                        <Eye className="h-3.5 w-3.5" />
+                        {fa ? 'مشاهده' : 'View'}
+                      </Button>
+                    </div>
                   ) : (
                     <Button size="sm" onClick={() => void openAssignment(a)}>
                       <UserCheck className="h-3.5 w-3.5" />
@@ -299,199 +625,68 @@ export default function ReviewerWorkspacePage() {
         </div>
       )}
 
-      {/* Split-Screen Workspace */}
       {activeAssignment && activeForm && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3">
-            <div className="flex items-center gap-3">
-              <Button size="sm" variant="outline" onClick={() => setActiveAssignment(null)}>
-                {fa ? 'بازگشت به فهرست' : 'Back to Queue'}
-              </Button>
-              <span className="ds-code text-xs font-medium text-primary">{activeAssignment.round.article.trackingCode}</span>
-              <span className="hidden text-xs text-muted-foreground sm:inline">
+          {fullScreenDoc ? (
+            manuscriptPane
+          ) : (
+            <SplitWorkspace
+              primaryTitle={fa ? 'نسخه خطی مقاله' : 'Manuscript'}
+              secondaryTitle={fa ? 'فرم ارزیابی' : 'Evaluation'}
+              primary={manuscriptPane}
+              secondary={evaluationPane}
+            />
+          )}
+
+          {/* Persistent Evaluation Summary Bar */}
+          <div className="sticky bottom-3 z-sticky flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-elevated/95 px-4 py-3 shadow-md backdrop-blur-sm">
+            <div className="flex flex-wrap items-center gap-4 text-xs">
+              <div>
+                <span className="text-muted-foreground">{fa ? 'امتیاز خام:' : 'Raw:'} </span>
+                <strong className="tabular-nums text-foreground">{liveStats.raw} / {liveStats.max}</strong>
+              </div>
+              <div>
+                <span className="text-muted-foreground">{fa ? 'نرمال:' : 'Normalized:'} </span>
+                <strong className="tabular-nums text-primary">{liveStats.normalized}%</strong>
+              </div>
+              <div>
+                <span className="text-muted-foreground">{fa ? 'پیشرفت:' : 'Progress:'} </span>
+                <strong className="tabular-nums text-foreground">{liveStats.completionPct}%</strong>
+              </div>
+              <Badge tone={liveStats.remainingRequired === 0 ? 'success' : 'warning'} className="tabular-nums">
+                {liveStats.remainingRequired === 0
+                  ? (fa ? 'آماده ثبت نهایی' : 'Ready to submit')
+                  : (fa ? `${liveStats.remainingRequired} مورد الزامی باقی‌مانده` : `${liveStats.remainingRequired} required left`)}
+              </Badge>
+              {activeAssignment.dueDate && (
+                <span className="hidden items-center gap-1 text-muted-foreground sm:inline-flex">
+                  <Clock className="h-3.5 w-3.5" />
+                  {formatDate(activeAssignment.dueDate, lang)}
+                </span>
+              )}
+              <span className="text-muted-foreground">
                 {autosaveState === 'saving'
-                  ? fa ? 'در حال ذخیره خودکار...' : 'Autosaving...'
+                  ? fa ? 'در حال ذخیره...' : 'Saving...'
                   : autosaveState === 'saved'
-                    ? fa ? 'پیش‌نویس ذخیره شد' : 'Draft saved'
+                    ? fa ? 'ذخیره شد' : 'Saved'
                     : ''}
               </span>
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="lg:hidden">
-                <Tabs
-                  variant="pills"
-                  activeKey={mobilePanel}
-                  onChange={(k) => setMobilePanel(k as any)}
-                  items={[
-                    { key: 'manuscript', label: fa ? 'متن مقاله' : 'Manuscript', icon: <FileText className="h-3.5 w-3.5" /> },
-                    { key: 'evaluation', label: fa ? 'فرم داوری' : 'Evaluation', icon: <CheckCircle2 className="h-3.5 w-3.5" /> },
-                  ]}
-                />
-              </div>
-              <Button size="sm" variant="outline" className="hidden lg:inline-flex" onClick={() => setFullScreenDoc(!fullScreenDoc)}>
-                {fullScreenDoc ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-                {fullScreenDoc ? (fa ? 'نمای دوپنجره‌ای' : 'Split View') : fa ? 'تمرکز بر متن' : 'Focus Manuscript'}
-              </Button>
-            </div>
-          </div>
-
-          <div className={`grid gap-5 ${fullScreenDoc ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'}`}>
-            {/* Left: Manuscript & PDF & COI */}
-            <div className={`${fullScreenDoc ? '' : 'lg:col-span-6'} ${mobilePanel !== 'manuscript' ? 'hidden lg:block' : ''}`}>
-              <Card className="lg:sticky lg:top-20">
-                <CardHeader>
-                  <CardTitle>{articleDetail?.titleFa || activeAssignment.round.article.title}</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {articleDetail?.doubleBlindNotice && (
-                    <Alert tone="warning" title={fa ? 'داوری دوسوکور فعال است' : 'Double-Blind Review'}>
-                      {fa ? 'هویت نویسندگان جهت حفظ بی‌طرفی علمی مخفی شده است.' : articleDetail.doubleBlindNotice}
-                    </Alert>
-                  )}
-
-                  <div>
-                    <div className="mb-1.5 text-xs font-medium text-muted-foreground">{fa ? 'چکیده مقاله' : 'Abstract'}</div>
-                    <div className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-surface-muted/30 p-3.5 text-sm leading-relaxed text-foreground">
-                      {articleDetail?.abstract || activeAssignment.round.article.abstract}
-                    </div>
-                  </div>
-
-                  {articleDetail?.files?.length > 0 && (
-                    <div className="space-y-2">
-                      <div className="text-xs font-medium text-muted-foreground">{fa ? 'فایل‌های پیوست' : 'Manuscript Files'}</div>
-                      <div className="flex flex-wrap gap-2">
-                        {articleDetail.files.map((f: any) => (
-                          <Button key={f.id} size="sm" variant="secondary" onClick={() => void loadPdfPreview(f.id)}>
-                            <Eye className="h-3.5 w-3.5" />
-                            {f.title ? `${f.title} (${f.originalName})` : f.originalName}
-                          </Button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {pdfPreviewUrl && (
-                    <iframe src={pdfPreviewUrl} className="h-[460px] w-full rounded-md border border-border" title="Manuscript Preview" />
-                  )}
-
-                  <div className="border-t border-border pt-3">
-                    <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
-                      <ShieldAlert className="h-3.5 w-3.5 text-warning" />
-                      <span>{fa ? 'اعلام تعارض منافع (COI)' : 'Declare Conflict of Interest'}</span>
-                    </div>
-                    <div className="flex gap-2">
-                      <Input
-                        placeholder={fa ? 'در صورت وجود تعارض منافع دلیل را بنویسید...' : 'Reason for conflict of interest...'}
-                        value={coiReason}
-                        onChange={(e) => setCoiReason(e.target.value)}
-                      />
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={!coiReason.trim()}
-                        onClick={async () => {
-                          await apiFetch(`/reviews/articles/${activeAssignment.round.article.id}/coi`, {
-                            method: 'POST',
-                            body: JSON.stringify({ declared: true, reason: coiReason }),
-                          });
-                          toast({ tone: 'warning', title: fa ? 'تعارض منافع ثبت شد' : 'COI declared' });
-                          setCoiReason('');
-                        }}
-                      >
-                        {fa ? 'ثبت تعارض' : 'Declare'}
-                      </Button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Right: Evaluation Form + Sticky Score Summary */}
-            <div className={`${fullScreenDoc ? '' : 'lg:col-span-6'} ${mobilePanel !== 'evaluation' ? 'hidden lg:block' : ''}`}>
-              <Card>
-                <CardHeader className="sticky top-14 z-10 bg-surface/95 backdrop-blur-sm">
-                  <div className="flex w-full flex-wrap items-center justify-between gap-3">
-                    <Select className="sm:w-72" value={selectedFormId} onChange={(e) => setSelectedFormId(e.target.value)}>
-                      {forms.map((f) => (
-                        <option key={f.id} value={f.id}>{fa ? f.nameFa || f.name : f.name}</option>
-                      ))}
-                    </Select>
-                    <ScoreIndicator
-                      raw={liveStats.raw}
-                      max={liveStats.max}
-                      normalized={liveStats.normalized}
-                      rawLabel={fa ? 'نمره خام' : 'Raw'}
-                      normLabel={fa ? 'نرمال' : 'Norm'}
-                    />
-                  </div>
-                  <div className="w-full pt-1">
-                    <ProgressIndicator
-                      value={liveStats.answered}
-                      max={Math.max(1, liveStats.total)}
-                      label={fa ? `تکمیل معیارها (${liveStats.answered} از ${liveStats.total})` : `Criteria answered (${liveStats.answered}/${liveStats.total})`}
-                    />
-                  </div>
-                </CardHeader>
-
-                <CardContent className="space-y-4">
-                  <div className="divide-y divide-border/70">
-                    {activeForm.questions.map((q: any) => {
-                      const qMax = q.maxScore ?? activeForm.scaleMax;
-                      return (
-                        <div key={q.id} className="flex items-center justify-between gap-4 py-3">
-                          <div className="min-w-0">
-                            <div className="text-sm font-medium text-foreground">
-                              {q.order}. {fa ? q.labelFa || q.label : q.label}
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                              {fa ? `بازه امتیاز: ۰ تا ${qMax}` : `Range: 0 – ${qMax}`}
-                            </div>
-                          </div>
-                          <Input
-                            type="number"
-                            step="0.5"
-                            min={0}
-                            max={qMax}
-                            className="w-24 text-center tabular-nums"
-                            value={scores[q.id] ?? qMax}
-                            onChange={(e) => setScores({ ...scores, [q.id]: Number(e.target.value) })}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <FormField label={fa ? 'پیشنهاد نهایی داور' : 'Final Recommendation'} required>
-                    <Select value={recommendation} onChange={(e) => setRecommendation(e.target.value)}>
-                      <option value="ACCEPT">{labelDecision('ACCEPT', lang)}</option>
-                      <option value="MINOR_REVISION">{labelDecision('MINOR_REVISION', lang)}</option>
-                      <option value="MAJOR_REVISION">{labelDecision('MAJOR_REVISION', lang)}</option>
-                      <option value="REJECT">{labelDecision('REJECT', lang)}</option>
-                    </Select>
-                  </FormField>
-
-                  <FormField label={fa ? 'نظرات قابل مشاهده برای نویسنده' : 'Comments for Author'} required>
-                    <Textarea
-                      rows={4}
-                      placeholder={fa ? 'نقاط قوت، نقاط ضعف و پیشنهادهای اصلاحی سازنده...' : 'Constructive feedback for authors...'}
-                      value={commentsForAuthor}
-                      onChange={(e) => setCommentsForAuthor(e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField label={fa ? 'نظرات محرمانه برای دبیر علمی' : 'Confidential Comments for Editor'}>
-                    <Textarea
-                      rows={3}
-                      placeholder={fa ? 'این بخش فقط برای دبیر و کمیته علمی قابل مشاهده است...' : 'Visible only to editorial team...'}
-                      value={confidentialComments}
-                      onChange={(e) => setConfidentialComments(e.target.value)}
-                    />
-                  </FormField>
-
+              {activeAssignment.review ? (
+                <Badge tone="success" dot>
+                  <Lock className="h-3 w-3" />
+                  {fa ? 'ثبت و قفل‌شده (فقط خواندنی)' : 'Submitted & Locked'}
+                </Badge>
+              ) : (
+                <>
+                  <Button size="sm" variant="outline" onClick={() => void saveDraftNow(false)}>
+                    <Save className="h-3.5 w-3.5" />
+                    {fa ? 'ذخیره پیش‌نویس' : 'Save Draft'}
+                  </Button>
                   <Button
-                    className="w-full"
-                    size="lg"
+                    size="sm"
                     onClick={() => {
                       if (!commentsForAuthor.trim()) {
                         toast({ tone: 'error', title: fa ? 'ثبت نظر برای نویسنده الزامی است' : 'Comments for Author are required' });
@@ -500,10 +695,11 @@ export default function ReviewerWorkspacePage() {
                       setConfirmSubmitOpen(true);
                     }}
                   >
-                    {fa ? 'بررسی و ثبت نهایی داوری' : 'Review & Submit Evaluation'}
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {fa ? 'ثبت نهایی داوری' : 'Submit Review'}
                   </Button>
-                </CardContent>
-              </Card>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -524,6 +720,6 @@ export default function ReviewerWorkspacePage() {
         confirmLabel={fa ? 'ثبت نهایی داوری' : 'Submit Review'}
         cancelLabel={fa ? 'بازگشت' : 'Cancel'}
       />
-    </div>
+    </PageContainer>
   );
 }
