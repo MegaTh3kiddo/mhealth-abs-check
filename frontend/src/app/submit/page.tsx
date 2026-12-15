@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Plus, Trash2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { Badge, Button, Card, CardContent, Input, PageContainer,
@@ -183,43 +184,73 @@ export default function SubmitArticlePage() {
         {step === 2 && (
           <div className="space-y-3">
             {form.coAuthors.map((a, idx) => (
-              <div key={idx} className="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-                <Input
-                  placeholder={fa ? 'نام' : 'First Name'}
-                  value={a.firstName}
-                  onChange={(e) => {
-                    const next = [...form.coAuthors];
-                    next[idx].firstName = e.target.value;
-                    setForm({ ...form, coAuthors: next });
-                  }}
-                />
-                <Input
-                  placeholder={fa ? 'نام خانوادگی' : 'Last Name'}
-                  value={a.lastName}
-                  onChange={(e) => {
-                    const next = [...form.coAuthors];
-                    next[idx].lastName = e.target.value;
-                    setForm({ ...form, coAuthors: next });
-                  }}
-                />
-                <Input
-                  placeholder={fa ? 'ایمیل' : 'Email'}
-                  value={a.email}
-                  onChange={(e) => {
-                    const next = [...form.coAuthors];
-                    next[idx].email = e.target.value;
-                    setForm({ ...form, coAuthors: next });
-                  }}
-                />
-                <Input
-                  placeholder={fa ? 'دانشگاه / وابستگی' : 'Affiliation'}
-                  value={a.affiliation}
-                  onChange={(e) => {
-                    const next = [...form.coAuthors];
-                    next[idx].affiliation = e.target.value;
-                    setForm({ ...form, coAuthors: next });
-                  }}
-                />
+              <div key={idx} className="space-y-2.5 rounded-lg border border-border p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-foreground">
+                    {idx === 0
+                      ? fa
+                        ? 'نویسنده اول / مسئول'
+                        : 'Primary / Corresponding Author'
+                      : fa
+                        ? `نویسنده همکار ${idx + 1}`
+                        : `Co-Author ${idx + 1}`}
+                  </span>
+                  {form.coAuthors.length > 1 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      className="text-danger hover:bg-danger-soft"
+                      onClick={() => {
+                        const next = form.coAuthors
+                          .filter((_, i) => i !== idx)
+                          .map((item, newIdx) => ({ ...item, order: newIdx + 1 }));
+                        setForm({ ...form, coAuthors: next });
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 me-1" />
+                      {fa ? 'حذف نویسنده' : 'Remove'}
+                    </Button>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <Input
+                    placeholder={fa ? 'نام' : 'First Name'}
+                    value={a.firstName}
+                    onChange={(e) => {
+                      const next = [...form.coAuthors];
+                      next[idx].firstName = e.target.value;
+                      setForm({ ...form, coAuthors: next });
+                    }}
+                  />
+                  <Input
+                    placeholder={fa ? 'نام خانوادگی' : 'Last Name'}
+                    value={a.lastName}
+                    onChange={(e) => {
+                      const next = [...form.coAuthors];
+                      next[idx].lastName = e.target.value;
+                      setForm({ ...form, coAuthors: next });
+                    }}
+                  />
+                  <Input
+                    placeholder={fa ? 'ایمیل' : 'Email'}
+                    value={a.email}
+                    onChange={(e) => {
+                      const next = [...form.coAuthors];
+                      next[idx].email = e.target.value;
+                      setForm({ ...form, coAuthors: next });
+                    }}
+                  />
+                  <Input
+                    placeholder={fa ? 'دانشگاه / وابستگی' : 'Affiliation'}
+                    value={a.affiliation}
+                    onChange={(e) => {
+                      const next = [...form.coAuthors];
+                      next[idx].affiliation = e.target.value;
+                      setForm({ ...form, coAuthors: next });
+                    }}
+                  />
+                </div>
               </div>
             ))}
             <Button
@@ -244,7 +275,8 @@ export default function SubmitArticlePage() {
                 })
               }
             >
-              {fa ? '+ افزودن نویسنده همکار' : '+ Add Co-Author'}
+              <Plus className="h-3.5 w-3.5 me-1" />
+              {fa ? 'افزودن نویسنده همکار' : 'Add Co-Author'}
             </Button>
           </div>
         )}

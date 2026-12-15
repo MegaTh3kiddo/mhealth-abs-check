@@ -39,6 +39,7 @@ import {
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { labelReviewMode, labelRole } from '@/i18n/dictionaries';
+import { ContextualPageHelp } from '@/components/ContextualPageHelp';
 import { Avatar, Badge, Modal, SearchInput, Select, cn } from '@/design-system';
 
 interface NavItem {
@@ -622,6 +623,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
+
+        <ContextualPageHelp pathname={pathname} />
 
         <main className="mx-auto w-full max-w-content flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
       </div>
