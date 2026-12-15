@@ -291,12 +291,10 @@ function AdminPageContent() {
               <FormField label={fa ? 'نقش اولیه' : 'Initial Role'}>
                 <Select value={newUser.roleCode} onChange={(e) => setNewUser({ ...newUser, roleCode: e.target.value })}>
                   <option value="REVIEWER">{fa ? 'داور علمی (REVIEWER)' : 'REVIEWER'}</option>
-                  <option value="TRANSLATOR">{fa ? 'مترجم / ارزیاب اولیه (TRANSLATOR)' : 'TRANSLATOR'}</option>
-                  <option value="ASSOCIATE_EDITOR">{fa ? 'دبیر علمی (ASSOCIATE_EDITOR)' : 'ASSOCIATE_EDITOR'}</option>
-                  <option value="EDITOR_IN_CHIEF">{fa ? 'سردبیر (EDITOR_IN_CHIEF)' : 'EDITOR_IN_CHIEF'}</option>
-                  <option value="TECHNICAL_EDITOR">{fa ? 'ویراستار فنی (TECHNICAL_EDITOR)' : 'TECHNICAL_EDITOR'}</option>
+                  <option value="EDITOR_IN_CHIEF">{fa ? 'سردبیر / دبیر علمی کل (EDITOR_IN_CHIEF)' : 'EDITOR_IN_CHIEF'}</option>
                   <option value="TENANT_ADMIN">{fa ? 'مدیر کنفرانس (TENANT_ADMIN)' : 'TENANT_ADMIN'}</option>
                   <option value="AUTHOR">{fa ? 'نویسنده (AUTHOR)' : 'AUTHOR'}</option>
+                  <option value="SUPER_ADMIN">{fa ? 'مدیر کل سامانه (SUPER_ADMIN)' : 'SUPER_ADMIN'}</option>
                 </Select>
               </FormField>
               {newUser.roleCode !== 'AUTHOR' && (

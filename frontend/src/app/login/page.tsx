@@ -24,10 +24,7 @@ const DEV_ACCOUNTS = [
   { label: 'Super Admin', email: 'superadmin@peerreview.local' },
   { label: 'Tenant Admin', email: 'admin@peerreview.local' },
   { label: 'Editor-in-Chief', email: 'eic@peerreview.local' },
-  { label: 'Associate Editor', email: 'editor@peerreview.local' },
-  { label: 'Technical Editor', email: 'tech@peerreview.local' },
   { label: 'Reviewer', email: 'reviewer@peerreview.local' },
-  { label: 'Translator', email: 'translator@peerreview.local' },
   { label: 'Author', email: 'author@peerreview.local' },
 ];
 

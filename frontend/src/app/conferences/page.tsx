@@ -217,12 +217,6 @@ export default function ConferencesPage() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/review-events">
-              <Button variant="outline" size="sm">
-                <Sliders className="h-4 w-4 me-1.5" />
-                {fa ? 'تنظیم استایل داوری و محرمانگی' : 'Review Styles & Visibility'}
-              </Button>
-            </Link>
             {canManage && (
               <Button size="sm" onClick={() => setCreateOpen(true)}>
                 <Plus className="h-4 w-4 me-1.5" />

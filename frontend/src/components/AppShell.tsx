@@ -172,12 +172,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           titleEn: 'Scientific Workflow',
           items: [
             { href: '/articles', label: t.nav.articles, icon: Files, show: true },
-            {
-              href: '/translator',
-              label: t.nav.translator,
-              icon: Languages,
-              show: hasPermission('stage:check') || hasPermission('article:technical_check'),
-            },
             { href: '/assignments', label: t.nav.assignments, icon: Users, show: hasPermission('review:invite') },
             {
               href: '/review-tracking',
@@ -212,7 +206,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               icon: ClipboardList,
               show: hasPermission('forms:manage') || hasPermission('tenant:manage'),
             },
-            { href: '/review-events', label: t.nav.reviewEvents, icon: Layers, show: hasPermission('forms:manage') },
             { href: '/ai-dashboard', label: t.nav.aiDashboard, icon: Bot, show: hasPermission('ai:use') },
           ],
         },

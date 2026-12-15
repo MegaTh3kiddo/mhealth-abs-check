@@ -130,14 +130,6 @@ export default function ReviewTrackingPage() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {hasPermission('forms:manage') && (
-              <Link href="/review-events">
-                <Button variant="outline" size="sm">
-                  <Sliders className="h-4 w-4 me-1.5" />
-                  {fa ? 'استایل داوری و محرمانگی' : 'Review Styles & Visibility'}
-                </Button>
-              </Link>
-            )}
             {hasPermission('review:invite') && (
               <Link href="/assignments">
                 <Button size="sm">
