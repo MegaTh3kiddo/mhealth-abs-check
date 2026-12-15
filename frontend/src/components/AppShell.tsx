@@ -348,14 +348,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   title={isCompact ? item.label : undefined}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors duration-fast',
+                    'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-all duration-fast',
                     isCompact && 'justify-center px-0',
                     active
-                      ? 'bg-primary-soft text-primary-soft-foreground font-semibold'
-                      : 'text-sidebar-foreground hover:bg-surface-muted hover:text-foreground',
+                      ? 'bg-surface text-foreground font-semibold shadow-xs border border-border/80'
+                      : 'text-sidebar-foreground border border-transparent hover:bg-surface/60 hover:text-foreground',
                   )}
                 >
-                  <Icon className="h-4 w-4 shrink-0" />
+                  <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground')} />
                   {!isCompact && <span className="truncate">{item.label}</span>}
                 </Link>
               );
@@ -452,10 +452,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Select>
             <Link
               href="/conferences"
-              className="hidden h-control-sm items-center gap-1.5 rounded-md border border-border bg-surface-muted/50 px-2.5 text-xs font-medium text-foreground hover:bg-surface-muted sm:inline-flex"
+              className="hidden h-control-sm shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-foreground shadow-xs hover:border-border-strong hover:bg-surface-muted sm:inline-flex"
               title={fa ? 'مشاهده و انتخاب کنگره‌ها و رویدادها' : 'Browse & switch conferences'}
             >
-              <FolderKanban className="h-3.5 w-3.5 text-primary" />
+              <FolderKanban className="h-3.5 w-3.5 text-primary shrink-0" />
               <span>{fa ? 'همه رویدادها' : 'All Events'}</span>
             </Link>
           </div>
@@ -548,8 +548,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-surface-muted"
               >
                 <Avatar name={displayName} size="sm" />
-                <span className="hidden text-xs font-medium text-foreground md:inline">{displayName}</span>
-                <Badge tone="primary" className="hidden sm:inline-flex">{primaryRole?.code || 'USER'}</Badge>
+                <div className="hidden text-start leading-tight md:block">
+                  <div className="text-xs font-semibold text-foreground">{displayName}</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {primaryRole ? (fa ? primaryRole.nameFa || labelRole(primaryRole.name, 'fa') : primaryRole.name) : 'User'}
+                  </div>
+                </div>
               </button>
 
               {profileMenuOpen && (

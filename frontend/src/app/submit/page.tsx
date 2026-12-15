@@ -175,7 +175,7 @@ export default function SubmitArticlePage() {
               <Input
                 value={form.keywords}
                 onChange={(e) => setForm({ ...form, keywords: e.target.value })}
-                placeholder="telemedicine, mhealth, digital health"
+                placeholder={fa ? 'مثلاً: سلامت دیجیتال، کارآزمایی بالینی، پایش از دور' : 'e.g. clinical informatics, digital health, outcomes'}
               />
             </div>
           </div>
@@ -320,7 +320,12 @@ export default function SubmitArticlePage() {
         )}
 
         {step === 4 && (
-          <div className="space-y-3">
+          <div className="space-y-4">
+            <div className="rounded-lg border border-border bg-surface-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
+              {fa
+                ? 'نکته محرمانگی: در همایش‌های داوری دوسوکور، لطفاً نسخه بدون نام نویسندگان (Anonymous Manuscript) را بارگذاری کنید تا فرآیند داوری بدون تأخیر آغاز شود.'
+                : 'Blind review notice: For double-blind events, upload an anonymized manuscript without author names or affiliations.'}
+            </div>
             <div>
               <label className="mb-1 block text-xs font-semibold">{fa ? 'انتخاب فایل (PDF / DOCX)' : 'Select File (PDF / DOCX)'}</label>
               <Input
@@ -357,10 +362,13 @@ export default function SubmitArticlePage() {
           </div>
         )}
 
-        <div className="flex justify-between pt-2">
+        <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
           <Button variant="outline" disabled={step === 1} onClick={() => setStep((s) => s - 1)}>
             {fa ? 'مرحله قبل' : 'Back'}
           </Button>
+          <span className="text-xs font-medium tabular-nums text-muted-foreground">
+            {fa ? `مرحله ${step} از ۴` : `Step ${step} of 4`}
+          </span>
           {step < 4 ? (
             <Button onClick={() => setStep((s) => s + 1)}>{fa ? 'مرحله بعد' : 'Next'}</Button>
           ) : (

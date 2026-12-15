@@ -181,7 +181,18 @@ function ArticlesListContent() {
       header: t.common.studyType,
       sortable: true,
       sortValue: (a) => a.articleType || '',
-      render: (a) => <span className="text-xs text-muted-foreground">{a.articleType || '—'}</span>,
+      render: (a) => {
+        const raw = a.articleType || '—';
+        const clean = fa ? raw.split('(')[0].trim() || raw : raw;
+        return (
+          <span
+            title={raw}
+            className="inline-flex whitespace-nowrap rounded-md border border-border/80 bg-surface-muted/50 px-2 py-0.5 text-xs font-medium text-muted-foreground"
+          >
+            {clean}
+          </span>
+        );
+      },
     },
     {
       key: 'status',

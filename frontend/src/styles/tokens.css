@@ -51,19 +51,19 @@
   --p-violet-600: 258 45% 50%;
 
   /* ---------- Semantic: Light theme ---------- */
-  --background: var(--p-ink-50);
+  --background: 220 25% 98.5%;
   --foreground: var(--p-ink-900);
   --surface: 0 0% 100%;
   --surface-elevated: 0 0% 100%;
-  --surface-muted: var(--p-ink-100);
-  --surface-sunken: var(--p-ink-150);
-  --sidebar: 0 0% 100%;
+  --surface-muted: 220 22% 95.5%;
+  --surface-sunken: 220 20% 92.5%;
+  --sidebar: 220 24% 96.2%;
   --sidebar-foreground: var(--p-ink-700);
 
   --muted-foreground: var(--p-ink-600);
   --subtle-foreground: var(--p-ink-500);
 
-  --border: var(--p-ink-200);
+  --border: 220 18% 89.5%;
   --border-strong: var(--p-ink-300);
   --input: var(--p-ink-300);
   --ring: var(--p-teal-600);

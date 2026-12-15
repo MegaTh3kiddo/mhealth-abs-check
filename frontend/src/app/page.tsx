@@ -124,19 +124,18 @@ export default function DashboardPage() {
 
   const actionItems = useMemo(() => {
     const submittedCount = (statusCounts.SUBMITTED || 0) + (statusCounts.AWAITING_REVIEWER_ASSIGNMENT || 0);
-    const screeningCount = (statusCounts.TECHNICAL_CHECK || 0) + (statusCounts.INITIAL_SCREENING || 0);
     const awaitingDecisionCount = (statusCounts.AWAITING_DECISION || 0) + (statusCounts.REVIEW_COMPLETED || 0);
     const overdueCount = admin.overdueReviews || 0;
     const items = [
       {
-        key: 'screening',
-        count: screeningCount,
-        title: fa ? 'در انتظار بررسی اولیه و فنی' : 'Pending Initial Screening',
-        hint: fa ? 'مقالاتی که نیاز به کنترل فنی و ناشناس‌سازی دارند' : 'Articles awaiting technical check & anonymization',
-        href: '/translator',
-        cta: fa ? 'بررسی اولیه' : 'Screen Now',
-        tone: screeningCount > 0 ? ('info' as const) : ('neutral' as const),
-        icon: Languages,
+        key: 'unassigned',
+        count: submittedCount,
+        title: fa ? 'ارسالی‌های منتظر تخصیص داور' : 'Submitted Awaiting Reviewers',
+        hint: fa ? 'چکیده‌های جدید بدون داور تخصیص‌یافته' : 'New submissions pending reviewer assignment',
+        href: '/assignments',
+        cta: fa ? 'تخصیص داور' : 'Assign Reviewers',
+        tone: submittedCount > 0 ? ('info' as const) : ('neutral' as const),
+        icon: Inbox,
       },
       {
         key: 'awaiting_decision',
@@ -149,22 +148,12 @@ export default function DashboardPage() {
         icon: Scale,
       },
       {
-        key: 'unassigned',
-        count: submittedCount,
-        title: fa ? 'ارسالی‌های منتظر تخصیص داور' : 'Submitted Awaiting Reviewers',
-        hint: fa ? 'چکیده‌های جدید بدون داور تخصیص‌یافته' : 'New submissions pending reviewer assignment',
-        href: '/assignments',
-        cta: fa ? 'تخصیص داور' : 'Assign Reviewers',
-        tone: submittedCount > 0 ? ('info' as const) : ('neutral' as const),
-        icon: Inbox,
-      },
-      {
         key: 'overdue',
         count: overdueCount,
         title: fa ? 'داوری‌های دارای تأخیر' : 'Overdue Peer Reviews',
         hint: fa ? 'دعوت‌نامه‌ها یا داوری‌هایی که از مهلت مقرر گذشته‌اند' : 'Assignments past their scheduled review deadline',
-        href: '/inbox',
-        cta: fa ? 'مشاهده در کارتابل' : 'View in Inbox',
+        href: '/review-tracking',
+        cta: fa ? 'پیگیری داوری‌ها' : 'Track Reviews',
         tone: overdueCount > 0 ? ('danger' as const) : ('neutral' as const),
         icon: AlertTriangle,
       },
@@ -337,11 +326,12 @@ export default function DashboardPage() {
         <>
           {isAdminOrEditor && (
             <>
-              {/* Compact 4-Metric Executive Strip */}
+              {/* Compact 4-Metric Executive Strip (Equal Height) */}
               <section aria-label={fa ? 'شاخص‌های کلیدی' : 'Executive Metrics'} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard
                   label={t.dashboard.totalArticles}
                   value={admin.totalArticles ?? 0}
+                  hint={fa ? 'کل پرونده‌های ثبت‌شده در دوره فعال' : 'All submissions in active edition'}
                   tone="primary"
                   icon={<Files className="h-4 w-4" />}
                   href="/articles"
@@ -349,16 +339,18 @@ export default function DashboardPage() {
                 <StatCard
                   label={t.dashboard.underReview}
                   value={admin.underReview ?? 0}
+                  hint={fa ? 'پرونده‌های در دست داوران علمی' : 'Currently with peer reviewers'}
                   tone="info"
                   icon={<Clock className="h-4 w-4" />}
-                  href="/assignments"
+                  href="/review-tracking"
                 />
                 <StatCard
                   label={t.dashboard.overdueReviews}
                   value={admin.overdueReviews ?? 0}
+                  hint={fa ? 'داوری‌های نیازمند پیگیری مهلت' : 'Assignments past due date'}
                   tone={(admin.overdueReviews ?? 0) > 0 ? 'danger' : 'default'}
                   icon={<AlertTriangle className="h-4 w-4" />}
-                  href="/assignments"
+                  href="/review-tracking"
                 />
                 <StatCard
                   label={t.dashboard.acceptanceRate}
@@ -368,6 +360,34 @@ export default function DashboardPage() {
                   icon={<TrendingUp className="h-4 w-4" />}
                   href="/decisions"
                 />
+              </section>
+
+              {/* Visual Pipeline Strip */}
+              <section aria-label={fa ? 'نوار پیشرفت چرخه علمی' : 'Scientific Pipeline'}>
+                <Card>
+                  <CardContent className="p-3.5">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                      {[
+                        { label: fa ? 'ارسال‌شده' : 'Submitted', count: statusCounts.SUBMITTED || 0, href: '/articles?status=SUBMITTED', tone: 'text-info' },
+                        { label: fa ? 'در حال داوری' : 'Under Review', count: (statusCounts.UNDER_REVIEW || 0) + (statusCounts.REVIEWER_INVITATION || 0), href: '/articles?status=UNDER_REVIEW', tone: 'text-primary' },
+                        { label: fa ? 'نیازمند اصلاح' : 'Revisions', count: (statusCounts.MINOR_REVISION || 0) + (statusCounts.MAJOR_REVISION || 0), href: '/articles?status=MINOR_REVISION', tone: 'text-warning' },
+                        { label: fa ? 'آماده تصمیم' : 'Awaiting Decision', count: (statusCounts.AWAITING_DECISION || 0) + (statusCounts.REVIEW_COMPLETED || 0), href: '/decisions', tone: 'text-foreground' },
+                        { label: fa ? 'پذیرفته‌شده' : 'Accepted', count: (statusCounts.ACCEPTED || 0) + (statusCounts.PUBLISHED || 0), href: '/articles?status=ACCEPTED', tone: 'text-success' },
+                      ].map((stage) => (
+                        <Link
+                          key={stage.label}
+                          href={stage.href}
+                          className="group flex items-center justify-between rounded-lg border border-border/80 bg-surface-muted/35 px-3 py-2.5 transition-all hover:border-primary/40 hover:bg-surface"
+                        >
+                          <span className="text-xs font-medium text-muted-foreground group-hover:text-foreground">
+                            {stage.label}
+                          </span>
+                          <span className={`text-base font-bold tabular-nums ${stage.tone}`}>{stage.count}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
               </section>
 
               {/* Operational Command Center: Action Required + Recent Queue */}
@@ -396,7 +416,7 @@ export default function DashboardPage() {
                               </div>
                             </div>
                             <Link href={item.href} className="shrink-0">
-                              <Button size="xs" variant={item.count > 0 ? 'outline' : 'ghost'}>
+                              <Button size="xs" variant={item.count > 0 ? 'primary' : 'outline'}>
                                 {item.cta}
                               </Button>
                             </Link>

@@ -302,33 +302,30 @@ export function ContextualPageHelp({ pathname }: { pathname: string }) {
   if (!entry) return null;
 
   return (
-    <div className="border-b border-border bg-primary-soft/20 px-4 py-2 sm:px-6">
-      <div className="mx-auto max-w-screen-2xl">
+    <div className="border-b border-border/70 bg-surface/60 px-4 py-1.5 backdrop-blur-xs sm:px-6">
+      <div className="mx-auto max-w-content">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="flex items-center gap-2 text-start text-xs font-medium text-foreground hover:text-primary"
+            className="flex items-center gap-2 text-start text-xs text-muted-foreground hover:text-foreground transition-colors"
           >
-            <HelpCircle className="h-4 w-4 shrink-0 text-primary" />
-            <span className="font-semibold">{fa ? entry.titleFa : entry.titleEn}</span>
-            <span className="hidden text-muted-foreground sm:inline">— {fa ? entry.purposeFa : entry.purposeEn}</span>
+            <HelpCircle className="h-3.5 w-3.5 shrink-0 text-primary" />
+            <span className="font-medium text-foreground">{fa ? entry.titleFa : entry.titleEn}</span>
+            <span className="hidden md:inline">— {fa ? entry.purposeFa : entry.purposeEn}</span>
           </button>
-          <div className="flex items-center gap-2">
-            <Badge tone="primary">{fa ? user?.roles?.[0]?.nameFa : user?.roles?.[0]?.name}</Badge>
-            <button
-              type="button"
-              onClick={() => setExpanded((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
-            >
-              <span>{expanded ? (fa ? 'بستن راهنما' : 'Hide Guide') : fa ? 'چطور کار می‌کند؟' : 'How it works'}</span>
-              {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-primary-soft/60 transition-colors"
+          >
+            <span>{expanded ? (fa ? 'بستن راهنما' : 'Hide Guide') : fa ? 'چطور کار می‌کند؟' : 'How it works'}</span>
+            {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
         </div>
 
         {expanded && (
-          <div className={cn('mt-3 grid grid-cols-1 gap-3 rounded-lg border border-border bg-surface p-3 text-xs md:grid-cols-2')}>
+          <div className={cn('mt-2.5 mb-1 grid grid-cols-1 gap-4 rounded-lg border border-border bg-surface p-3.5 text-xs shadow-xs md:grid-cols-2 animate-pop-in')}>
             <div className="space-y-1.5">
               <div className="font-semibold text-foreground">
                 {fa ? 'چه کارهایی در این صفحه انجام می‌شود؟' : 'What you can do on this page:'}
