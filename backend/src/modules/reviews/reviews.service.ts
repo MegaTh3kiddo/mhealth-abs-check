@@ -699,6 +699,175 @@ export class ReviewsService {
     return { total: invited.length, items: invited };
   }
 
+  async autoAssignRandomReviewers(
+    tenantId: string,
+    actorId: string,
+    dto: {
+      articleIds?: string[];
+      reviewerIds: string[];
+      reviewersPerArticle?: number;
+      onlyUnassigned?: boolean;
+      dueDate?: string;
+    },
+  ) {
+    const reviewerPool = Array.from(new Set(dto.reviewerIds || [])).filter(Boolean);
+    if (reviewerPool.length === 0) throw new BadRequestException('Select at least one reviewer for random distribution');
+    const perArticle = Math.max(1, Math.min(5, Number(dto.reviewersPerArticle || 1)));
+    const onlyUnassigned = dto.onlyUnassigned !== false;
+
+    const articles = await this.prisma.article.findMany({
+      where: {
+        tenantId,
+        status: { not: ArticleStatus.DRAFT },
+        ...(dto.articleIds && dto.articleIds.length > 0 ? { id: { in: dto.articleIds } } : {}),
+      },
+      include: {
+        authors: { select: { email: true } },
+        reviewRounds: {
+          orderBy: { roundNumber: 'desc' },
+          take: 1,
+          include: {
+            assignments: {
+              where: { isReplaced: false },
+              select: { reviewerId: true },
+            },
+          },
+        },
+        conflicts: {
+          where: { declared: true },
+          select: { userId: true },
+        },
+      },
+    });
+
+    const reviewers = await this.prisma.user.findMany({
+      where: { id: { in: reviewerPool } },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        firstNameFa: true,
+        lastNameFa: true,
+        _count: {
+          select: {
+            reviewAssignments: { where: { completedAt: null, isReplaced: false } },
+          },
+        },
+      },
+    });
+    if (reviewers.length === 0) throw new BadRequestException('No valid reviewers found');
+
+    const loadMap = new Map<string, number>();
+    const reviewerMap = new Map(reviewers.map((r) => [r.id, r]));
+    for (const r of reviewers) loadMap.set(r.id, r._count.reviewAssignments);
+
+    // Fisher-Yates shuffle articles so distribution order is randomized
+    const shuffledArticles = [...articles];
+    for (let i = shuffledArticles.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffledArticles[i], shuffledArticles[j]] = [shuffledArticles[j], shuffledArticles[i]];
+    }
+
+    const results: Array<{
+      articleId: string;
+      trackingCode: string;
+      title: string;
+      reviewerId?: string;
+      reviewerName?: string;
+      status: string;
+      error?: string;
+    }> = [];
+
+    for (const art of shuffledArticles) {
+      const existingReviewerIds = new Set((art.reviewRounds[0]?.assignments || []).map((a) => a.reviewerId));
+      if (onlyUnassigned && existingReviewerIds.size >= perArticle) continue;
+
+      const needed = Math.max(0, perArticle - existingReviewerIds.size);
+      if (needed === 0) continue;
+
+      const coiIds = new Set(art.conflicts.map((c) => c.userId));
+      const authorEmails = new Set(art.authors.map((a) => (a.email || '').toLowerCase()));
+
+      for (let slot = 0; slot < needed; slot++) {
+        const eligible = reviewers.filter(
+          (r) =>
+            !existingReviewerIds.has(r.id) &&
+            !coiIds.has(r.id) &&
+            r.id !== art.submitterId &&
+            !authorEmails.has((r.email || '').toLowerCase()),
+        );
+        if (eligible.length === 0) {
+          results.push({
+            articleId: art.id,
+            trackingCode: art.trackingCode,
+            title: art.titleFa || art.title,
+            status: 'FAILED',
+            error: 'No eligible conflict-free reviewer left',
+          });
+          break;
+        }
+
+        // Pick randomly among the least-loaded eligible reviewers (balanced + random)
+        const minLoad = Math.min(...eligible.map((r) => loadMap.get(r.id) ?? 0));
+        const leastLoaded = eligible.filter((r) => (loadMap.get(r.id) ?? 0) === minLoad);
+        const chosen = leastLoaded[Math.floor(Math.random() * leastLoaded.length)];
+
+        try {
+          await this.inviteReviewer(tenantId, art.id, { reviewerId: chosen.id, dueDate: dto.dueDate }, actorId);
+          existingReviewerIds.add(chosen.id);
+          loadMap.set(chosen.id, (loadMap.get(chosen.id) ?? 0) + 1);
+          const rObj = reviewerMap.get(chosen.id);
+          const rName = `${rObj?.firstNameFa || rObj?.firstName || ''} ${rObj?.lastNameFa || rObj?.lastName || ''}`.trim() || chosen.email;
+          results.push({
+            articleId: art.id,
+            trackingCode: art.trackingCode,
+            title: art.titleFa || art.title,
+            reviewerId: chosen.id,
+            reviewerName: rName,
+            status: 'COMPLETED',
+          });
+        } catch (err: any) {
+          results.push({
+            articleId: art.id,
+            trackingCode: art.trackingCode,
+            title: art.titleFa || art.title,
+            reviewerId: chosen.id,
+            status: 'FAILED',
+            error: err?.message || 'Invite failed',
+          });
+        }
+      }
+    }
+
+    const succeeded = results.filter((r) => r.status === 'COMPLETED').length;
+    const failed = results.length - succeeded;
+
+    const job = await this.prisma.batchJob.create({
+      data: {
+        tenantId,
+        createdById: actorId,
+        type: 'BULK_ASSIGNMENT',
+        title: `توزیع تصادفی داوران بدون نمایش AI (${succeeded} تخصیص بین ${reviewers.length} داور)`,
+        status: failed === 0 ? 'COMPLETED' : succeeded > 0 ? 'PARTIAL_FAILED' : 'FAILED',
+        totalItems: results.length,
+        processedItems: results.length,
+        succeededItems: succeeded,
+        failedItems: failed,
+        itemsJson: results as any,
+        finishedAt: new Date(),
+      },
+    });
+
+    return {
+      jobId: job.id,
+      assignedCount: succeeded,
+      failedCount: failed,
+      reviewersUsed: reviewers.length,
+      items: results,
+    };
+  }
+
   async getAssignmentMatrix(tenantId: string) {
     const [articles, reviewers] = await Promise.all([
       this.prisma.article.findMany({

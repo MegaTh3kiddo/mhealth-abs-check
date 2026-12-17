@@ -191,7 +191,7 @@ export class LegacyImportService {
 
       const kwList = getVal(colKeywords)
         .replace(/^Keywords:\s*/i, '')
-        .split(',')
+        .split(/[,،;؛]+/)
         .map((k) => k.trim())
         .filter(Boolean);
 
@@ -447,7 +447,7 @@ export class LegacyImportService {
 
       const kwList = getVal('keywords')
         .replace(/^Keywords:\s*/i, '')
-        .split(',')
+        .split(/[,،;؛]+/)
         .map((k) => k.trim())
         .filter(Boolean);
 

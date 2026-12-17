@@ -395,4 +395,268 @@ export class AiEvaluationService {
       data: { status: 'CANCELLED', finishedAt: new Date(), currentItemLabel: null },
     });
   }
+
+  async getComparisonAnalytics(
+    tenantId: string,
+    query: {
+      minGap?: number;
+      maxGap?: number;
+      studyType?: string;
+      categoryId?: string;
+      onlyWithBoth?: boolean;
+      search?: string;
+      threshold?: number;
+    },
+  ) {
+    const threshold = Number.isFinite(query.threshold) ? Number(query.threshold) : Number.isFinite(query.minGap) ? Number(query.minGap) : 15;
+
+    const articles = await this.prisma.article.findMany({
+      where: { tenantId },
+      include: {
+        category: { select: { id: true, name: true, nameFa: true } },
+        aiEvaluations: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+        reviewRounds: {
+          orderBy: { roundNumber: 'desc' },
+          include: {
+            assignments: {
+              include: {
+                reviewer: { select: { id: true, firstName: true, lastName: true, firstNameFa: true, lastNameFa: true, email: true } },
+                review: { select: { normalizedScore: true, rawScore: true, maxPossibleScore: true, recommendation: true, submittedAt: true } },
+              },
+            },
+          },
+        },
+        stageAssigns: {
+          where: { status: 'COMPLETED', humanScore: { not: null } },
+          select: { assigneeId: true, humanScore: true, recommendation: true },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const stageAssigneeIds = Array.from(
+      new Set(articles.flatMap((a) => a.stageAssigns.map((sa) => sa.assigneeId))),
+    );
+    const stageUsers = stageAssigneeIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: stageAssigneeIds } },
+          select: { id: true, firstName: true, lastName: true, firstNameFa: true, lastNameFa: true, email: true },
+        })
+      : [];
+    const stageUserMap = new Map(stageUsers.map((u) => [u.id, u]));
+
+    const allRows = articles.map((a) => {
+      const latestAi = a.aiEvaluations[0] || null;
+      const aiPercent = latestAi ? Number(latestAi.percentage.toFixed(1)) : null;
+
+      // Collect submitted human reviewer scores from standard review rounds
+      const humanEntries: Array<{ reviewerName: string; score: number; recommendation?: string | null; source: string }> = [];
+      const assignedReviewerNames = new Set<string>();
+
+      for (const round of a.reviewRounds) {
+        for (const asg of round.assignments) {
+          const rName =
+            `${asg.reviewer.firstNameFa || asg.reviewer.firstName || ''} ${asg.reviewer.lastNameFa || asg.reviewer.lastName || ''}`.trim() ||
+            asg.reviewer.email;
+          assignedReviewerNames.add(rName);
+          if (asg.review && asg.review.submittedAt && asg.review.normalizedScore !== null && asg.review.normalizedScore !== undefined) {
+            humanEntries.push({
+              reviewerName: rName,
+              score: Number(asg.review.normalizedScore),
+              recommendation: asg.review.recommendation,
+              source: 'PEER_REVIEW',
+            });
+          }
+        }
+      }
+
+      // Also include completed ReviewStageAssignment human scores if present
+      for (const sa of a.stageAssigns) {
+        if (sa.humanScore !== null && sa.humanScore !== undefined) {
+          const u = stageUserMap.get(sa.assigneeId);
+          const rName = u
+            ? `${u.firstNameFa || u.firstName || ''} ${u.lastNameFa || u.lastName || ''}`.trim() || u.email
+            : sa.assigneeId;
+          assignedReviewerNames.add(rName);
+          humanEntries.push({
+            reviewerName: rName,
+            score: Number(sa.humanScore),
+            recommendation: sa.recommendation,
+            source: 'REVIEW_STAGE',
+          });
+        }
+      }
+
+      const humanPercent =
+        humanEntries.length > 0
+          ? Number((humanEntries.reduce((s, e) => s + e.score, 0) / humanEntries.length).toFixed(1))
+          : null;
+      const scoreGap =
+        aiPercent !== null && humanPercent !== null
+          ? Number(Math.abs(aiPercent - humanPercent).toFixed(1))
+          : null;
+      const signedDiff =
+        aiPercent !== null && humanPercent !== null
+          ? Number((aiPercent - humanPercent).toFixed(1))
+          : null;
+
+      const rawJson = (latestAi?.rawResponseJson || {}) as any;
+      const summaryJson = (latestAi?.summaryJson || {}) as any;
+      const aiRelevant = rawJson?.congress_axis_relevance?.relevant ?? null;
+      const aiDecision = summaryJson?.overall_decision ?? rawJson?.summary?.overall_decision ?? null;
+      const studyType = latestAi?.studyTypeKey || a.articleType || 'unspecified';
+
+      return {
+        articleId: a.id,
+        trackingCode: a.trackingCode,
+        title: a.titleFa || a.title,
+        titleEn: a.title,
+        status: a.status,
+        articleType: a.articleType,
+        studyType,
+        categoryId: a.category?.id || null,
+        categoryName: a.category?.nameFa || a.category?.name || 'دسته‌بندی‌نشده',
+        aiEvaluated: Boolean(latestAi),
+        aiPercent,
+        aiRawScore: latestAi?.rawScore ?? null,
+        aiCeilingScore: latestAi?.ceilingScore ?? null,
+        aiDecision,
+        aiRelevant,
+        humanReviewedCount: humanEntries.length,
+        assignedReviewersCount: assignedReviewerNames.size,
+        assignedReviewers: Array.from(assignedReviewerNames),
+        humanPercent,
+        humanEntries,
+        scoreGap,
+        signedDiff,
+        exceedsThreshold: scoreGap !== null && scoreGap >= threshold,
+      };
+    });
+
+    // Global summary & chart aggregates (across all tenant articles)
+    const aiRows = allRows.filter((r) => r.aiPercent !== null);
+    const humanRows = allRows.filter((r) => r.humanPercent !== null);
+    const bothRows = allRows.filter((r) => r.scoreGap !== null);
+    const exceedingRows = bothRows.filter((r) => r.scoreGap! >= threshold);
+
+    const avg = (nums: number[]) => (nums.length ? Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1)) : null);
+
+    const gapBuckets = [
+      { bucket: '0–5%', min: 0, max: 5, count: 0 },
+      { bucket: '5–10%', min: 5, max: 10, count: 0 },
+      { bucket: '10–15%', min: 10, max: 15, count: 0 },
+      { bucket: '15–25%', min: 15, max: 25, count: 0 },
+      { bucket: '25%+', min: 25, max: 999, count: 0 },
+    ];
+    for (const r of bothRows) {
+      const g = r.scoreGap!;
+      const b = gapBuckets.find((x) => g >= x.min && g < x.max) || gapBuckets[gapBuckets.length - 1];
+      b.count++;
+    }
+
+    const studyTypeMap = new Map<string, { studyType: string; count: number; aiScores: number[]; humanScores: number[]; gaps: number[] }>();
+    const categoryMap = new Map<string, { category: string; count: number; aiScores: number[]; humanScores: number[] }>();
+    const decisionMap = new Map<string, number>();
+
+    for (const r of allRows) {
+      const st = studyTypeMap.get(r.studyType) || { studyType: r.studyType, count: 0, aiScores: [], humanScores: [], gaps: [] };
+      st.count++;
+      if (r.aiPercent !== null) st.aiScores.push(r.aiPercent);
+      if (r.humanPercent !== null) st.humanScores.push(r.humanPercent);
+      if (r.scoreGap !== null) st.gaps.push(r.scoreGap);
+      studyTypeMap.set(r.studyType, st);
+
+      const cat = categoryMap.get(r.categoryName) || { category: r.categoryName, count: 0, aiScores: [], humanScores: [] };
+      cat.count++;
+      if (r.aiPercent !== null) cat.aiScores.push(r.aiPercent);
+      if (r.humanPercent !== null) cat.humanScores.push(r.humanPercent);
+      categoryMap.set(r.categoryName, cat);
+
+      if (r.aiDecision) {
+        decisionMap.set(r.aiDecision, (decisionMap.get(r.aiDecision) || 0) + 1);
+      }
+    }
+
+    const coverageBreakdown = [
+      { key: 'both', label: 'هر دو (AI + داور)', count: bothRows.length },
+      { key: 'ai_only', label: 'فقط AI (در انتظار داور)', count: allRows.filter((r) => r.aiPercent !== null && r.humanPercent === null).length },
+      { key: 'human_only', label: 'فقط داور انسانی', count: allRows.filter((r) => r.aiPercent === null && r.humanPercent !== null).length },
+      { key: 'neither', label: 'بدون ارزیابی', count: allRows.filter((r) => r.aiPercent === null && r.humanPercent === null).length },
+    ];
+
+    // Apply user filters to table rows
+    const qSearch = (query.search || '').trim().toLowerCase();
+    const filteredItems = allRows
+      .filter((r) => {
+        if (query.onlyWithBoth && r.scoreGap === null) return false;
+        if (query.minGap !== undefined && Number.isFinite(query.minGap)) {
+          if (r.scoreGap === null || r.scoreGap < query.minGap) return false;
+        }
+        if (query.maxGap !== undefined && Number.isFinite(query.maxGap)) {
+          if (r.scoreGap === null || r.scoreGap > query.maxGap) return false;
+        }
+        if (query.studyType && r.studyType !== query.studyType) return false;
+        if (query.categoryId && r.categoryId !== query.categoryId) return false;
+        if (qSearch) {
+          const hay = `${r.trackingCode} ${r.title} ${r.titleEn} ${r.categoryName} ${r.assignedReviewers.join(' ')}`.toLowerCase();
+          if (!hay.includes(qSearch)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (b.scoreGap ?? -1) - (a.scoreGap ?? -1));
+
+    return {
+      threshold,
+      summary: {
+        totalArticles: allRows.length,
+        aiEvaluatedCount: aiRows.length,
+        humanReviewedCount: humanRows.length,
+        bothEvaluatedCount: bothRows.length,
+        unassignedCount: allRows.filter((r) => r.assignedReviewersCount === 0).length,
+        exceedingGapCount: exceedingRows.length,
+        avgAiPercent: avg(aiRows.map((r) => r.aiPercent!)),
+        avgHumanPercent: avg(humanRows.map((r) => r.humanPercent!)),
+        avgAbsGap: avg(bothRows.map((r) => r.scoreGap!)),
+        maxGap: bothRows.length ? Math.max(...bothRows.map((r) => r.scoreGap!)) : null,
+        agreementWithin10Pct: bothRows.length
+          ? Math.round((bothRows.filter((r) => r.scoreGap! <= 10).length / bothRows.length) * 100)
+          : null,
+      },
+      charts: {
+        scatter: bothRows.map((r) => ({
+          articleId: r.articleId,
+          trackingCode: r.trackingCode,
+          title: r.title,
+          aiPercent: r.aiPercent!,
+          humanPercent: r.humanPercent!,
+          gap: r.scoreGap!,
+          exceedsThreshold: r.exceedsThreshold,
+        })),
+        gapBuckets: gapBuckets.map(({ bucket, count }) => ({ bucket, count })),
+        byStudyType: Array.from(studyTypeMap.values()).map((x) => ({
+          studyType: x.studyType,
+          count: x.count,
+          aiCount: x.aiScores.length,
+          humanCount: x.humanScores.length,
+          avgAi: avg(x.aiScores) ?? 0,
+          avgHuman: avg(x.humanScores) ?? 0,
+          avgGap: avg(x.gaps) ?? 0,
+        })),
+        byCategory: Array.from(categoryMap.values()).map((x) => ({
+          category: x.category,
+          count: x.count,
+          aiCount: x.aiScores.length,
+          humanCount: x.humanScores.length,
+          avgAi: avg(x.aiScores) ?? 0,
+          avgHuman: avg(x.humanScores) ?? 0,
+        })),
+        byAiDecision: Array.from(decisionMap.entries()).map(([decision, count]) => ({ decision, count })),
+        coverageBreakdown,
+      },
+      items: filteredItems,
+    };
+  }
 }

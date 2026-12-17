@@ -208,6 +208,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               show: hasPermission('forms:manage') || hasPermission('tenant:manage'),
             },
             { href: '/ai-dashboard', label: t.nav.aiDashboard, icon: Bot, show: hasPermission('ai:use') },
+            {
+              href: '/ai-comparison',
+              label: fa ? 'مقایسه AI و داوران' : 'AI vs Human Analytics',
+              icon: BarChart3,
+              show: hasPermission('article:view_all'),
+            },
           ],
         },
         {

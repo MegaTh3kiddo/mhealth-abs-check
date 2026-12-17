@@ -119,6 +119,7 @@ export function buildMHealthPrompt(article: any, studyTypeKey: string, customSys
       '4. اگر ناقص یا مبهم ذکر شده، نمره بینابین بدهید و status را "partial" بگذارید.',
       '5. در فیلد evidence شواهد کوتاهی از متن چکیده/عنوان/کلیدواژه بیاورید و در reason دلیل داوری را به فارسی بنویسید.',
       '6. مقدار total_score باید برابر با مجموع دقیق awarded_score تمام معیارها و حداکثر برابر با ceiling_score باشد.',
+      '7. بررسی تطابق نوع مطالعه (بسیار مهم): عنوان فارسی، عنوان لاتین، کلیدواژه‌ها و متن چکیده را با «نوع مطالعه اظهارشده توسط نویسنده» مقایسه کنید. اگر نوع مطالعه واقعی مقاله با نوع مطالعه اظهارشده همخوانی ندارد (مثلاً نویسنده پژوهش اصیل انتخاب کرده اما متن مرور نظام‌مند، مرور حوزه‌ای، مرور روایتی، پروتکل یا فراتحلیل است یا بالعکس)، حتماً matches_declared را false بگذارید، نوع واقعی را در detected_study_type_key و detected_study_type_label_fa بنویسید و دلیل دقیق عدم تطابق را در mismatch_reason به فارسی توضیح دهید. در صورت تطابق، matches_declared را true و mismatch_reason را رشته خالی بگذارید.',
     ].join('\n');
 
   // Note: Author names, emails, and submitter identity are intentionally EXCLUDED for blind review & privacy.
@@ -139,7 +140,7 @@ export function buildMHealthPrompt(article: any, studyTypeKey: string, customSys
     '--- معیارهای دقیق چک‌لیست برای نمره‌دهی ---',
     criteriaSpec,
     '',
-    `JSON خروجی مورد انتظار با فیلدهای: article_code, study_type ({key, label_fa, ceiling_score}), criteria_scores ([{id, section, title, max_score, awarded_score, status, reason, evidence}]), total_score, ceiling_score (${typeInfo.maxScore}), percentage, summary ({strengths, weaknesses, recommendations, overall_decision}).`,
+    `JSON خروجی مورد انتظار با فیلدهای: article_code, study_type ({key, label_fa, ceiling_score, matches_declared, detected_study_type_key, detected_study_type_label_fa, mismatch_reason}), criteria_scores ([{id, section, title, max_score, awarded_score, status, reason, evidence}]), total_score, ceiling_score (${typeInfo.maxScore}), percentage, summary ({strengths, weaknesses, recommendations, overall_decision}).`,
   ].join('\n');
 
   return { systemPrompt, userPrompt, typeInfo };

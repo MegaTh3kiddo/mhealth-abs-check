@@ -7,6 +7,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
 import {
+  AutoAssignRandomDto,
   BulkDecisionDto,
   BulkInviteReviewersDto,
   CreateReviewFormDto,
@@ -178,6 +179,16 @@ export class ReviewsController {
     @Body() dto: BulkInviteReviewersDto,
   ) {
     return this.reviews.bulkInviteReviewers(tenantId!, userId, dto);
+  }
+
+  @Post('assignments/auto-random')
+  @RequirePermissions('review:invite')
+  autoAssignRandom(
+    @TenantId() tenantId: string,
+    @CurrentUser('userId') userId: string,
+    @Body() dto: AutoAssignRandomDto,
+  ) {
+    return this.reviews.autoAssignRandomReviewers(tenantId!, userId, dto);
   }
 
   @Get('assignment-matrix')

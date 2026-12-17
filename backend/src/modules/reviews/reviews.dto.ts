@@ -94,3 +94,11 @@ export class EditorialDecisionDto {
   @ApiProperty() @IsString() rationale: string;
   @ApiPropertyOptional() @IsOptional() @IsDateString() revisionDueDate?: string;
 }
+
+export class AutoAssignRandomDto {
+  @ApiPropertyOptional() @IsOptional() @IsArray() articleIds?: string[];
+  @ApiProperty() @IsArray() reviewerIds: string[];
+  @ApiPropertyOptional({ default: 1 }) @IsOptional() @IsNumber() reviewersPerArticle?: number;
+  @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() onlyUnassigned?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsDateString() dueDate?: string;
+}

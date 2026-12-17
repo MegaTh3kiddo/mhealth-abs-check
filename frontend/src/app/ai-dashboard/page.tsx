@@ -86,6 +86,24 @@ export default function AiDashboardPage() {
   const [selectedId, setSelectedId] = useState<string>('');
   const [bulkSelectedIds, setBulkSelectedIds] = useState<string[]>([]);
   const [studyType, setStudyType] = useState<string>('auto');
+
+  const detectDeclaredStudyTypeKey = (articleType?: string | null): string => {
+    const t = (articleType || '').toLowerCase();
+    if (!t) return 'auto';
+    if (t.includes('فراتحلیل') || t.includes('متاآنالیز') || t.includes('meta-analysis') || t.includes('meta analysis')) {
+      return 'meta_analysis';
+    }
+    if (t.includes('حوزه') || t.includes('scoping')) {
+      return 'scoping_review';
+    }
+    if (t.includes('سیستماتیک') || t.includes('نظام') || t.includes('systematic')) {
+      return 'systematic_review';
+    }
+    if (t.includes('اصیل') || t.includes('اریجینال') || t.includes('original') || t.includes('مداخله') || t.includes('مشاهده') || t.includes('interventional') || t.includes('observational')) {
+      return 'original';
+    }
+    return 'auto';
+  };
   const [evaluations, setEvaluations] = useState<any[]>([]);
   const [promptPreview, setPromptPreview] = useState<{ systemPrompt: string; userPrompt: string } | null>(null);
   const [batchJobs, setBatchJobs] = useState<any[]>([]);
@@ -122,10 +140,14 @@ export default function AiDashboardPage() {
 
   useEffect(() => {
     if (!activeTenantId || !selectedId) return;
+    const art = articles.find((a) => a.id === selectedId);
+    if (art) {
+      setStudyType(detectDeclaredStudyTypeKey(art.articleType));
+    }
     apiFetch<any[]>(`/ai-evaluation/articles/${selectedId}`, { tenantId: activeTenantId })
       .then(setEvaluations)
       .catch(() => setEvaluations([]));
-  }, [activeTenantId, selectedId]);
+  }, [activeTenantId, selectedId, articles]);
 
   useEffect(() => {
     if (!activeTenantId || !selectedId || activeTab !== 'prompt') return;
@@ -504,9 +526,14 @@ export default function AiDashboardPage() {
                     )}
                   </div>
                   <div className="mt-1 line-clamp-2 font-semibold text-foreground">{fa ? a.titleFa || a.title : a.title}</div>
-                  <div className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
+                    <div className="mt-1 flex items-center justify-between gap-1 text-[11px] text-muted-foreground">
                     <span className="truncate">{a.articleType || '—'}</span>
-                    {ev && <span className="tabular-nums font-medium text-primary">{ev.percentage}%</span>}
+                    <div className="flex shrink-0 items-center gap-1">
+                      {ev?.rawResponseJson?.study_type?.matches_declared === false && (
+                        <Badge tone="warning">{fa ? 'عدم تطابق نوع' : 'Type Mismatch'}</Badge>
+                      )}
+                      {ev && <span className="tabular-nums font-medium text-primary">{ev.percentage}%</span>}
+                    </div>
                   </div>
                 </div>
               );
@@ -660,6 +687,40 @@ export default function AiDashboardPage() {
               {activeTab === 'scorecard' && (
                 latestEval ? (
                   <div className="space-y-4">
+                    {/* Orange Notice when AI detects study type mismatch */}
+                    {latestEval.rawResponseJson?.study_type?.matches_declared === false && (
+                      <div className="rounded-lg border-2 border-amber-500/60 bg-amber-500/15 p-3.5 text-amber-950 dark:text-amber-100">
+                        <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+                          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-white text-[11px]">!</span>
+                          <span>
+                            {fa
+                              ? 'هشدار عدم تطابق نوع مطالعه اظهارشده با عنوان و متن چکیده'
+                              : 'Warning: Declared Study Type Mismatch Detected'}
+                          </span>
+                        </div>
+                        <div className="mt-2 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                          <div className="rounded bg-amber-500/10 px-2.5 py-1.5">
+                            <span className="text-amber-800/80 dark:text-amber-200/80">{fa ? 'نوع اظهارشده توسط نویسنده: ' : 'Declared Type: '}</span>
+                            <strong className="font-semibold">{selectedArticle?.articleType || latestEval.rawResponseJson?.study_type?.label_fa || '—'}</strong>
+                          </div>
+                          <div className="rounded bg-amber-500/10 px-2.5 py-1.5">
+                            <span className="text-amber-800/80 dark:text-amber-200/80">{fa ? 'نوع واقعی تشخیص‌داده‌شده توسط AI: ' : 'AI-Detected Actual Type: '}</span>
+                            <strong className="font-semibold">
+                              {latestEval.rawResponseJson?.study_type?.detected_study_type_label_fa ||
+                                latestEval.rawResponseJson?.study_type?.detected_study_type_key ||
+                                '—'}
+                            </strong>
+                          </div>
+                        </div>
+                        {latestEval.rawResponseJson?.study_type?.mismatch_reason && (
+                          <p className="mt-2 text-xs leading-relaxed">
+                            <strong>{fa ? 'توضیح هوش مصنوعی: ' : 'AI Reason: '}</strong>
+                            {latestEval.rawResponseJson.study_type.mismatch_reason}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
                     {/* 4-Stat Score Summary Bar (from static-old) */}
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                       <div className="rounded-lg border border-border bg-surface-muted/40 p-3">

@@ -108,6 +108,29 @@ export class AiEvaluationController {
     return this.aiEval.listLatestSummary(tenantId!);
   }
 
+  @Get('comparison')
+  @RequirePermissions('article:view_all')
+  getComparison(
+    @TenantId() tenantId: string,
+    @Query('minGap') minGap?: string,
+    @Query('maxGap') maxGap?: string,
+    @Query('threshold') threshold?: string,
+    @Query('studyType') studyType?: string,
+    @Query('categoryId') categoryId?: string,
+    @Query('onlyWithBoth') onlyWithBoth?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.aiEval.getComparisonAnalytics(tenantId!, {
+      minGap: minGap !== undefined && minGap !== '' ? Number(minGap) : undefined,
+      maxGap: maxGap !== undefined && maxGap !== '' ? Number(maxGap) : undefined,
+      threshold: threshold !== undefined && threshold !== '' ? Number(threshold) : undefined,
+      studyType: studyType || undefined,
+      categoryId: categoryId || undefined,
+      onlyWithBoth: onlyWithBoth === 'true',
+      search: search || undefined,
+    });
+  }
+
   @Get('articles/:articleId/prompt-preview')
   @RequirePermissions('ai:use')
   previewPrompt(
