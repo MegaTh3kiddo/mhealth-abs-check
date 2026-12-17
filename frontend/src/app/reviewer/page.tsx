@@ -330,6 +330,88 @@ export default function ReviewerWorkspacePage() {
           </div>
         )}
 
+        {/* Tie-Breaker / 3rd Reviewer Role & Authorized Prior Context */}
+        {((activeAssignment.assignmentRole && activeAssignment.assignmentRole !== 'PRIMARY') || activeAssignment.assignmentNote) && (
+          <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs space-y-1">
+            <div className="flex flex-wrap items-center gap-2 font-semibold text-foreground">
+              <Badge tone="info">
+                {activeAssignment.assignmentRole === 'TIE_BREAKER'
+                  ? fa ? 'داور حل اختلاف (Tie-Breaker)' : 'Tie-Breaker Reviewer'
+                  : fa ? 'داور سوم (Third Reviewer)' : 'Third Reviewer'}
+              </Badge>
+            </div>
+            {activeAssignment.assignmentNote && (
+              <p className="text-muted-foreground leading-relaxed">{activeAssignment.assignmentNote}</p>
+            )}
+          </div>
+        )}
+
+        {activeAssignment.canSeeAiResults && activeAssignment.priorAiEvaluation && (
+          <details className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-3 text-xs">
+            <summary className="cursor-pointer font-semibold text-foreground">
+              {fa
+                ? `نتیجه ارزیابی هوش مصنوعی (مجاز توسط دبیر) — ${activeAssignment.priorAiEvaluation.percentage}% (${activeAssignment.priorAiEvaluation.rawScore}/${activeAssignment.priorAiEvaluation.ceilingScore})`
+                : `Authorized AI Evaluation — ${activeAssignment.priorAiEvaluation.percentage}% (${activeAssignment.priorAiEvaluation.rawScore}/${activeAssignment.priorAiEvaluation.ceilingScore})`}
+            </summary>
+            <div className="mt-2.5 space-y-2 border-t border-blue-500/20 pt-2.5">
+              {activeAssignment.priorAiEvaluation.studyTypeCheck?.matches_declared === false && (
+                <div className="rounded border border-amber-500/50 bg-amber-500/15 p-2 text-amber-900 dark:text-amber-200">
+                  <strong>{fa ? 'هشدار عدم تطابق نوع مطالعه: ' : 'Study Type Mismatch: '}</strong>
+                  {activeAssignment.priorAiEvaluation.studyTypeCheck.mismatch_reason ||
+                    activeAssignment.priorAiEvaluation.studyTypeCheck.detected_study_type_label_fa}
+                </div>
+              )}
+              {activeAssignment.priorAiEvaluation.summaryJson?.strengths?.length > 0 && (
+                <div>
+                  <strong className="text-emerald-700 dark:text-emerald-400">{fa ? 'نقاط قوت (AI): ' : 'Strengths: '}</strong>
+                  <span>{activeAssignment.priorAiEvaluation.summaryJson.strengths.join(' • ')}</span>
+                </div>
+              )}
+              {activeAssignment.priorAiEvaluation.summaryJson?.weaknesses?.length > 0 && (
+                <div>
+                  <strong className="text-rose-700 dark:text-rose-400">{fa ? 'نقاط ضعف (AI): ' : 'Weaknesses: '}</strong>
+                  <span>{activeAssignment.priorAiEvaluation.summaryJson.weaknesses.join(' • ')}</span>
+                </div>
+              )}
+            </div>
+          </details>
+        )}
+
+        {activeAssignment.canSeePriorHumanReviews && (activeAssignment.priorHumanReviews || []).length > 0 && (
+          <details className="rounded-lg border border-teal-500/30 bg-teal-500/5 p-3 text-xs">
+            <summary className="cursor-pointer font-semibold text-foreground">
+              {fa
+                ? `نظرات و نمرات داوران انسانی قبلی (ناشناس — ${activeAssignment.priorHumanReviews.length} داور)`
+                : `Prior Human Reviews (Anonymized — ${activeAssignment.priorHumanReviews.length})`}
+            </summary>
+            <div className="mt-2.5 space-y-2.5 border-t border-teal-500/20 pt-2.5">
+              {activeAssignment.priorHumanReviews.map((pr: any, idx: number) => (
+                <div key={idx} className="rounded-md border border-border bg-card p-2.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-foreground">{pr.anonymousLabel}</span>
+                    <div className="flex items-center gap-1.5">
+                      <Badge tone="info">{pr.normalizedScore}%</Badge>
+                      <Badge tone="neutral">{labelDecision(pr.recommendation, lang)}</Badge>
+                    </div>
+                  </div>
+                  {pr.commentsForAuthor && (
+                    <p className="text-muted-foreground">
+                      <strong>{fa ? 'نظر برای نویسنده: ' : 'For Author: '}</strong>
+                      {pr.commentsForAuthor}
+                    </p>
+                  )}
+                  {pr.confidentialComments && (
+                    <p className="text-muted-foreground">
+                      <strong>{fa ? 'نظر محرمانه برای دبیر: ' : 'Confidential: '}</strong>
+                      {pr.confidentialComments}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+
         <div className="border-t border-border pt-3">
           <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-foreground">
             <ShieldAlert className="h-3.5 w-3.5 text-warning" />

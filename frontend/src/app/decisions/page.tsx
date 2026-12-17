@@ -7,6 +7,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { labelDecision } from '@/i18n/dictionaries';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { TieBreakerModal } from '@/components/TieBreakerModal';
 import {
   Alert,
   Badge,
@@ -42,6 +43,8 @@ export default function DecisionCenterPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [tieBreakerOpen, setTieBreakerOpen] = useState(false);
+  const [tieBreakerIds, setTieBreakerIds] = useState<string[]>([]);
   const [studyFilter, setStudyFilter] = useState('');
   const [decisionFilter, setDecisionFilter] = useState('');
   const [minScore, setMinScore] = useState('');
@@ -358,7 +361,33 @@ export default function DecisionCenterPage() {
         <Button size="sm" onClick={() => setConfirmOpen(true)}>
           {fa ? 'تایید و ثبت تصمیم گروهی' : 'Confirm Bulk Decision'}
         </Button>
+        {hasPermission('review:invite') && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setTieBreakerIds(selectedIds);
+              setTieBreakerOpen(true);
+            }}
+          >
+            <Scale className="h-3.5 w-3.5" />
+            {fa ? 'ارسال به داور سوم / حل اختلاف' : 'Send to 3rd Reviewer'}
+          </Button>
+        )}
       </FloatingActionBar>
+
+      <TieBreakerModal
+        open={tieBreakerOpen}
+        onClose={() => setTieBreakerOpen(false)}
+        tenantId={activeTenantId}
+        articleIds={tieBreakerIds}
+        lang={lang}
+        onSuccess={(text) => {
+          toast({ tone: 'success', title: text });
+          setSelectedIds([]);
+          void load();
+        }}
+      />
 
       <ConfirmationDialog
         open={confirmOpen}

@@ -16,6 +16,7 @@ import {
   InviteReviewerDto,
   RespondInvitationDto,
   SaveReviewDraftDto,
+  SendTieBreakerDto,
   SubmitReviewDto,
 } from './reviews.dto';
 import { ReviewsService } from './reviews.service';
@@ -189,6 +190,16 @@ export class ReviewsController {
     @Body() dto: AutoAssignRandomDto,
   ) {
     return this.reviews.autoAssignRandomReviewers(tenantId!, userId, dto);
+  }
+
+  @Post('assignments/tie-breaker')
+  @RequirePermissions('review:invite')
+  sendToTieBreaker(
+    @TenantId() tenantId: string,
+    @CurrentUser('userId') userId: string,
+    @Body() dto: SendTieBreakerDto,
+  ) {
+    return this.reviews.sendToTieBreakerReviewer(tenantId!, userId, dto);
   }
 
   @Get('assignment-matrix')

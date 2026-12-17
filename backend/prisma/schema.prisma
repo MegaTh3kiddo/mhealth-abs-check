@@ -558,14 +558,18 @@ model ReviewRound {
 }
 
 model ReviewerInvitation {
-  id          String           @id @default(uuid())
-  roundId     String
-  reviewerId  String
-  status      InvitationStatus @default(PENDING)
-  dueDate     DateTime
-  respondedAt DateTime?
-  declineNote String?
-  createdAt   DateTime         @default(now())
+  id                      String           @id @default(uuid())
+  roundId                 String
+  reviewerId              String
+  status                  InvitationStatus @default(PENDING)
+  dueDate                 DateTime
+  respondedAt             DateTime?
+  declineNote             String?
+  assignmentRole          String           @default("PRIMARY")
+  canSeeAiResults         Boolean          @default(false)
+  canSeePriorHumanReviews Boolean          @default(false)
+  assignmentNote          String?
+  createdAt               DateTime         @default(now())
 
   round    ReviewRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
   reviewer User        @relation(fields: [reviewerId], references: [id])
@@ -575,14 +579,18 @@ model ReviewerInvitation {
 }
 
 model ReviewAssignment {
-  id           String    @id @default(uuid())
-  roundId      String
-  reviewerId   String
-  dueDate      DateTime
-  remindedAt   DateTime?
-  completedAt  DateTime?
-  isReplaced   Boolean   @default(false)
-  createdAt    DateTime  @default(now())
+  id                      String    @id @default(uuid())
+  roundId                 String
+  reviewerId              String
+  dueDate                 DateTime
+  remindedAt              DateTime?
+  completedAt             DateTime?
+  isReplaced              Boolean   @default(false)
+  assignmentRole          String    @default("PRIMARY")
+  canSeeAiResults         Boolean   @default(false)
+  canSeePriorHumanReviews Boolean   @default(false)
+  assignmentNote          String?
+  createdAt               DateTime  @default(now())
 
   round   ReviewRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
   reviewer User       @relation(fields: [reviewerId], references: [id])

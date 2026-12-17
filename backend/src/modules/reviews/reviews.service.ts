@@ -94,12 +94,24 @@ export class ReviewsService {
 
     const invitation = await this.prisma.reviewerInvitation.upsert({
       where: { roundId_reviewerId: { roundId: round.id, reviewerId: dto.reviewerId } },
-      update: { status: InvitationStatus.PENDING, dueDate, respondedAt: null },
+      update: {
+        status: InvitationStatus.PENDING,
+        dueDate,
+        respondedAt: null,
+        assignmentRole: dto.assignmentRole || 'PRIMARY',
+        canSeeAiResults: Boolean(dto.canSeeAiResults),
+        canSeePriorHumanReviews: Boolean(dto.canSeePriorHumanReviews),
+        assignmentNote: dto.assignmentNote ?? null,
+      },
       create: {
         roundId: round.id,
         reviewerId: dto.reviewerId,
         dueDate,
         status: InvitationStatus.PENDING,
+        assignmentRole: dto.assignmentRole || 'PRIMARY',
+        canSeeAiResults: Boolean(dto.canSeeAiResults),
+        canSeePriorHumanReviews: Boolean(dto.canSeePriorHumanReviews),
+        assignmentNote: dto.assignmentNote ?? null,
       },
     });
 
@@ -172,11 +184,22 @@ export class ReviewsService {
     if (dto.accept) {
       await this.prisma.reviewAssignment.upsert({
         where: { roundId_reviewerId: { roundId: invitation.roundId, reviewerId } },
-        update: { isReplaced: false, dueDate: invitation.dueDate },
+        update: {
+          isReplaced: false,
+          dueDate: invitation.dueDate,
+          assignmentRole: invitation.assignmentRole,
+          canSeeAiResults: invitation.canSeeAiResults,
+          canSeePriorHumanReviews: invitation.canSeePriorHumanReviews,
+          assignmentNote: invitation.assignmentNote,
+        },
         create: {
           roundId: invitation.roundId,
           reviewerId,
           dueDate: invitation.dueDate,
+          assignmentRole: invitation.assignmentRole,
+          canSeeAiResults: invitation.canSeeAiResults,
+          canSeePriorHumanReviews: invitation.canSeePriorHumanReviews,
+          assignmentNote: invitation.assignmentNote,
         },
       });
 
@@ -243,7 +266,61 @@ export class ReviewsService {
       }),
     ]);
 
-    return { invitations, assignments };
+    const enrichedAssignments = await Promise.all(
+      assignments.map(async (asg) => {
+        const articleId = asg.round.article.id;
+        let priorAiEvaluation: any = null;
+        let priorHumanReviews: any[] = [];
+
+        if (asg.canSeeAiResults) {
+          const latestAi = await this.prisma.aiEvaluation.findFirst({
+            where: { tenantId, articleId },
+            orderBy: { createdAt: 'desc' },
+          });
+          if (latestAi) {
+            priorAiEvaluation = {
+              id: latestAi.id,
+              studyTypeKey: latestAi.studyTypeKey,
+              rawScore: latestAi.rawScore,
+              ceilingScore: latestAi.ceilingScore,
+              percentage: latestAi.percentage,
+              summaryJson: latestAi.summaryJson,
+              criteriaScoresJson: latestAi.criteriaScoresJson,
+              studyTypeCheck: (latestAi.rawResponseJson as any)?.study_type ?? null,
+              createdAt: latestAi.createdAt,
+            };
+          }
+        }
+
+        if (asg.canSeePriorHumanReviews) {
+          const otherReviews = await this.prisma.review.findMany({
+            where: {
+              round: { articleId },
+              assignment: { reviewerId: { not: reviewerId } },
+            },
+            orderBy: { submittedAt: 'asc' },
+          });
+          priorHumanReviews = otherReviews.map((rev, idx) => ({
+            anonymousLabel: `داور ${idx + 1}`,
+            rawScore: rev.rawScore,
+            maxPossibleScore: rev.maxPossibleScore,
+            normalizedScore: rev.normalizedScore,
+            recommendation: rev.recommendation,
+            commentsForAuthor: rev.commentsForAuthor,
+            confidentialComments: rev.confidentialComments,
+            submittedAt: rev.submittedAt,
+          }));
+        }
+
+        return {
+          ...asg,
+          priorAiEvaluation,
+          priorHumanReviews,
+        };
+      }),
+    );
+
+    return { invitations, assignments: enrichedAssignments };
   }
 
   async submitReview(tenantId: string, assignmentId: string, reviewerId: string, dto: SubmitReviewDto) {
@@ -864,6 +941,182 @@ export class ReviewsService {
       assignedCount: succeeded,
       failedCount: failed,
       reviewersUsed: reviewers.length,
+      items: results,
+    };
+  }
+
+  async sendToTieBreakerReviewer(
+    tenantId: string,
+    actorId: string,
+    dto: {
+      articleIds: string[];
+      reviewerIds: string[];
+      randomFromPool?: boolean;
+      assignmentRole?: string;
+      canSeeAiResults?: boolean;
+      canSeePriorHumanReviews?: boolean;
+      dueDate?: string;
+      note?: string;
+    },
+  ) {
+    const articleIds = Array.from(new Set(dto.articleIds || [])).filter(Boolean);
+    const reviewerPool = Array.from(new Set(dto.reviewerIds || [])).filter(Boolean);
+    if (articleIds.length === 0) throw new BadRequestException('Select at least one article');
+    if (reviewerPool.length === 0) throw new BadRequestException('Select at least one reviewer');
+
+    const role = dto.assignmentRole || 'THIRD_REVIEWER';
+    const canSeeAi = Boolean(dto.canSeeAiResults);
+    const canSeeHuman = Boolean(dto.canSeePriorHumanReviews);
+    const randomFromPool = Boolean(dto.randomFromPool);
+
+    const [articles, reviewers] = await Promise.all([
+      this.prisma.article.findMany({
+        where: { tenantId, id: { in: articleIds } },
+        include: {
+          authors: { select: { email: true } },
+          conflicts: { where: { declared: true }, select: { userId: true } },
+          reviewRounds: {
+            include: {
+              assignments: { where: { isReplaced: false }, select: { reviewerId: true } },
+              invitations: { select: { reviewerId: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.user.findMany({
+        where: { id: { in: reviewerPool } },
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+          firstNameFa: true,
+          lastNameFa: true,
+          _count: {
+            select: {
+              reviewAssignments: { where: { completedAt: null, isReplaced: false } },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const loadMap = new Map<string, number>(reviewers.map((r) => [r.id, r._count.reviewAssignments]));
+    const results: Array<{
+      articleId: string;
+      trackingCode: string;
+      title: string;
+      reviewerId?: string;
+      reviewerName?: string;
+      status: string;
+      error?: string;
+    }> = [];
+
+    for (const art of articles) {
+      const priorReviewerIds = new Set<string>();
+      for (const rnd of art.reviewRounds) {
+        rnd.assignments.forEach((a) => priorReviewerIds.add(a.reviewerId));
+        rnd.invitations.forEach((i) => priorReviewerIds.add(i.reviewerId));
+      }
+      const coiIds = new Set(art.conflicts.map((c) => c.userId));
+      const authorEmails = new Set(art.authors.map((a) => (a.email || '').toLowerCase()));
+
+      const eligible = reviewers.filter(
+        (r) =>
+          !priorReviewerIds.has(r.id) &&
+          !coiIds.has(r.id) &&
+          r.id !== art.submitterId &&
+          !authorEmails.has((r.email || '').toLowerCase()),
+      );
+
+      let chosenList = eligible;
+      if (randomFromPool) {
+        if (eligible.length > 0) {
+          const minLoad = Math.min(...eligible.map((r) => loadMap.get(r.id) ?? 0));
+          const leastLoaded = eligible.filter((r) => (loadMap.get(r.id) ?? 0) === minLoad);
+          chosenList = [leastLoaded[Math.floor(Math.random() * leastLoaded.length)]];
+        }
+      }
+
+      if (chosenList.length === 0) {
+        results.push({
+          articleId: art.id,
+          trackingCode: art.trackingCode,
+          title: art.titleFa || art.title,
+          status: 'FAILED',
+          error: 'No eligible new reviewer (already assigned or COI)',
+        });
+        continue;
+      }
+
+      for (const chosen of chosenList) {
+        const rName = `${chosen.firstNameFa || chosen.firstName || ''} ${chosen.lastNameFa || chosen.lastName || ''}`.trim() || chosen.email;
+        try {
+          await this.inviteReviewer(
+            tenantId,
+            art.id,
+            {
+              reviewerId: chosen.id,
+              dueDate: dto.dueDate,
+              assignmentRole: role,
+              canSeeAiResults: canSeeAi,
+              canSeePriorHumanReviews: canSeeHuman,
+              assignmentNote: dto.note,
+            },
+            actorId,
+          );
+          loadMap.set(chosen.id, (loadMap.get(chosen.id) ?? 0) + 1);
+          results.push({
+            articleId: art.id,
+            trackingCode: art.trackingCode,
+            title: art.titleFa || art.title,
+            reviewerId: chosen.id,
+            reviewerName: rName,
+            status: 'COMPLETED',
+          });
+        } catch (err: any) {
+          results.push({
+            articleId: art.id,
+            trackingCode: art.trackingCode,
+            title: art.titleFa || art.title,
+            reviewerId: chosen.id,
+            reviewerName: rName,
+            status: 'FAILED',
+            error: err?.message || 'Invite failed',
+          });
+        }
+      }
+    }
+
+    const succeeded = results.filter((r) => r.status === 'COMPLETED').length;
+    const failed = results.length - succeeded;
+    const visText = [
+      canSeeAi ? 'AI مجاز' : 'AI مخفی',
+      canSeeHuman ? 'نظرات قبلی مجاز' : 'نظرات قبلی مخفی',
+    ].join('، ');
+
+    const job = await this.prisma.batchJob.create({
+      data: {
+        tenantId,
+        createdById: actorId,
+        type: 'BULK_ASSIGNMENT',
+        title: `ارسال به داور سوم / حل اختلاف (${succeeded} تخصیص — ${visText})`,
+        status: failed === 0 ? 'COMPLETED' : succeeded > 0 ? 'PARTIAL_FAILED' : 'FAILED',
+        totalItems: results.length,
+        processedItems: results.length,
+        succeededItems: succeeded,
+        failedItems: failed,
+        itemsJson: results as any,
+        finishedAt: new Date(),
+      },
+    });
+
+    return {
+      jobId: job.id,
+      assignedCount: succeeded,
+      failedCount: failed,
+      canSeeAiResults: canSeeAi,
+      canSeePriorHumanReviews: canSeeHuman,
       items: results,
     };
   }

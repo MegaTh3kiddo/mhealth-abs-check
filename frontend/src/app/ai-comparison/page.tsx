@@ -9,10 +9,12 @@ import {
   Download,
   ExternalLink,
   RefreshCw,
+  Scale,
   Shuffle,
   SlidersHorizontal,
   Users,
 } from 'lucide-react';
+import { TieBreakerModal } from '@/components/TieBreakerModal';
 import {
   Bar,
   BarChart,
@@ -86,6 +88,7 @@ export default function AiComparisonPage() {
 
   // Random blind assignment modal
   const [randomModalOpen, setRandomModalOpen] = useState(false);
+  const [tieBreakerOpen, setTieBreakerOpen] = useState(false);
   const [reviewers, setReviewers] = useState<any[]>([]);
   const [selectedReviewerIds, setSelectedReviewerIds] = useState<string[]>([]);
   const [reviewersPerArticle, setReviewersPerArticle] = useState<number>(1);
@@ -679,11 +682,28 @@ export default function AiComparisonPage() {
         countLabel={fa ? `${selectedIds.length} مقاله انتخاب شده` : `${selectedIds.length} articles selected`}
         onClear={() => setSelectedIds([])}
       >
-        <Button size="sm" variant="primary" onClick={openRandomModal}>
+        <Button size="sm" variant="primary" onClick={() => setTieBreakerOpen(true)}>
+          <Scale className="h-3.5 w-3.5" />
+          {fa ? 'ارسال به داور سوم / حل اختلاف' : 'Send to 3rd Reviewer'}
+        </Button>
+        <Button size="sm" variant="outline" onClick={openRandomModal}>
           <Shuffle className="h-3.5 w-3.5" />
-          {fa ? 'توزیع تصادفی داور برای انتخاب‌شده‌ها' : 'Randomly Assign Selected'}
+          {fa ? 'توزیع تصادفی (کور)' : 'Random Blind Assign'}
         </Button>
       </FloatingActionBar>
+
+      <TieBreakerModal
+        open={tieBreakerOpen}
+        onClose={() => setTieBreakerOpen(false)}
+        tenantId={activeTenantId}
+        articleIds={selectedIds}
+        lang={lang}
+        onSuccess={(text) => {
+          setMsg(text);
+          setSelectedIds([]);
+          void loadComparison();
+        }}
+      />
 
       {/* Random Blind Reviewer Distribution Modal */}
       <Modal

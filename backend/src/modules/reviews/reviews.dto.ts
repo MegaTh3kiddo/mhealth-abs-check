@@ -38,6 +38,10 @@ export class CreateReviewFormDto {
 export class InviteReviewerDto {
   @ApiProperty() @IsString() reviewerId: string;
   @ApiPropertyOptional() @IsOptional() @IsDateString() dueDate?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() assignmentRole?: string;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() canSeeAiResults?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() canSeePriorHumanReviews?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsString() assignmentNote?: string;
 }
 
 export class RespondInvitationDto {
@@ -101,4 +105,15 @@ export class AutoAssignRandomDto {
   @ApiPropertyOptional({ default: 1 }) @IsOptional() @IsNumber() reviewersPerArticle?: number;
   @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() onlyUnassigned?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsDateString() dueDate?: string;
+}
+
+export class SendTieBreakerDto {
+  @ApiProperty() @IsArray() articleIds: string[];
+  @ApiProperty() @IsArray() reviewerIds: string[];
+  @ApiPropertyOptional({ default: false }) @IsOptional() @IsBoolean() randomFromPool?: boolean;
+  @ApiPropertyOptional({ default: 'THIRD_REVIEWER' }) @IsOptional() @IsString() assignmentRole?: string;
+  @ApiPropertyOptional({ default: false }) @IsOptional() @IsBoolean() canSeeAiResults?: boolean;
+  @ApiPropertyOptional({ default: false }) @IsOptional() @IsBoolean() canSeePriorHumanReviews?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsDateString() dueDate?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() note?: string;
 }
