@@ -72,7 +72,7 @@ export default function LoginPage() {
         {/* Top Utility Bar */}
         <header className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <img src="/davar-logo.svg" alt="Davar Logo" className="h-8 w-8 rounded-lg shadow-xs" />
+            <img src="/davar-logo.jpg" alt="Davar Logo" className="h-8 w-8 rounded-lg shadow-xs" />
             <div className="leading-tight">
               <div className="text-sm font-bold text-foreground">
                 {fa ? 'داور | سامانه هوشمند داوری علمی' : 'Davar | Academic Peer Review'}

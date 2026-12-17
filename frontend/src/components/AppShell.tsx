@@ -299,7 +299,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex h-topbar shrink-0 items-center justify-between border-b border-border px-3.5">
         {!isCompact && (
           <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
-            <img src="/davar-logo.svg" alt="Davar Logo" className="h-7 w-7 shrink-0 rounded-md" />
+            <img src="/davar-logo.jpg" alt="Davar Logo" className="h-7 w-7 shrink-0 rounded-md" />
             <div className="min-w-0 leading-tight">
               <div className="truncate text-sm font-bold text-foreground">
                 {fa ? 'داور' : 'Davar'}
@@ -639,7 +639,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <footer className="mt-auto border-t border-border/70 bg-surface/60 px-4 py-3 text-xs text-muted-foreground sm:px-6 lg:px-8">
           <div className="mx-auto flex max-w-content flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <img src="/davar-logo.svg" alt="Davar" className="h-4 w-4 rounded-sm opacity-90" />
+              <img src="/davar-logo.jpg" alt="Davar" className="h-4 w-4 rounded-sm opacity-90" />
               <span className="font-medium text-foreground/80">
                 {fa ? 'سامانه هوشمند داوری علمی داور (Davar)' : 'Davar — Intelligent Peer Review Platform'}
               </span>

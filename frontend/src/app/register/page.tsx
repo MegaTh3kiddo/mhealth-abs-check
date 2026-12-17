@@ -54,7 +54,7 @@ export default function RegisterPage() {
     <div className="flex min-h-screen flex-col justify-between bg-background p-4 sm:p-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <img src="/davar-logo.svg" alt="Davar Logo" className="h-8 w-8 rounded-md" />
+          <img src="/davar-logo.jpg" alt="Davar Logo" className="h-8 w-8 rounded-md" />
           <span className="text-sm font-bold text-foreground">
             {fa ? 'داور | سامانه هوشمند داوری علمی' : 'Davar | Academic Peer Review'}
           </span>

@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   description:
     'داور (Davar): سامانه جامع ارسال مقاله، ارزیابی هوشمند (AI)، داوری دوسوکور همتا و مدیریت علمی کنگره‌ها و نشریات — طراحی‌شده توسط تیم نستور لبز (Nestor Labs)',
   icons: {
-    icon: '/davar-logo.svg',
+    icon: '/davar-logo.jpg',
   },
 };
 
