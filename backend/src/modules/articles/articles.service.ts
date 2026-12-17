@@ -358,6 +358,7 @@ export class ArticlesService {
         take: limit,
         include: {
           category: true,
+          keywords: { include: { keyword: { select: { term: true } } } },
           submitter: { select: { id: true, firstName: true, lastName: true, email: true } },
           assignedEditor: { select: { id: true, firstName: true, lastName: true } },
         },

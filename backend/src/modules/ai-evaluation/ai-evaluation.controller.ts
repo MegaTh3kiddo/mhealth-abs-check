@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -66,16 +66,56 @@ export class AiEvaluationController {
 
   @Post('batch')
   @RequirePermissions('ai:use')
-  async runBatch(
+  runBatch(
     @TenantId() tenantId: string,
     @CurrentUser('userId') userId: string,
     @Body() dto: BatchAiEvaluationDto,
   ) {
-    const results: any[] = [];
-    for (const id of dto.articleIds) {
-      results.push(await this.aiEval.evaluateArticle(tenantId!, id, userId, dto.studyTypeKey));
-    }
-    return { count: results.length, evaluations: results };
+    return this.aiEval.startBatchJob(tenantId!, userId, dto.articleIds, dto.studyTypeKey);
+  }
+
+  @Post('batch-jobs')
+  @RequirePermissions('ai:use')
+  startBatchJob(
+    @TenantId() tenantId: string,
+    @CurrentUser('userId') userId: string,
+    @Body() dto: BatchAiEvaluationDto,
+  ) {
+    return this.aiEval.startBatchJob(tenantId!, userId, dto.articleIds, dto.studyTypeKey);
+  }
+
+  @Get('batch-jobs')
+  @RequirePermissions('article:view_all')
+  listBatchJobs(@TenantId() tenantId: string) {
+    return this.aiEval.listBatchJobs(tenantId!);
+  }
+
+  @Get('batch-jobs/:jobId')
+  @RequirePermissions('article:view_all')
+  getBatchJob(@TenantId() tenantId: string, @Param('jobId') jobId: string) {
+    return this.aiEval.getBatchJob(tenantId!, jobId);
+  }
+
+  @Post('batch-jobs/:jobId/cancel')
+  @RequirePermissions('ai:use')
+  cancelBatchJob(@TenantId() tenantId: string, @Param('jobId') jobId: string) {
+    return this.aiEval.cancelBatchJob(tenantId!, jobId);
+  }
+
+  @Get('summary')
+  @RequirePermissions('article:view_all')
+  listSummary(@TenantId() tenantId: string) {
+    return this.aiEval.listLatestSummary(tenantId!);
+  }
+
+  @Get('articles/:articleId/prompt-preview')
+  @RequirePermissions('ai:use')
+  previewPrompt(
+    @TenantId() tenantId: string,
+    @Param('articleId') articleId: string,
+    @Query('studyTypeKey') studyTypeKey?: string,
+  ) {
+    return this.aiEval.previewPrompt(tenantId!, articleId, studyTypeKey);
   }
 
   @Get('articles/:articleId')

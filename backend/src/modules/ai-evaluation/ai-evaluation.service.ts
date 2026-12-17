@@ -102,7 +102,13 @@ export class AiEvaluationService {
     onProgress?: (ev: { phase: string; chars: number }) => void,
   ) {
     const [article, cfg] = await Promise.all([
-      this.prisma.article.findFirst({ where: { id: articleId, tenantId } }),
+      this.prisma.article.findFirst({
+        where: { id: articleId, tenantId },
+        include: {
+          category: { select: { name: true, nameFa: true } },
+          keywords: { include: { keyword: { select: { term: true } } } },
+        },
+      }),
       this.prisma.aiConfiguration.findUnique({ where: { tenantId } }),
     ]);
     if (!article) throw new NotFoundException('Article not found');
@@ -216,6 +222,177 @@ export class AiEvaluationService {
     return this.prisma.aiEvaluation.findMany({
       where: { tenantId, articleId },
       orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async previewPrompt(tenantId: string, articleId: string, studyTypeOverride?: string) {
+    const [article, cfg] = await Promise.all([
+      this.prisma.article.findFirst({
+        where: { id: articleId, tenantId },
+        include: {
+          category: { select: { name: true, nameFa: true } },
+          keywords: { include: { keyword: { select: { term: true } } } },
+        },
+      }),
+      this.prisma.aiConfiguration.findUnique({ where: { tenantId } }),
+    ]);
+    if (!article) throw new NotFoundException('Article not found');
+    const studyTypeKey =
+      studyTypeOverride && studyTypeOverride !== 'auto'
+        ? studyTypeOverride
+        : detectMHealthStudyType(article.articleType, article.titleFa || article.title, article.abstract);
+    return buildMHealthPrompt(article, studyTypeKey, cfg?.customSystemPrompt);
+  }
+
+  async listLatestSummary(tenantId: string) {
+    const all = await this.prisma.aiEvaluation.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+    });
+    const byArticle: Record<string, any> = {};
+    for (const ev of all) {
+      if (!byArticle[ev.articleId]) byArticle[ev.articleId] = ev;
+    }
+    return byArticle;
+  }
+
+  async startBatchJob(tenantId: string, actorId: string, articleIds: string[], studyTypeOverride?: string) {
+    const uniqueIds = Array.from(new Set(articleIds)).filter(Boolean);
+    if (uniqueIds.length === 0) throw new BadRequestException('Select at least one article');
+
+    const articles = await this.prisma.article.findMany({
+      where: { tenantId, id: { in: uniqueIds } },
+      select: { id: true, trackingCode: true, title: true, titleFa: true },
+    });
+    if (articles.length === 0) throw new NotFoundException('No matching articles found');
+
+    const ordered = uniqueIds
+      .map((id) => articles.find((a) => a.id === id))
+      .filter((a): a is NonNullable<typeof a> => Boolean(a));
+
+    const initialItems = ordered.map((a) => ({
+      articleId: a.id,
+      trackingCode: a.trackingCode,
+      title: a.titleFa || a.title,
+      status: 'PENDING',
+    }));
+
+    const job = await this.prisma.batchJob.create({
+      data: {
+        tenantId,
+        createdById: actorId,
+        type: 'AI_BULK_EVALUATION',
+        title: `ارزیابی گروهی هوش مصنوعی (${ordered.length} مقاله)`,
+        status: 'RUNNING',
+        totalItems: ordered.length,
+        processedItems: 0,
+        succeededItems: 0,
+        failedItems: 0,
+        currentItemLabel: ordered[0]?.trackingCode || null,
+        itemsJson: initialItems as any,
+      },
+    });
+
+    // Execute in background without blocking the HTTP response
+    void this.runBatchJobInBackground(job.id, tenantId, actorId, initialItems, studyTypeOverride);
+    return job;
+  }
+
+  private async runBatchJobInBackground(
+    jobId: string,
+    tenantId: string,
+    actorId: string,
+    items: Array<{ articleId: string; trackingCode: string; title: string; status: string; rawScore?: number; ceilingScore?: number; percentage?: number; evaluationId?: string; error?: string }>,
+    studyTypeOverride?: string,
+  ) {
+    let processed = 0;
+    let succeeded = 0;
+    let failed = 0;
+    let cancelled = false;
+
+    for (let i = 0; i < items.length; i++) {
+      const fresh = await this.prisma.batchJob.findUnique({ where: { id: jobId }, select: { status: true } });
+      if (fresh?.status === 'CANCELLED') {
+        cancelled = true;
+        break;
+      }
+
+      const item = items[i];
+      item.status = 'RUNNING';
+      await this.prisma.batchJob.update({
+        where: { id: jobId },
+        data: {
+          currentItemLabel: `${item.trackingCode} (${i + 1}/${items.length})`,
+          itemsJson: items as any,
+        },
+      });
+
+      try {
+        const evalRes = await this.evaluateArticle(tenantId, item.articleId, actorId, studyTypeOverride);
+        item.status = 'COMPLETED';
+        item.rawScore = evalRes.rawScore;
+        item.ceilingScore = evalRes.ceilingScore;
+        item.percentage = evalRes.percentage;
+        item.evaluationId = evalRes.id;
+        succeeded++;
+      } catch (err: any) {
+        item.status = 'FAILED';
+        item.error = err?.message || 'Evaluation failed';
+        failed++;
+      }
+      processed++;
+
+      await this.prisma.batchJob.update({
+        where: { id: jobId },
+        data: {
+          processedItems: processed,
+          succeededItems: succeeded,
+          failedItems: failed,
+          itemsJson: items as any,
+        },
+      });
+    }
+
+    const finalStatus = cancelled
+      ? 'CANCELLED'
+      : failed === 0
+        ? 'COMPLETED'
+        : succeeded > 0
+          ? 'PARTIAL_FAILED'
+          : 'FAILED';
+
+    await this.prisma.batchJob.update({
+      where: { id: jobId },
+      data: {
+        status: finalStatus,
+        currentItemLabel: null,
+        finishedAt: new Date(),
+        itemsJson: items as any,
+      },
+    });
+  }
+
+  listBatchJobs(tenantId: string) {
+    return this.prisma.batchJob.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    });
+  }
+
+  async getBatchJob(tenantId: string, jobId: string) {
+    const job = await this.prisma.batchJob.findFirst({ where: { id: jobId, tenantId } });
+    if (!job) throw new NotFoundException('Batch job not found');
+    return job;
+  }
+
+  async cancelBatchJob(tenantId: string, jobId: string) {
+    const job = await this.prisma.batchJob.findFirst({ where: { id: jobId, tenantId } });
+    if (!job) throw new NotFoundException('Batch job not found');
+    if (job.status !== 'RUNNING' && job.status !== 'QUEUED') return job;
+    return this.prisma.batchJob.update({
+      where: { id: jobId },
+      data: { status: 'CANCELLED', finishedAt: new Date(), currentItemLabel: null },
     });
   }
 }

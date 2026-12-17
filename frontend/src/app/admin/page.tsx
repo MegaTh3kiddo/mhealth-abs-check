@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ExternalLink, Trash2, UserCog, UserPlus } from 'lucide-react';
+import { Activity, ExternalLink, RefreshCw, StopCircle, Trash2, UserCog, UserPlus } from 'lucide-react';
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { labelStatus } from '@/i18n/dictionaries';
 import { apiFetch, getApiBaseUrl, getStoredTokens } from '@/lib/api';
@@ -49,6 +49,8 @@ function AdminPageContent() {
   const [reminderRules, setReminderRules] = useState<any[]>([]);
   const [reminderLogs, setReminderLogs] = useState<any[]>([]);
   const [scanLogs, setScanLogs] = useState<any[]>([]);
+  const [batchJobs, setBatchJobs] = useState<any[]>([]);
+  const [expandedBatchId, setExpandedBatchId] = useState<string | null>(null);
   const [ruleDrafts, setRuleDrafts] = useState<Record<string, { daysOffset: number; isEnabled: boolean }>>({});
 
   // Forms states
@@ -172,6 +174,9 @@ function AdminPageContent() {
       if (hasPermission('audit:read')) {
         apiFetch<any[]>('/audit-logs/scan-logs').then(setScanLogs).catch(() => {});
       }
+      if (activeTenantId && (hasPermission('audit:read') || hasPermission('tenant:manage') || hasPermission('system:manage'))) {
+        apiFetch<any[]>('/ai-evaluation/batch-jobs', { tenantId: activeTenantId }).then(setBatchJobs).catch(() => {});
+      }
     } catch (e: any) {
       setErr(e.message || 'Failed to load admin data');
     }
@@ -180,6 +185,15 @@ function AdminPageContent() {
   useEffect(() => {
     void loadAll();
   }, [activeTenantId]);
+
+  useEffect(() => {
+    const hasActive = batchJobs.some((j) => j.status === 'RUNNING' || j.status === 'QUEUED');
+    if (!hasActive || !activeTenantId || tab !== 'automations') return;
+    const t = setInterval(() => {
+      apiFetch<any[]>('/ai-evaluation/batch-jobs', { tenantId: activeTenantId }).then(setBatchJobs).catch(() => {});
+    }, 3000);
+    return () => clearInterval(t);
+  }, [batchJobs, activeTenantId, tab]);
 
   const notify = (text: string) => {
     setErr('');
@@ -918,6 +932,144 @@ function AdminPageContent() {
 
       {tab === 'automations' && (
         <div className="space-y-4">
+          {/* Super Admin Bulk Batch Actions Monitor */}
+          <Card>
+            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Activity className="h-4 w-4 text-primary" />
+                <div>
+                  <h2 className="text-sm font-bold">
+                    {lang === 'fa' ? `مانیتور عملیات گروهی سامانه (${batchJobs.length})` : `Bulk Batch Actions Monitor (${batchJobs.length})`}
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    {lang === 'fa'
+                      ? 'پایش لحظه‌ای ارزیابی گروهی هوش مصنوعی، تصمیم‌گیری گروهی کمیته علمی و تخصیص گروهی داوران'
+                      : 'Live tracking of Bulk AI Evaluations, Bulk Decisions, and Bulk Reviewer Assignments'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link href="/ai-dashboard">
+                  <Button size="sm" variant="outline">
+                    {lang === 'fa' ? 'داشبورد هوش مصنوعی' : 'AI Dashboard'}
+                  </Button>
+                </Link>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    if (activeTenantId) {
+                      apiFetch<any[]>('/ai-evaluation/batch-jobs', { tenantId: activeTenantId }).then(setBatchJobs).catch(() => {});
+                    }
+                  }}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  {lang === 'fa' ? 'بروزرسانی' : 'Refresh'}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs">
+              {batchJobs.length === 0 ? (
+                <p className="py-4 text-center text-muted-foreground">
+                  {lang === 'fa' ? 'هنوز هیچ عملیات گروهی ثبت نشده است.' : 'No bulk batch jobs recorded yet.'}
+                </p>
+              ) : (
+                batchJobs.map((job) => {
+                  const pct = job.totalItems > 0 ? Math.round((job.processedItems / job.totalItems) * 100) : 0;
+                  const isRunning = job.status === 'RUNNING' || job.status === 'QUEUED';
+                  const items: any[] = Array.isArray(job.itemsJson) ? job.itemsJson : [];
+                  const expanded = expandedBatchId === job.id;
+                  const typeLabel =
+                    job.type === 'AI_BULK_EVALUATION'
+                      ? lang === 'fa' ? 'ارزیابی گروهی AI' : 'Bulk AI'
+                      : job.type === 'BULK_DECISION'
+                        ? lang === 'fa' ? 'تصمیم گروهی' : 'Bulk Decision'
+                        : lang === 'fa' ? 'تخصیص گروهی داور' : 'Bulk Assignment';
+                  return (
+                    <div key={job.id} className="rounded-lg border border-border bg-card p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge tone={job.status === 'COMPLETED' ? 'success' : job.status === 'FAILED' ? 'danger' : job.status === 'CANCELLED' ? 'warning' : 'info'}>
+                            {job.status}
+                          </Badge>
+                          <Badge tone="neutral">{typeLabel}</Badge>
+                          <span className="font-semibold text-foreground">{job.title}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] text-muted-foreground">
+                            {job.createdBy ? `${job.createdBy.firstName || ''} ${job.createdBy.lastName || ''}`.trim() || job.createdBy.email : ''}
+                          </span>
+                          {items.length > 0 && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setExpandedBatchId(expanded ? null : job.id)}
+                            >
+                              {expanded ? (lang === 'fa' ? 'بستن جزئیات' : 'Hide') : (lang === 'fa' ? `جزئیات (${items.length})` : `Details (${items.length})`)}
+                            </Button>
+                          )}
+                          {isRunning && (
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={async () => {
+                                await apiFetch(`/ai-evaluation/batch-jobs/${job.id}/cancel`, { method: 'POST' });
+                                notify(lang === 'fa' ? 'درخواست توقف عملیات ثبت شد.' : 'Cancel requested.');
+                                apiFetch<any[]>('/ai-evaluation/batch-jobs', { tenantId: activeTenantId }).then(setBatchJobs).catch(() => {});
+                              }}
+                            >
+                              <StopCircle className="h-3.5 w-3.5" />
+                              {lang === 'fa' ? 'توقف' : 'Cancel'}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                        <div
+                          className={`h-full transition-all ${job.status === 'FAILED' ? 'bg-destructive' : job.status === 'CANCELLED' ? 'bg-amber-500' : 'bg-primary'}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                        <span>
+                          {lang === 'fa'
+                            ? `پیشرفت: ${job.processedItems} از ${job.totalItems} (${pct}%) • موفق: ${job.succeededItems} • خطا: ${job.failedItems}`
+                            : `Progress: ${job.processedItems}/${job.totalItems} (${pct}%) • OK: ${job.succeededItems} • Failed: ${job.failedItems}`}
+                        </span>
+                        {job.currentItemLabel && (
+                          <span className="truncate font-mono text-primary">{job.currentItemLabel}</span>
+                        )}
+                      </div>
+                      {expanded && items.length > 0 && (
+                        <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-md border border-border bg-muted/20 p-2">
+                          {items.map((it: any, idx: number) => (
+                            <div key={idx} className="flex items-center justify-between gap-2 border-b border-border/50 pb-1 last:border-0 text-[11px]">
+                              <div className="min-w-0 truncate">
+                                <span className="font-mono text-primary">{it.trackingCode || it.articleId}</span>
+                                {it.title && <span className="ms-2 text-foreground">{it.title}</span>}
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2">
+                                {it.score !== undefined && (
+                                  <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                                    {it.score}/{it.ceilingScore ?? 100} ({it.percentage ?? 0}%)
+                                  </span>
+                                )}
+                                {it.error && <span className="max-w-xs truncate text-destructive" title={it.error}>{it.error}</span>}
+                                <Badge tone={it.status === 'SUCCEEDED' ? 'success' : it.status === 'FAILED' ? 'danger' : it.status === 'RUNNING' ? 'info' : 'neutral'}>
+                                  {it.status}
+                                </Badge>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader className="flex flex-wrap items-center justify-between gap-2">
               <div>

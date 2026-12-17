@@ -647,6 +647,21 @@ export class ReviewsService {
         metadata: { count: results.length, decision: dto.decision, articleIds: results },
       },
     });
+    await this.prisma.batchJob.create({
+      data: {
+        tenantId,
+        createdById: actorId,
+        type: 'BULK_DECISION',
+        title: `تصمیم گروهی کمیته علمی (${results.length} مقاله — ${dto.decision})`,
+        status: 'COMPLETED',
+        totalItems: results.length,
+        processedItems: results.length,
+        succeededItems: results.length,
+        failedItems: 0,
+        itemsJson: results.map((articleId) => ({ articleId, status: 'COMPLETED', decision: dto.decision })) as any,
+        finishedAt: new Date(),
+      },
+    });
     return { updatedCount: results.length, decision: dto.decision };
   }
 
@@ -665,6 +680,22 @@ export class ReviewsService {
         invited.push({ articleId, reviewerId, status: 'invited' });
       }
     }
+    const succeededCount = invited.filter((x) => x.status === 'invited').length;
+    await this.prisma.batchJob.create({
+      data: {
+        tenantId,
+        createdById: actorId,
+        type: 'BULK_ASSIGNMENT',
+        title: `تخصیص گروهی داوران (${dto.articleIds.length} مقاله × ${dto.reviewerIds.length} داور)`,
+        status: succeededCount === invited.length ? 'COMPLETED' : 'PARTIAL_FAILED',
+        totalItems: invited.length,
+        processedItems: invited.length,
+        succeededItems: succeededCount,
+        failedItems: invited.length - succeededCount,
+        itemsJson: invited as any,
+        finishedAt: new Date(),
+      },
+    });
     return { total: invited.length, items: invited };
   }
 

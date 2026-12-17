@@ -75,6 +75,24 @@ export function detectMHealthStudyType(declared?: string | null, title?: string 
   return match(declared) || match(`${title || ''} ${abstract || ''}`) || 'original';
 }
 
+export function extractArticleKeywords(article: any): string[] {
+  if (!article) return [];
+  if (Array.isArray(article.keywords)) {
+    return article.keywords
+      .map((k: any) => (typeof k === 'string' ? k : k?.keyword?.term || k?.term || ''))
+      .map((s: string) => s.trim())
+      .filter(Boolean);
+  }
+  if (typeof article.keywords === 'string') {
+    return article.keywords
+      .replace(/^keywords?\s*:\s*/i, '')
+      .split(/[,،;؛]+/)
+      .map((s: string) => s.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
 export function buildMHealthPrompt(article: any, studyTypeKey: string, customSystemPrompt?: string | null) {
   const typeInfo = MHEALTH_STUDY_TYPES[studyTypeKey] || MHEALTH_STUDY_TYPES.original;
   const methods = typeInfo.key === 'original' ? ORIGINAL_METHODS : REVIEW_METHODS;
@@ -85,29 +103,43 @@ export function buildMHealthPrompt(article: any, studyTypeKey: string, customSys
     .map((c, i) => `${i + 1}. id="${c.id}" | بخش="${c.section}" | معیار="${c.title}" | سقف نمره=${c.maxScore}`)
     .join('\n');
 
+  const keywordsList = extractArticleKeywords(article);
+  const keywordsLine = keywordsList.length > 0 ? keywordsList.join(', ') : '-';
+  const topicLine = article.category?.nameFa || article.category?.name || '-';
+
   const systemPrompt =
     customSystemPrompt?.trim() ||
     [
       'شما داور علمی ارشد کنگره سلامت همراه هستید.',
       'وظیفه شما ارزیابی دقیق چکیده ارسالی بر اساس «چک‌لیست داوری چکیده‌های ارسالی» و بازگرداندن خروجی صرفاً در قالب JSON معتبر است.',
       'قوانین مهم:',
-      '1. فقط و فقط یک آبجکت JSON معتبر برگردانید.',
-      '2. برای هر معیار در criteria_scores، نمره awarded_score باید بین 0 تا max_score همان معیار باشد.',
-      '3. اگر موردی در چکیده ذکر نشده، نمره 0 و status="missing" بدهید.',
-      '4. مقدار total_score باید برابر با مجموع دقیق awarded_score تمام معیارها و حداکثر برابر با ceiling_score باشد.',
+      '1. فقط و فقط یک آبجکت JSON معتبر برگردانید (بدون متن اضافه، بدون توضیح بیرون از JSON).',
+      '2. برای هر معیار در criteria_scores، نمره awarded_score باید بین 0 تا max_score همان معیار باشد (اعداد اعشاری مجاز است).',
+      '3. اگر موردی در چکیده ذکر نشده، نمره 0 بدهید و status را "missing" بگذارید.',
+      '4. اگر ناقص یا مبهم ذکر شده، نمره بینابین بدهید و status را "partial" بگذارید.',
+      '5. در فیلد evidence شواهد کوتاهی از متن چکیده/عنوان/کلیدواژه بیاورید و در reason دلیل داوری را به فارسی بنویسید.',
+      '6. مقدار total_score باید برابر با مجموع دقیق awarded_score تمام معیارها و حداکثر برابر با ceiling_score باشد.',
     ].join('\n');
 
+  // Note: Author names, emails, and submitter identity are intentionally EXCLUDED for blind review & privacy.
   const userPrompt = [
     `نوع مطالعه مبنای داوری: ${typeInfo.labelFa} (key=${typeInfo.key}, سقف نمره=${typeInfo.maxScore})`,
-    `کد مقاله: ${article.trackingCode}`,
+    '',
+    '--- مشخصات مقاله (بدون اطلاعات هویتی نویسندگان) ---',
+    `کد مقاله: ${article.trackingCode || '-'}`,
+    `نوع مطالعه اظهارشده: ${article.articleType || '-'}`,
+    `محور/موضوع مقاله: ${topicLine}`,
     `عنوان فارسی: ${article.titleFa || '-'}`,
     `عنوان لاتین: ${article.title || '-'}`,
-    `متن چکیده:\n${article.abstract}`,
+    `کلمات کلیدی: ${keywordsLine}`,
     '',
-    'معیارهای دقیق چک‌لیست:',
+    '--- متن چکیده ---',
+    `${article.abstract || '-'}`,
+    '',
+    '--- معیارهای دقیق چک‌لیست برای نمره‌دهی ---',
     criteriaSpec,
     '',
-    `JSON خروجی مورد انتظار با فیلدهای: article_code, study_type, criteria_scores ([{id, section, title, max_score, awarded_score, status, reason, evidence}]), total_score, ceiling_score (${typeInfo.maxScore}), percentage, summary ({strengths, weaknesses, recommendations, overall_decision}).`,
+    `JSON خروجی مورد انتظار با فیلدهای: article_code, study_type ({key, label_fa, ceiling_score}), criteria_scores ([{id, section, title, max_score, awarded_score, status, reason, evidence}]), total_score, ceiling_score (${typeInfo.maxScore}), percentage, summary ({strengths, weaknesses, recommendations, overall_decision}).`,
   ].join('\n');
 
   return { systemPrompt, userPrompt, typeInfo };
