@@ -72,15 +72,13 @@ export default function LoginPage() {
         {/* Top Utility Bar */}
         <header className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground shadow-xs">
-              P
-            </span>
+            <img src="/davar-logo.svg" alt="Davar Logo" className="h-8 w-8 rounded-lg shadow-xs" />
             <div className="leading-tight">
               <div className="text-sm font-bold text-foreground">
-                {fa ? 'سامانه جامع داوری علمی' : 'Scientific PeerReview'}
+                {fa ? 'داور | سامانه هوشمند داوری علمی' : 'Davar | Academic Peer Review'}
               </div>
               <div className="text-[11px] text-muted-foreground">
-                {fa ? 'مدیریت همایش‌ها و نشریات علمی' : 'Conferences & Journals'}
+                {fa ? 'مدیریت همایش‌ها، ارزیابی AI و داوری همتا' : 'Conferences, AI Evaluation & Peer Review'}
               </div>
             </div>
           </div>
@@ -265,8 +263,8 @@ export default function LoginPage() {
         </div>
 
         <div className="flex items-center justify-between border-t border-slate-800 pt-4 text-xs text-slate-400">
-          <span>{fa ? 'پشتیبانی کامل از فارسی (RTL) و انگلیسی' : 'Full Persian RTL & English LTR'}</span>
-          <span dir="ltr" className="font-mono text-slate-500">v2.0</span>
+          <span>{fa ? 'طراحی‌شده توسط تیم نستور لبز — Designed by the Nestor Labs team.' : 'Designed by the Nestor Labs team.'}</span>
+          <span dir="ltr" className="font-mono text-slate-500">Davar v2.0</span>
         </div>
       </aside>
     </div>

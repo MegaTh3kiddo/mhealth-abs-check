@@ -9,8 +9,12 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'sw
 const vazirmatn = Vazirmatn({ subsets: ['arabic', 'latin'], variable: '--font-vazirmatn', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: 'سامانه جامع داوری علمی | PeerReview Platform',
-  description: 'سامانه یکپارچه ارسال مقاله، داوری همتا و مدیریت علمی کنگره‌ها و همایش‌ها',
+  title: 'داور | سامانه هوشمند داوری علمی — Davar by Nestor Labs',
+  description:
+    'داور (Davar): سامانه جامع ارسال مقاله، ارزیابی هوشمند (AI)، داوری دوسوکور همتا و مدیریت علمی کنگره‌ها و نشریات — طراحی‌شده توسط تیم نستور لبز (Nestor Labs)',
+  icons: {
+    icon: '/davar-logo.svg',
+  },
 };
 
 export const viewport: Viewport = {

@@ -54,11 +54,9 @@ export default function RegisterPage() {
     <div className="flex min-h-screen flex-col justify-between bg-background p-4 sm:p-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-sm font-bold text-primary-foreground">
-            P
-          </span>
+          <img src="/davar-logo.svg" alt="Davar Logo" className="h-8 w-8 rounded-md" />
           <span className="text-sm font-bold text-foreground">
-            {fa ? 'سامانه جامع داوری علمی' : 'Scientific PeerReview'}
+            {fa ? 'داور | سامانه هوشمند داوری علمی' : 'Davar | Academic Peer Review'}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -121,7 +119,7 @@ export default function RegisterPage() {
       </div>
 
       <footer className="text-center text-xs text-subtle-foreground">
-        {fa ? 'سامانه جامع مدیریت همایش‌ها و داوری علمی' : 'Academic Peer Review & Conference Management Platform'}
+        {fa ? 'سامانه هوشمند داوری علمی داور (Davar) — طراحی‌شده توسط تیم نستور لبز (Designed by the Nestor Labs team.)' : 'Davar Academic Peer Review — Designed by the Nestor Labs team.'}
       </footer>
     </div>
   );

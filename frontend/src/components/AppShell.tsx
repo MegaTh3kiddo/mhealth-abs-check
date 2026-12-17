@@ -299,15 +299,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex h-topbar shrink-0 items-center justify-between border-b border-border px-3.5">
         {!isCompact && (
           <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
-              P
-            </span>
+            <img src="/davar-logo.svg" alt="Davar Logo" className="h-7 w-7 shrink-0 rounded-md" />
             <div className="min-w-0 leading-tight">
               <div className="truncate text-sm font-bold text-foreground">
-                {fa ? 'سامانه جامع داوری' : 'PeerReview Core'}
+                {fa ? 'داور' : 'Davar'}
               </div>
               <div className="truncate text-[11px] text-muted-foreground">
-                {fa ? 'مدیریت همایش‌ها و مقالات' : 'Conference & Journal Platform'}
+                {fa ? 'سامانه هوشمند داوری علمی' : 'Academic Peer Review'}
               </div>
             </div>
           </Link>
@@ -637,6 +635,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <ContextualPageHelp pathname={pathname} />
 
         <main className="mx-auto w-full max-w-content flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+
+        <footer className="mt-auto border-t border-border/70 bg-surface/60 px-4 py-3 text-xs text-muted-foreground sm:px-6 lg:px-8">
+          <div className="mx-auto flex max-w-content flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <img src="/davar-logo.svg" alt="Davar" className="h-4 w-4 rounded-sm opacity-90" />
+              <span className="font-medium text-foreground/80">
+                {fa ? 'سامانه هوشمند داوری علمی داور (Davar)' : 'Davar — Intelligent Peer Review Platform'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span>
+                {fa ? 'طراحی‌شده توسط تیم نستور لبز (Nestor Labs)' : 'Designed by the Nestor Labs team.'}
+              </span>
+              <span className="text-border">•</span>
+              <span dir="ltr" className="font-mono text-[11px] text-muted-foreground/80">
+                Designed by the Nestor Labs team.
+              </span>
+            </div>
+          </div>
+        </footer>
       </div>
 
       {/* Quick Command Palette */}
