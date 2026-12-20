@@ -6,7 +6,7 @@ import { ExternalLink } from 'lucide-react';
 import { labelStatus } from '@/i18n/dictionaries';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { formatDate } from '@/lib/date';
+import { formatDate, formatDateOnly } from '@/lib/date';
 import {
   Badge,
   Button,
@@ -132,6 +132,9 @@ export default function AssignmentsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-muted-foreground">{fa ? 'مهلت داوری:' : 'Due Date:'}</span>
             <Input type="date" className="h-control-sm w-40" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            {fa && dueDate && (
+              <Badge tone="info" className="text-[11px]">{formatDateOnly(dueDate, 'fa')}</Badge>
+            )}
             <Button size="sm" disabled={!selectedArticles.length || !selectedReviewers.length} onClick={() => void handleBulkAssign()}>
               {fa
                 ? `تخصیص (${selectedArticles.length} مقاله × ${selectedReviewers.length} داور)`
@@ -367,6 +370,9 @@ export default function AssignmentsPage() {
       >
         <span className="text-xs text-muted-foreground">{fa ? 'مهلت:' : 'Due:'}</span>
         <Input type="date" className="h-control-sm w-36 text-xs" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+        {fa && dueDate && (
+          <Badge tone="info" className="text-[11px]">{formatDateOnly(dueDate, 'fa')}</Badge>
+        )}
         <Button size="sm" disabled={!selectedArticles.length || !selectedReviewers.length} onClick={() => void handleBulkAssign()}>
           {fa ? 'تخصیص و ارسال دعوت‌نامه' : 'Assign & Invite'}
         </Button>

@@ -3,13 +3,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
   Clock,
   Eye,
+  FileText,
   Lock,
   Maximize2,
   Minimize2,
   Save,
   ShieldAlert,
+  Tag,
   UserCheck,
   ZoomIn,
   ZoomOut,
@@ -325,10 +328,18 @@ export default function ReviewerWorkspacePage() {
           if (!kws.length) return null;
           return (
             <div className="space-y-1.5">
-              <div className="text-xs font-semibold text-muted-foreground">{fa ? 'کلیدواژه‌ها' : 'Keywords'}</div>
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                <Tag className="h-3.5 w-3.5 text-primary" />
+                <span>{fa ? 'کلیدواژه‌ها' : 'Keywords'}</span>
+              </div>
               <div className="flex flex-wrap gap-1.5">
                 {kws.map((kw: string, i: number) => (
-                  <Badge key={i} tone="primary">{kw}</Badge>
+                  <span
+                    key={i}
+                    className="inline-block max-w-full whitespace-normal break-words rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-start text-[11px] font-medium leading-snug text-primary"
+                  >
+                    {kw}
+                  </span>
                 ))}
               </div>
             </div>
@@ -715,20 +726,45 @@ export default function ReviewerWorkspacePage() {
                       />
                     </div>
                     {inv.round.article.abstract && (
-                      <details className="rounded-md border border-border bg-surface-muted/30 p-2.5">
-                        <summary className="cursor-pointer font-semibold text-primary">
-                          {fa ? 'مشاهده چکیده و کلیدواژه‌ها پیش از تصمیم‌گیری' : 'Preview abstract & keywords'}
+                      <details className="group overflow-hidden rounded-lg border border-border bg-surface shadow-2xs transition-colors open:border-primary/40">
+                        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 bg-surface-muted/40 px-3.5 py-2.5 text-xs font-semibold text-foreground transition-colors hover:bg-surface-muted/70">
+                          <span className="flex items-center gap-2 text-primary">
+                            <FileText className="h-3.5 w-3.5 shrink-0" />
+                            <span>{fa ? 'مشاهده چکیده و کلیدواژه‌ها پیش از تصمیم‌گیری' : 'Preview abstract & keywords before responding'}</span>
+                          </span>
+                          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
                         </summary>
-                        <p dir="auto" className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-foreground">
-                          {inv.round.article.abstract}
-                        </p>
-                        {invKws.length > 0 && (
-                          <div className="mt-2 flex flex-wrap gap-1">
-                            {invKws.map((kw: string, i: number) => (
-                              <Badge key={i} tone="primary">{kw}</Badge>
-                            ))}
+                        <div className="space-y-3 border-t border-border/70 p-3.5">
+                          <div className="space-y-1.5">
+                            <div className="text-[11px] font-semibold text-muted-foreground">
+                              {fa ? 'متن چکیده مقاله' : 'Abstract'}
+                            </div>
+                            <div
+                              dir="auto"
+                              className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-md border border-border/60 bg-surface-muted/25 p-3 text-xs leading-relaxed text-foreground"
+                            >
+                              {inv.round.article.abstract}
+                            </div>
                           </div>
-                        )}
+                          {invKws.length > 0 && (
+                            <div className="space-y-1.5 border-t border-border/60 pt-2.5">
+                              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+                                <Tag className="h-3 w-3 text-primary" />
+                                <span>{fa ? 'کلیدواژه‌ها' : 'Keywords'}</span>
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {invKws.map((kw: string, i: number) => (
+                                  <span
+                                    key={i}
+                                    className="inline-block max-w-full whitespace-normal break-words rounded-md border border-primary/25 bg-primary/10 px-2 py-0.5 text-start text-[11px] font-medium leading-snug text-primary"
+                                  >
+                                    {kw}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       </details>
                     )}
                     {inv.status === 'PENDING' && (

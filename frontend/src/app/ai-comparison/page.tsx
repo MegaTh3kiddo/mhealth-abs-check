@@ -33,6 +33,7 @@ import {
   ZAxis,
 } from 'recharts';
 import { apiFetch } from '@/lib/api';
+import { formatDateOnly } from '@/lib/date';
 import { useAuth } from '@/lib/auth-context';
 import {
   Alert,
@@ -739,7 +740,7 @@ export default function AiComparisonPage() {
                 onChange={(e) => setReviewersPerArticle(Math.max(1, Math.min(5, Number(e.target.value) || 1)))}
               />
             </FormField>
-            <FormField label={fa ? 'مهلت داوری (اختیاری)' : 'Review Deadline (optional)'}>
+            <FormField label={fa ? 'مهلت داوری (اختیاری)' : 'Review Deadline (optional)'} hint={fa && dueDate ? `تاریخ شمسی: ${formatDateOnly(dueDate, 'fa')}` : undefined}>
               <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
             </FormField>
           </div>

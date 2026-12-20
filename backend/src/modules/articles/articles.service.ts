@@ -336,6 +336,7 @@ export class ArticlesService {
         { submitterId: user.userId },
         { assignedEditorId: user.userId },
         { reviewRounds: { some: { assignments: { some: { reviewerId: user.userId } } } } },
+        { reviewRounds: { some: { invitations: { some: { reviewerId: user.userId } } } } },
       ];
     }
 
@@ -361,13 +362,44 @@ export class ArticlesService {
           keywords: { include: { keyword: { select: { term: true } } } },
           submitter: { select: { id: true, firstName: true, lastName: true, email: true } },
           assignedEditor: { select: { id: true, firstName: true, lastName: true } },
+          reviewRounds: {
+            orderBy: { roundNumber: 'desc' },
+            take: 1,
+            include: {
+              invitations: {
+                where: { reviewerId: user.userId },
+                select: { id: true, status: true, declineNote: true, dueDate: true },
+              },
+              assignments: {
+                where: { reviewerId: user.userId, isReplaced: false },
+                select: { id: true, completedAt: true, dueDate: true, review: { select: { id: true, normalizedScore: true, rawScore: true } } },
+              },
+            },
+          },
         },
         orderBy: { updatedAt: 'desc' },
       }),
       this.prisma.article.count({ where }),
     ]);
 
-    return { items, total, page, limit };
+    const enriched = items.map((a: any) => {
+      const rnd = a.reviewRounds?.[0];
+      const inv = rnd?.invitations?.[0] || null;
+      const asg = rnd?.assignments?.[0] || null;
+      let myReviewState: string | null = null;
+      if (asg?.review || asg?.completedAt) myReviewState = 'REVIEW_COMPLETED';
+      else if (asg || inv?.status === 'ACCEPTED') myReviewState = 'ACCEPTED_FOR_REVIEW';
+      else if (inv?.status === 'DECLINED') myReviewState = 'DECLINED_FOR_REVIEW';
+      else if (inv?.status === 'PENDING') myReviewState = 'INVITED_PENDING';
+      return {
+        ...a,
+        myReviewState,
+        myDeclineNote: inv?.declineNote || null,
+        reviewRounds: undefined,
+      };
+    });
+
+    return { items: enriched, total, page, limit };
   }
 
   async getArticleDetail(tenantId: string, articleId: string, user: AuthUser) {

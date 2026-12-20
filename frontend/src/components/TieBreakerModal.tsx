@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Bot, Eye, EyeOff, Scale, Shuffle, Users } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { formatDateOnly } from '@/lib/date';
 import { Alert, Badge, Button, FormField, Input, Modal, Select, Textarea } from '@/components/ui';
 
 interface TieBreakerModalProps {
@@ -148,7 +149,7 @@ export function TieBreakerModal({ open, onClose, tenantId, articleIds, lang, onS
               <option value="TIE_BREAKER">{fa ? 'داور حل اختلاف (Tie-Breaker)' : 'Tie-Breaker Reviewer'}</option>
             </Select>
           </FormField>
-          <FormField label={fa ? 'مهلت داوری (اختیاری)' : 'Deadline (optional)'}>
+          <FormField label={fa ? 'مهلت داوری (اختیاری)' : 'Deadline (optional)'} hint={fa && dueDate ? `تاریخ شمسی: ${formatDateOnly(dueDate, 'fa')}` : undefined}>
             <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           </FormField>
         </div>

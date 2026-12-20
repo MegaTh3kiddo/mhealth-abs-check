@@ -311,14 +311,29 @@ export default function DashboardPage() {
                 <Link
                   key={step.id}
                   href={step.href}
-                  className="flex items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs hover:border-primary/50 transition-colors"
+                  className={`flex items-center justify-between gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs transition-all ${
+                    step.done
+                      ? 'border-success/35 bg-success/5 hover:border-success/60'
+                      : 'border-border bg-surface hover:border-primary/50 hover:bg-surface-muted/40'
+                  }`}
                 >
-                  <CheckCircle2
-                    className={`h-4 w-4 shrink-0 ${step.done ? 'text-success' : 'text-muted-foreground/40'}`}
-                  />
-                  <span className={step.done ? 'line-through text-muted-foreground' : 'font-medium text-foreground'}>
-                    {step.label}
-                  </span>
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
+                        step.done ? 'bg-success text-white' : 'border border-border-strong bg-surface-muted text-transparent'
+                      }`}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    </span>
+                    <span className={step.done ? 'font-medium text-foreground/85' : 'font-semibold text-foreground'}>
+                      {step.label}
+                    </span>
+                  </div>
+                  {step.done && (
+                    <Badge tone="success" className="shrink-0 text-[10px]">
+                      {fa ? 'تکمیل‌شده' : 'Done'}
+                    </Badge>
+                  )}
                 </Link>
               ))}
             </div>
@@ -374,7 +389,7 @@ export default function DashboardPage() {
                   <CardContent className="p-3.5">
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                       {[
-                        { label: fa ? 'ارسال‌شده' : 'Submitted', count: statusCounts.SUBMITTED || 0, href: '/articles?status=SUBMITTED', tone: 'text-info' },
+                        { label: fa ? 'دریافت‌شده' : 'Received', count: statusCounts.SUBMITTED || 0, href: '/articles?status=SUBMITTED', tone: 'text-info' },
                         { label: fa ? 'در حال داوری' : 'Under Review', count: (statusCounts.UNDER_REVIEW || 0) + (statusCounts.REVIEWER_INVITATION || 0), href: '/articles?status=UNDER_REVIEW', tone: 'text-primary' },
                         { label: fa ? 'نیازمند اصلاح' : 'Revisions', count: (statusCounts.MINOR_REVISION || 0) + (statusCounts.MAJOR_REVISION || 0), href: '/articles?status=MINOR_REVISION', tone: 'text-warning' },
                         { label: fa ? 'آماده تصمیم' : 'Awaiting Decision', count: (statusCounts.AWAITING_DECISION || 0) + (statusCounts.REVIEW_COMPLETED || 0), href: '/decisions', tone: 'text-foreground' },

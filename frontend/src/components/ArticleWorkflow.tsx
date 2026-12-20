@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, Badge, StatusBadge, Timeline, cn } from '@/design-system';
 import { labelDecision, labelStatus, type Lang } from '@/i18n/dictionaries';
+import { formatDate, formatDateOnly } from '@/lib/date';
 
 export type WorkflowStageId =
   | 'SUBMISSION'
@@ -475,7 +476,7 @@ export function ArticleWorkflow({
               </div>
               <div className="text-xs font-medium mt-0.5">
                 {deadline
-                  ? new Date(deadline).toLocaleDateString(isFa ? 'fa-IR' : 'en-US')
+                  ? formatDateOnly(deadline, lang)
                   : status === 'UNDER_REVIEW'
                     ? isFa
                       ? `${completedReviewsCount} از ${requiredReviewsCount} داوری ثبت شده`
@@ -511,7 +512,7 @@ export function ArticleWorkflow({
                   ? `${labelStatus(h.fromStatus, lang)} → ${labelStatus(h.toStatus, lang)}`
                   : labelStatus(h.toStatus, lang),
                 description: h.note || undefined,
-                timestamp: new Date(h.createdAt).toLocaleString(isFa ? 'fa-IR' : 'en-US'),
+                timestamp: formatDate(h.createdAt, lang),
                 actor: h.changedBy ? `${h.changedBy.firstName || ''} ${h.changedBy.lastName || ''}`.trim() : undefined,
                 variant:
                   h.toStatus === 'ACCEPTED' || h.toStatus === 'PUBLISHED'

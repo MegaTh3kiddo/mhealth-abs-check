@@ -7,6 +7,7 @@ import { Activity, ExternalLink, RefreshCw, StopCircle, Trash2, UserCog, UserPlu
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { labelStatus } from '@/i18n/dictionaries';
 import { apiFetch, getApiBaseUrl, getStoredTokens } from '@/lib/api';
+import { formatDate } from '@/lib/date';
 import { useAuth } from '@/lib/auth-context';
 import { ExcelImportWizard } from '@/components/ExcelImportWizard';
 import { Alert, Badge, Button, Card, CardContent, CardHeader, FloatingActionBar, FormField, Input, Modal, PageContainer,
@@ -1315,7 +1316,7 @@ function AdminPageContent() {
               {logs.map((l) => (
                 <div key={l.id} className="flex justify-between border-b border-slate-100 pb-1 dark:border-slate-800">
                   <span><strong>{l.action}</strong> ({l.entityType}) — {l.user?.email || 'System'}</span>
-                  <span dir="ltr" className="font-mono text-slate-400">{l.createdAt}</span>
+                  <span className="tabular-nums text-muted-foreground">{formatDate(l.createdAt, lang)}</span>
                 </div>
               ))}
             </CardContent>

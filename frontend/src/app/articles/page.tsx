@@ -63,7 +63,8 @@ function ArticlesListContent() {
   const isReviewerOnly = hasPermission('review:submit') && !hasPermission('article:view_all') && !hasPermission('review:invite');
   const isSenderOnly = !hasPermission('article:view_all') && !hasPermission('review:submit') && !hasPermission('review:invite');
   const pageTitle = isSenderOnly ? (fa ? 'مقالات ارسالی من' : 'My Submitted Articles') : (fa ? 'مقالات دریافتی' : 'Received Articles');
-  const availableStatuses = isReviewerOnly ? ['UNDER_REVIEW', 'REVIEW_COMPLETED'] : ALL_STATUSES;
+  const [myStateFilter, setMyStateFilter] = useState<string>('');
+  const availableStatuses = ALL_STATUSES;
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -150,8 +151,10 @@ function ArticlesListContent() {
   const quickTabs = isReviewerOnly
     ? [
         { key: '', label: fa ? 'همه' : 'All' },
-        { key: 'UNDER_REVIEW', label: fa ? 'در حال بررسی' : 'Pending Review' },
-        { key: 'REVIEW_COMPLETED', label: fa ? 'بررسی‌شده' : 'Reviewed' },
+        { key: 'INVITED_PENDING', label: fa ? 'در انتظار پاسخ' : 'Pending Response' },
+        { key: 'ACCEPTED_FOR_REVIEW', label: fa ? 'پذیرفته‌شده برای داوری' : 'Accepted for Review' },
+        { key: 'DECLINED_FOR_REVIEW', label: fa ? 'عدم پذیرش' : 'Declined' },
+        { key: 'REVIEW_COMPLETED', label: fa ? 'داوری‌شده' : 'Reviewed' },
       ]
     : [
         { key: '', label: fa ? 'همه' : 'All' },
@@ -161,6 +164,10 @@ function ArticlesListContent() {
         { key: 'ACCEPTED', label: labelStatus('ACCEPTED', lang) },
         { key: 'REJECTED', label: labelStatus('REJECTED', lang) },
       ];
+
+  const displayedItems = isReviewerOnly && myStateFilter
+    ? data.items.filter((a) => a.myReviewState === myStateFilter)
+    : data.items;
 
   const columns: DataColumn<any>[] = [
     {
@@ -205,13 +212,16 @@ function ArticlesListContent() {
     },
     {
       key: 'status',
-      header: isReviewerOnly ? (fa ? 'وضعیت داوری' : 'Review Status') : t.common.status,
+      header: isReviewerOnly ? (fa ? 'وضعیت من نسبت به مقاله' : 'My Review Status') : t.common.status,
       sortable: true,
-      sortValue: (a) => a.status,
+      sortValue: (a) => (isReviewerOnly ? a.myReviewState || '' : a.status),
       render: (a) => {
         if (isReviewerOnly) {
-          const done = ['REVIEW_COMPLETED', 'AWAITING_DECISION', 'ACCEPTED', 'REJECTED', 'PUBLISHED', 'ARCHIVED'].includes(a.status);
-          return <StatusBadge status={done ? 'REVIEW_COMPLETED' : 'UNDER_REVIEW'} label={done ? (fa ? 'بررسی‌شده' : 'Reviewed') : (fa ? 'در حال بررسی' : 'Pending Review')} />;
+          const st = a.myReviewState;
+          if (st === 'REVIEW_COMPLETED') return <StatusBadge status="REVIEW_COMPLETED" label={fa ? 'داوری‌شده' : 'Reviewed'} />;
+          if (st === 'ACCEPTED_FOR_REVIEW') return <StatusBadge status="UNDER_REVIEW" label={fa ? 'پذیرفته‌شده برای داوری' : 'Accepted for Review'} />;
+          if (st === 'DECLINED_FOR_REVIEW') return <StatusBadge status="REJECTED" label={fa ? 'عدم پذیرش برای داوری' : 'Declined'} />;
+          return <StatusBadge status="PENDING" label={fa ? 'در انتظار پاسخ' : 'Pending Response'} />;
         }
         return <StatusBadge status={a.status} label={labelStatus(a.status, lang)} />;
       },
@@ -302,10 +312,11 @@ function ArticlesListContent() {
 
       <Tabs
         items={quickTabs}
-        activeKey={quickTabs.some((qt) => qt.key === status) ? status : ''}
+        activeKey={isReviewerOnly ? myStateFilter : (quickTabs.some((qt) => qt.key === status) ? status : '')}
         onChange={(k) => {
           setPage(1);
-          setStatus(k);
+          if (isReviewerOnly) setMyStateFilter(k);
+          else setStatus(k);
         }}
       />
 
@@ -322,7 +333,7 @@ function ArticlesListContent() {
       />
 
       <DataTable
-        data={data.items}
+        data={displayedItems}
         columns={columns}
         rowKey={(a) => a.id}
         loading={loading}
@@ -354,26 +365,24 @@ function ArticlesListContent() {
               />
             }
             filters={
-              <Select
-                aria-label={t.common.allStatuses}
-                value={status}
-                onChange={(e) => {
-                  setPage(1);
-                  setStatus(e.target.value);
-                }}
-                className="w-full sm:w-48"
-              >
-                <option value="">{t.common.allStatuses}</option>
-                {availableStatuses.map((s) => (
-                  <option key={s} value={s}>
-                    {isReviewerOnly
-                      ? s === 'REVIEW_COMPLETED'
-                        ? fa ? 'بررسی‌شده' : 'Reviewed'
-                        : fa ? 'در حال بررسی' : 'Pending Review'
-                      : labelStatus(s, lang)}
-                  </option>
-                ))}
-              </Select>
+              !isReviewerOnly ? (
+                <Select
+                  aria-label={t.common.allStatuses}
+                  value={status}
+                  onChange={(e) => {
+                    setPage(1);
+                    setStatus(e.target.value);
+                  }}
+                  className="w-full sm:w-48"
+                >
+                  <option value="">{t.common.allStatuses}</option>
+                  {availableStatuses.map((s) => (
+                    <option key={s} value={s}>
+                      {labelStatus(s, lang)}
+                    </option>
+                  ))}
+                </Select>
+              ) : undefined
             }
             actions={
               <Button
