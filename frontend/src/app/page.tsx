@@ -194,15 +194,21 @@ export default function DashboardPage() {
       return [
         {
           id: 'inv',
-          done: (reviewer.pendingInvitations ?? 0) === 0,
+          done: (reviewer.myPendingInvitations ?? 0) === 0,
           label: fa ? 'پاسخ به دعوت‌نامه‌های داوری در انتظار' : 'Respond to pending review invitations',
           href: '/reviewer',
         },
         {
           id: 'rev',
-          done: (reviewer.pendingReviews ?? 0) === 0 && (reviewer.completedReviews ?? 0) > 0,
+          done: (reviewer.myPendingReviews ?? 0) === 0 && (reviewer.myCompletedReviews ?? 0) > 0,
           label: fa ? 'تکمیل و ثبت نهایی ارزیابی‌های علمی' : 'Complete and submit assigned peer reviews',
           href: '/reviewer',
+        },
+        {
+          id: 'prof',
+          done: Boolean(user?.discipline),
+          label: fa ? 'تکمیل رشته / تخصص و تغییر رمز عبور اولیه در تنظیمات حساب' : 'Add your discipline/expertise & update password in Settings',
+          href: '/settings',
         },
       ];
     }
@@ -616,28 +622,61 @@ export default function DashboardPage() {
           )}
 
           {isReviewerOnly && (
-            <section aria-label={fa ? 'شاخص‌های داور' : 'Reviewer Metrics'} className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <StatCard
-                label={t.dashboard.pendingInvitations}
-                value={reviewer.myPendingInvitations ?? 0}
-                tone={(reviewer.myPendingInvitations ?? 0) > 0 ? 'warning' : 'default'}
-                icon={<UserCheck className="h-4 w-4" />}
-                href="/reviewer"
-              />
-              <StatCard
-                label={t.dashboard.pendingReviews}
-                value={reviewer.myPendingReviews ?? 0}
-                tone="primary"
-                icon={<Clock className="h-4 w-4" />}
-                href="/reviewer"
-              />
-              <StatCard
-                label={t.dashboard.myArticles}
-                value={author.myArticles ?? 0}
-                icon={<Files className="h-4 w-4" />}
-                href="/articles"
-              />
-            </section>
+            <div className="space-y-4">
+              <section aria-label={fa ? 'شاخص‌های داور' : 'Reviewer Metrics'} className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <StatCard
+                  label={fa ? 'دعوت‌نامه‌های منتظر پاسخ' : 'Pending Invitations'}
+                  value={reviewer.myPendingInvitations ?? 0}
+                  tone={(reviewer.myPendingInvitations ?? 0) > 0 ? 'warning' : 'default'}
+                  icon={<UserCheck className="h-4 w-4" />}
+                  href="/reviewer"
+                />
+                <StatCard
+                  label={fa ? 'مقالات پذیرش‌شده در انتظار داوری' : 'Accepted Awaiting Review'}
+                  value={reviewer.myPendingReviews ?? 0}
+                  tone="primary"
+                  icon={<Clock className="h-4 w-4" />}
+                  href="/reviewer"
+                />
+                <StatCard
+                  label={fa ? 'داوری‌های تکمیل‌شده من' : 'My Completed Reviews'}
+                  value={reviewer.myCompletedReviews ?? 0}
+                  tone="success"
+                  icon={<CheckCircle2 className="h-4 w-4" />}
+                  href="/reviewer"
+                />
+              </section>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>{fa ? 'مسیر سریع داوری علمی' : 'Quick Reviewer Actions'}</CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-wrap items-center gap-3 text-xs">
+                  <Link href="/reviewer">
+                    <Button size="sm">
+                      <UserCheck className="h-4 w-4" />
+                      {fa ? 'شروع / ادامه داوری در میز کار داور' : 'Open Reviewer Workspace'}
+                    </Button>
+                  </Link>
+                  <Link href="/inbox">
+                    <Button size="sm" variant="outline">
+                      <Inbox className="h-4 w-4" />
+                      {fa ? 'مشاهده کارتابل و مهلت‌ها' : 'View Task Inbox'}
+                    </Button>
+                  </Link>
+                  <Link href="/settings">
+                    <Button size="sm" variant="outline">
+                      {fa ? 'تکمیل رشته / تخصص و تغییر رمز عبور' : 'Profile & Change Password'}
+                    </Button>
+                  </Link>
+                  <Link href="/help">
+                    <Button size="sm" variant="ghost">
+                      {fa ? 'راهنمای داوران' : 'Reviewer Guide'}
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+            </div>
           )}
 
           {!isAdminOrEditor && !isReviewerOnly && (

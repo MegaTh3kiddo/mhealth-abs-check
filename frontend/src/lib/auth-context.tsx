@@ -21,6 +21,10 @@ export interface AuthUserProfile {
   firstNameFa?: string;
   lastNameFa?: string;
   university?: string;
+  organizationName?: string;
+  discipline?: string;
+  researchFields?: string[];
+  degree?: string;
   orcid?: string;
   twoFactorEnabled: boolean;
   roles: Array<{ code: string; name: string; nameFa: string; tenantId: string | null }>;

@@ -651,7 +651,33 @@ export default function ReviewerWorkspacePage() {
       />
 
       {!activeAssignment && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="space-y-4">
+          {/* Simple 3-step guidance strip so reviewers immediately know what to do */}
+          <div className="grid grid-cols-1 gap-3 rounded-xl border border-primary/25 bg-primary/5 p-3.5 text-xs sm:grid-cols-3">
+            <div className="flex items-start gap-2.5">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">۱</span>
+              <div>
+                <div className="font-bold text-foreground">{fa ? 'بررسی چکیده و پاسخ به دعوت' : '1. Preview & Respond'}</div>
+                <p className="mt-0.5 text-muted-foreground">{fa ? 'چکیده و کلیدواژه‌های دعوت‌نامه را بخوانید و «قبول» یا «عدم پذیرش» بزنید.' : 'Read abstract & keywords, then accept or decline.'}</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">۲</span>
+              <div>
+                <div className="font-bold text-foreground">{fa ? 'شروع داوری و تکمیل چک‌لیست' : '2. Evaluate Rubric'}</div>
+                <p className="mt-0.5 text-muted-foreground">{fa ? 'روی «شروع / تکمیل داوری» بزنید؛ چک‌لیست مرتبط به‌طور خودکار باز و ذخیره می‌شود.' : 'Open the accepted article; the matching checklist auto-loads.'}</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">۳</span>
+              <div>
+                <div className="font-bold text-foreground">{fa ? 'ثبت نهایی نظر و نمره' : '3. Submit & Lock'}</div>
+                <p className="mt-0.5 text-muted-foreground">{fa ? 'پیشنهاد نهایی را انتخاب و ثبت کنید (در صورت پذیرش، نظر نویسنده اختیاری است).' : 'Choose recommendation & submit (comments optional on accept).'}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Card>
             <CardHeader>
               <CardTitle>{fa ? 'دعوت‌نامه‌های داوری' : 'Review Invitations'}</CardTitle>
@@ -762,7 +788,7 @@ export default function ReviewerWorkspacePage() {
                     <div className="flex items-center gap-2">
                       <Badge tone="success" dot>
                         <Lock className="h-3 w-3" />
-                        {fa ? 'ثبت و قفل‌شده' : 'Locked'} ({a.review.rawScore ?? a.review.weightedScore} | {a.review.normalizedScore ?? '-'}%)
+                        {fa ? 'ثبت و قفل‌شده' : 'Locked'} (<span dir="ltr" className="inline-block">{a.review.rawScore ?? a.review.weightedScore} | {a.review.normalizedScore ?? '-'}%</span>)
                       </Badge>
                       <Button size="xs" variant="outline" onClick={() => void openAssignment(a)}>
                         <Eye className="h-3.5 w-3.5" />
@@ -779,11 +805,12 @@ export default function ReviewerWorkspacePage() {
               ))}
               {!ws.assignments.length && (
                 <div className="p-6">
-                  <EmptyState title={fa ? 'مقاله‌ای تخصیص داده نشده است' : 'No assigned manuscripts'} />
+                  <EmptyState title={fa ? 'مقاله‌ای پذیرش نشده است' : 'No accepted manuscripts yet'} />
                 </div>
               )}
             </CardContent>
           </Card>
+          </div>
         </div>
       )}
 

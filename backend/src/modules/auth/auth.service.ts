@@ -12,6 +12,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { QueueService } from '../../queue/queue.service';
 import { hashSecret, randomToken, verifySecret } from '../../common/utils/crypto.util';
 import {
+  ChangePasswordDto,
   ForgotPasswordDto,
   LoginDto,
   RegisterDto,
@@ -346,6 +347,37 @@ export class AuthService {
         data: { isRevoked: true },
       }),
     ]);
+    return { success: true };
+  }
+
+  async changePassword(userId: string, currentSessionId: string, dto: ChangePasswordDto) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.isActive) {
+      throw new UnauthorizedException('User account not found or inactive');
+    }
+    const validCurrent = await verifySecret(user.passwordHash, dto.currentPassword);
+    if (!validCurrent) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException('New password must be different from the current password');
+    }
+    const newHash = await hashSecret(dto.newPassword);
+    const ops: any[] = [
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { passwordHash: newHash },
+      }),
+    ];
+    if (dto.revokeOtherSessions !== false) {
+      ops.push(
+        this.prisma.session.updateMany({
+          where: { userId, id: { not: currentSessionId } },
+          data: { isRevoked: true },
+        }),
+      );
+    }
+    await this.prisma.$transaction(ops);
     return { success: true };
   }
 

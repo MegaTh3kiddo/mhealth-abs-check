@@ -2,16 +2,18 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { Badge, Button, Card, CardContent, Input, PageContainer,
   PageHeader, Select, Stepper, Textarea } from '@/components/ui';
 
 export default function SubmitArticlePage() {
-  const { activeTenantId, user, lang } = useAuth();
+  const { activeTenantId, user, lang, hasPermission } = useAuth();
   const router = useRouter();
   const fa = lang === 'fa';
+  const canCreate = hasPermission('article:create');
   const [step, setStep] = useState(1);
   const [categories, setCategories] = useState<Array<{ id: string; name: string; nameFa?: string }>>([]);
   const [draftId, setDraftId] = useState<string | null>(null);
@@ -48,11 +50,38 @@ export default function SubmitArticlePage() {
   });
 
   useEffect(() => {
-    if (!activeTenantId) return;
+    if (!activeTenantId || !canCreate) return;
     apiFetch<any[]>(`/tenants/${activeTenantId}/categories`, { skipAuth: true })
       .then(setCategories)
       .catch(() => {});
-  }, [activeTenantId]);
+  }, [activeTenantId, canCreate]);
+
+  if (!canCreate) {
+    return (
+      <PageContainer className="space-y-4">
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
+            <ShieldAlert className="h-8 w-8 text-warning" />
+            <h2 className="text-base font-bold text-foreground">
+              {fa ? 'این بخش برای نقش شما فعال نیست' : 'Submission Not Available for Your Role'}
+            </h2>
+            <p className="max-w-md text-xs text-muted-foreground">
+              {fa
+                ? 'حساب کاربری داور نیازی به ارسال مقاله ندارد. برای مشاهده و ارزیابی مقالات خود وارد میز کار داوری شوید.'
+                : 'Reviewer accounts do not submit articles. Visit your Reviewer Workspace to review assigned manuscripts.'}
+            </p>
+            <Link href={hasPermission('review:submit') ? '/reviewer' : '/'}>
+              <Button size="sm">
+                {hasPermission('review:submit')
+                  ? fa ? 'ورود به میز کار داوری' : 'Go to Reviewer Workspace'
+                  : fa ? 'بازگشت به پیشخوان' : 'Back to Dashboard'}
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
+      </PageContainer>
+    );
+  }
 
   const saveDraft = async () => {
     setErr('');

@@ -70,7 +70,7 @@ const ROLES: Array<{ code: string; name: string; nameFa: string; perms: string[]
     code: 'REVIEWER',
     name: 'Reviewer',
     nameFa: 'داور',
-    perms: ['article:create', 'article:view_assigned', 'review:submit', 'stage:check'],
+    perms: ['article:view_assigned', 'review:submit', 'stage:check'],
   },
   {
     code: 'TRANSLATOR',

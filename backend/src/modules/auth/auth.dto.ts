@@ -98,3 +98,22 @@ export class TwoFactorTokenDto {
   @IsString()
   code: string;
 }
+
+export class ChangePasswordDto {
+  @ApiProperty()
+  @IsString()
+  currentPassword: string;
+
+  @ApiProperty({ minLength: 8 })
+  @IsString()
+  @MinLength(8)
+  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/, {
+    message: 'New password must contain uppercase, lowercase, and a number',
+  })
+  newPassword: string;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  revokeOtherSessions?: boolean;
+}

@@ -112,6 +112,12 @@ export default function ArticleDetailPage() {
   }
 
   const isSubmitter = article.submitterId === user?.id;
+  const isReviewerOnly =
+    hasPermission('review:submit') &&
+    !hasPermission('article:view_all') &&
+    !hasPermission('article:decide') &&
+    !hasPermission('review:invite') &&
+    !isSubmitter;
   const canEditorial =
     hasPermission('article:technical_check') ||
     hasPermission('review:invite') ||
@@ -121,9 +127,9 @@ export default function ArticleDetailPage() {
   const tabs = [
     { key: 'overview', label: fa ? 'نمای کلی و چکیده' : 'Overview & Abstract', icon: <FileText className="h-3.5 w-3.5" /> },
     { key: 'files', label: fa ? 'فایل‌ها و نسخه خطی' : 'Manuscript & Files', count: article.files?.length || 0, icon: <Layers className="h-3.5 w-3.5" /> },
-    { key: 'reviews', label: fa ? 'نتایج داوری' : 'Peer Reviews', count: reviews.length, icon: <Users className="h-3.5 w-3.5" /> },
+    ...(!isReviewerOnly ? [{ key: 'reviews', label: fa ? 'نتایج داوری' : 'Peer Reviews', count: reviews.length, icon: <Users className="h-3.5 w-3.5" /> }] : []),
     ...(canEditorial ? [{ key: 'editorial', label: fa ? 'اقدامات تحریریه' : 'Editorial Actions', icon: <Scale className="h-3.5 w-3.5" /> }] : []),
-    { key: 'timeline', label: fa ? 'تاریخچه وضعیت' : 'Status History', count: article.statusHistory?.length || 0, icon: <History className="h-3.5 w-3.5" /> },
+    ...(!isReviewerOnly ? [{ key: 'timeline', label: fa ? 'تاریخچه وضعیت' : 'Status History', count: article.statusHistory?.length || 0, icon: <History className="h-3.5 w-3.5" /> }] : []),
   ];
 
   const contextualAction = (() => {
@@ -150,6 +156,13 @@ export default function ArticleDetailPage() {
         </Button>
       );
     }
+    if (isReviewerOnly) {
+      return (
+        <Link href="/reviewer">
+          <Button size="sm">{fa ? 'رفتن به میز کار داوری علمی' : 'Open Reviewer Workspace'}</Button>
+        </Link>
+      );
+    }
     if (st === 'UNDER_REVIEW' && hasPermission('review:submit')) {
       return (
         <Link href="/reviewer">
@@ -165,7 +178,7 @@ export default function ArticleDetailPage() {
       <PageHeader
         breadcrumbs={[
           { label: fa ? 'پیشخوان' : 'Dashboard', href: '/' },
-          { label: fa ? 'مقالات ارسالی' : 'Submissions', href: '/articles' },
+          { label: isReviewerOnly || !isSubmitter ? (fa ? 'مقالات دریافتی' : 'Received Articles') : (fa ? 'مقالات ارسالی من' : 'My Articles'), href: '/articles' },
           { label: article.trackingCode },
         ]}
         title={fa ? article.titleFa || article.title : article.title}
@@ -176,21 +189,30 @@ export default function ArticleDetailPage() {
             <span className="ds-code rounded border border-border bg-surface-muted px-2 py-0.5 text-xs font-medium">
               {article.trackingCode}
             </span>
-            <StatusBadge status={article.status} label={labelStatus(article.status, lang)} />
+            {!isReviewerOnly && <StatusBadge status={article.status} label={labelStatus(article.status, lang)} />}
+            {isReviewerOnly && (
+              <Badge tone="info">
+                {['REVIEW_COMPLETED', 'AWAITING_DECISION', 'ACCEPTED', 'REJECTED', 'PUBLISHED', 'ARCHIVED'].includes(article.status)
+                  ? fa ? 'بررسی‌شده' : 'Reviewed'
+                  : fa ? 'در حال بررسی داوری' : 'Active Review'}
+              </Badge>
+            )}
           </div>
         }
       />
 
-      <ArticleWorkflow
-        status={article.status}
-        lang={lang}
-        finalDecision={article.finalDecision}
-        currentRound={article.reviewRounds?.length || 1}
-        completedReviewsCount={reviews.length}
-        requiredReviewsCount={2}
-        statusHistory={article.statusHistory || []}
-        compact
-      />
+      {!isReviewerOnly && (
+        <ArticleWorkflow
+          status={article.status}
+          lang={lang}
+          finalDecision={article.finalDecision}
+          currentRound={article.reviewRounds?.length || 1}
+          completedReviewsCount={reviews.length}
+          requiredReviewsCount={2}
+          statusHistory={article.statusHistory || []}
+          compact
+        />
+      )}
 
       {article.doubleBlindNotice && (
         <Alert tone="warning" title={fa ? 'محرمانگی داوری دوسوکور' : 'Double-Blind Confidentiality'}>

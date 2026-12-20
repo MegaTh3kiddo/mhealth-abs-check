@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Bell, CheckCircle2, History, Monitor, ShieldCheck, Smartphone, Tablet, Terminal, Trash2, User } from 'lucide-react';
+import { Bell, CheckCircle2, Eye, EyeOff, History, KeyRound, Monitor, ShieldCheck, Smartphone, Tablet, Terminal, Trash2, User } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { formatDate } from '@/lib/date';
@@ -41,9 +41,33 @@ export default function SettingsPage() {
   const [notifications, setNotifications] = useState<any[]>([]);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [totpCode, setTotpCode] = useState('');
+  const [firstNameFa, setFirstNameFa] = useState(user?.firstNameFa || '');
+  const [lastNameFa, setLastNameFa] = useState(user?.lastNameFa || '');
   const [university, setUniversity] = useState(user?.university || '');
+  const [discipline, setDiscipline] = useState(user?.discipline || '');
+  const [degree, setDegree] = useState(user?.degree || '');
+  const [researchFieldsText, setResearchFieldsText] = useState((user?.researchFields || []).join(', '));
   const [orcid, setOrcid] = useState(user?.orcid || '');
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [revokeOthers, setRevokeOthers] = useState(true);
+  const [showPw, setShowPw] = useState(false);
+  const [changingPw, setChangingPw] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<any>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    setFirstNameFa(user.firstNameFa || '');
+    setLastNameFa(user.lastNameFa || '');
+    setUniversity(user.university || '');
+    setDiscipline(user.discipline || '');
+    setDegree(user.degree || '');
+    setResearchFieldsText((user.researchFields || []).join(', '));
+    setOrcid(user.orcid || '');
+  }, [user]);
 
   const load = async () => {
     const [sess, notifs, hist] = await Promise.all([
@@ -86,96 +110,249 @@ export default function SettingsPage() {
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle>{fa ? 'پروفایل پژوهشی و حساب کاربری' : 'Research Profile'}</CardTitle>
+              <CardTitle>{fa ? 'پروفایل و اطلاعات تکمیلی (مختصر و مفید)' : 'Profile & Expertise'}</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <FormField label={fa ? 'دانشگاه / وابستگی سازمانی' : 'University / Affiliation'}>
+            <CardContent className="space-y-3.5">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FormField label={fa ? 'نام (فارسی)' : 'First Name (FA)'}>
+                  <Input value={firstNameFa} onChange={(e) => setFirstNameFa(e.target.value)} />
+                </FormField>
+                <FormField label={fa ? 'نام خانوادگی (فارسی)' : 'Last Name (FA)'}>
+                  <Input value={lastNameFa} onChange={(e) => setLastNameFa(e.target.value)} />
+                </FormField>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FormField label={fa ? 'رشته / تخصص اصلی' : 'Field / Discipline'}>
+                  <Input
+                    placeholder={fa ? 'مثلاً: انفورماتیک پزشکی، اپیدمیولوژی' : 'e.g., Medical Informatics'}
+                    value={discipline}
+                    onChange={(e) => setDiscipline(e.target.value)}
+                  />
+                </FormField>
+                <FormField label={fa ? 'مدرک / مرتبه علمی' : 'Degree / Rank'}>
+                  <Input
+                    placeholder={fa ? 'مثلاً: دکتری تخصصی، دانشیار' : 'e.g., PhD, Associate Prof.'}
+                    value={degree}
+                    onChange={(e) => setDegree(e.target.value)}
+                  />
+                </FormField>
+              </div>
+              <FormField label={fa ? 'دانشگاه / مرکز تحقیقاتی' : 'University / Affiliation'}>
                 <Input value={university} onChange={(e) => setUniversity(e.target.value)} />
               </FormField>
-              <FormField label={fa ? 'شناسه ORCID' : 'ORCID'}>
+              <FormField label={fa ? 'حوزه‌های تخصصی داوری (با کاما جدا کنید)' : 'Research Interests (comma-separated)'}>
+                <Input
+                  placeholder={fa ? 'مثلاً: سلامت همراه، مرور نظام‌مند، هوش مصنوعی' : 'e.g., mHealth, Systematic Review, AI'}
+                  value={researchFieldsText}
+                  onChange={(e) => setResearchFieldsText(e.target.value)}
+                />
+              </FormField>
+              <FormField label={fa ? 'شناسه ORCID (اختیاری)' : 'ORCID (optional)'}>
                 <Input dir="ltr" placeholder="0000-0000-0000-0000" value={orcid} onChange={(e) => setOrcid(e.target.value)} />
               </FormField>
               <Button
+                loading={savingProfile}
                 onClick={async () => {
-                  await apiFetch('/users/me/profile', {
-                    method: 'PATCH',
-                    body: JSON.stringify({ university, orcid }),
-                  });
-                  await refreshMe();
-                  toast({ tone: 'success', title: fa ? 'پروفایل با موفقیت بروزرسانی شد' : 'Profile updated' });
+                  setSavingProfile(true);
+                  try {
+                    const researchFields = researchFieldsText
+                      .split(/[,،;؛]+/)
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+                    await apiFetch('/users/me/profile', {
+                      method: 'PATCH',
+                      body: JSON.stringify({
+                        firstNameFa: firstNameFa.trim() || undefined,
+                        lastNameFa: lastNameFa.trim() || undefined,
+                        university: university.trim() || undefined,
+                        discipline: discipline.trim() || undefined,
+                        degree: degree.trim() || undefined,
+                        researchFields,
+                        orcid: orcid.trim() || undefined,
+                      }),
+                    });
+                    await refreshMe();
+                    toast({ tone: 'success', title: fa ? 'اطلاعات پروفایل با موفقیت ذخیره شد' : 'Profile updated' });
+                  } catch (e: any) {
+                    toast({ tone: 'error', title: e.message || (fa ? 'خطا در ذخیره پروفایل' : 'Update failed') });
+                  } finally {
+                    setSavingProfile(false);
+                  }
                 }}
               >
-                {fa ? 'ذخیره پروفایل' : 'Save Profile'}
+                {fa ? 'ذخیره اطلاعات' : 'Save Profile'}
               </Button>
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-primary" />
-                <CardTitle>{fa ? 'احراز هویت دو مرحله‌ای (2FA)' : 'Two-Factor Authentication (2FA)'}</CardTitle>
-              </div>
-              <Badge tone={user?.twoFactorEnabled ? 'success' : 'neutral'} dot>
-                {user?.twoFactorEnabled ? (fa ? 'فعال' : 'Enabled') : fa ? 'غیرفعال' : 'Disabled'}
-              </Badge>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {!user?.twoFactorEnabled ? (
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={async () => {
-                      const res = await apiFetch<any>('/auth/2fa/setup', { method: 'POST' });
-                      setQrDataUrl(res.qrCodeDataUrl);
-                    }}
-                  >
-                    {fa ? 'تولید کد QR برای فعال‌سازی' : 'Generate 2FA QR Code'}
-                  </Button>
-                  {qrDataUrl && (
-                    <div className="space-y-3 rounded-lg border border-border p-3">
-                      <img src={qrDataUrl} alt="2FA QR Code" className="h-36 w-36 rounded border border-border p-1" />
-                      <div className="flex gap-2">
-                        <Input
-                          className="w-40"
-                          dir="ltr"
-                          placeholder="123456"
-                          value={totpCode}
-                          onChange={(e) => setTotpCode(e.target.value)}
-                        />
-                        <Button
-                          size="sm"
-                          onClick={async () => {
-                            await apiFetch('/auth/2fa/enable', {
-                              method: 'POST',
-                              body: JSON.stringify({ code: totpCode }),
-                            });
-                            await refreshMe();
-                            toast({ tone: 'success', title: fa ? 'احراز هویت دو مرحله‌ای فعال شد' : '2FA enabled' });
-                          }}
-                        >
-                          {fa ? 'تایید و فعال‌سازی' : 'Verify & Enable'}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </>
-              ) : (
+          <div className="space-y-5">
+            <Card>
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <KeyRound className="h-4 w-4 text-primary" />
+                  <CardTitle>{fa ? 'تغییر رمز عبور' : 'Change Password'}</CardTitle>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3.5">
+                <FormField label={fa ? 'رمز عبور فعلی' : 'Current Password'} required>
+                  <div className="relative" dir="ltr">
+                    <Input
+                      type={showPw ? 'text' : 'password'}
+                      dir="ltr"
+                      className="pr-10 pl-3"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPw((v) => !v)}
+                      aria-label={showPw ? 'Hide passwords' : 'Show passwords'}
+                      className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground"
+                    >
+                      {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </FormField>
+                <FormField
+                  label={fa ? 'رمز عبور جدید' : 'New Password'}
+                  hint={fa ? 'حداقل ۸ کاراکتر شامل حرف بزرگ، حرف کوچک و عدد انگلیسی' : 'Min 8 chars with uppercase, lowercase, and a number'}
+                  required
+                >
+                  <Input
+                    type={showPw ? 'text' : 'password'}
+                    dir="ltr"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                  />
+                </FormField>
+                <FormField label={fa ? 'تکرار رمز عبور جدید' : 'Confirm New Password'} required>
+                  <Input
+                    type={showPw ? 'text' : 'password'}
+                    dir="ltr"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                  />
+                </FormField>
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={revokeOthers}
+                    onChange={(e) => setRevokeOthers(e.target.checked)}
+                  />
+                  <span>{fa ? 'سایر نشست‌های فعال پس از تغییر رمز خارج شوند' : 'Sign out other active devices'}</span>
+                </label>
                 <Button
-                  size="sm"
-                  variant="danger"
+                  loading={changingPw}
                   onClick={async () => {
-                    await apiFetch('/auth/2fa/disable', { method: 'POST' });
-                    await refreshMe();
-                    toast({ tone: 'warning', title: fa ? 'احراز هویت دو مرحله‌ای غیرفعال شد' : '2FA disabled' });
+                    if (!currentPassword || !newPassword) {
+                      toast({ tone: 'error', title: fa ? 'رمز عبور فعلی و جدید را وارد کنید' : 'Enter current and new password' });
+                      return;
+                    }
+                    if (newPassword !== confirmPassword) {
+                      toast({ tone: 'error', title: fa ? 'تکرار رمز عبور جدید مطابقت ندارد' : 'Passwords do not match' });
+                      return;
+                    }
+                    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/.test(newPassword)) {
+                      toast({
+                        tone: 'error',
+                        title: fa ? 'رمز جدید باید حداقل ۸ کاراکتر و شامل حرف بزرگ، کوچک و عدد باشد' : 'Password does not meet complexity rules',
+                      });
+                      return;
+                    }
+                    setChangingPw(true);
+                    try {
+                      await apiFetch('/auth/change-password', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          currentPassword,
+                          newPassword,
+                          revokeOtherSessions: revokeOthers,
+                        }),
+                      });
+                      setCurrentPassword('');
+                      setNewPassword('');
+                      setConfirmPassword('');
+                      await load();
+                      toast({ tone: 'success', title: fa ? 'رمز عبور با موفقیت تغییر یافت' : 'Password changed successfully' });
+                    } catch (e: any) {
+                      toast({ tone: 'error', title: e.message || (fa ? 'خطا در تغییر رمز عبور' : 'Password change failed') });
+                    } finally {
+                      setChangingPw(false);
+                    }
                   }}
                 >
-                  {fa ? 'غیرفعال‌سازی 2FA' : 'Disable 2FA'}
+                  {fa ? 'تغییر رمز عبور' : 'Update Password'}
                 </Button>
-              )}
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-primary" />
+                  <CardTitle>{fa ? 'احراز هویت دو مرحله‌ای (2FA)' : 'Two-Factor Authentication (2FA)'}</CardTitle>
+                </div>
+                <Badge tone={user?.twoFactorEnabled ? 'success' : 'neutral'} dot>
+                  {user?.twoFactorEnabled ? (fa ? 'فعال' : 'Enabled') : fa ? 'غیرفعال' : 'Disabled'}
+                </Badge>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {!user?.twoFactorEnabled ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        const res = await apiFetch<any>('/auth/2fa/setup', { method: 'POST' });
+                        setQrDataUrl(res.qrCodeDataUrl);
+                      }}
+                    >
+                      {fa ? 'تولید کد QR برای فعال‌سازی' : 'Generate 2FA QR Code'}
+                    </Button>
+                    {qrDataUrl && (
+                      <div className="space-y-3 rounded-lg border border-border p-3">
+                        <img src={qrDataUrl} alt="2FA QR Code" className="h-36 w-36 rounded border border-border p-1" />
+                        <div className="flex gap-2">
+                          <Input
+                            className="w-40"
+                            dir="ltr"
+                            placeholder="123456"
+                            value={totpCode}
+                            onChange={(e) => setTotpCode(e.target.value)}
+                          />
+                          <Button
+                            size="sm"
+                            onClick={async () => {
+                              await apiFetch('/auth/2fa/enable', {
+                                method: 'POST',
+                                body: JSON.stringify({ code: totpCode }),
+                              });
+                              await refreshMe();
+                              toast({ tone: 'success', title: fa ? 'احراز هویت دو مرحله‌ای فعال شد' : '2FA enabled' });
+                            }}
+                          >
+                            {fa ? 'تایید و فعال‌سازی' : 'Verify & Enable'}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={async () => {
+                      await apiFetch('/auth/2fa/disable', { method: 'POST' });
+                      await refreshMe();
+                      toast({ tone: 'warning', title: fa ? 'احراز هویت دو مرحله‌ای غیرفعال شد' : '2FA disabled' });
+                    }}
+                  >
+                    {fa ? 'غیرفعال‌سازی 2FA' : 'Disable 2FA'}
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          </div>
         </div>
       )}
 

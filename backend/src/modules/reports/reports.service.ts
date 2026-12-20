@@ -22,6 +22,7 @@ export class ReportsService {
       myArticles,
       myPendingInvitations,
       myPendingReviews,
+      myCompletedReviews,
       overdueReviews,
       statusGroups,
       studyTypeGroups,
@@ -38,6 +39,9 @@ export class ReportsService {
       }),
       this.prisma.reviewAssignment.count({
         where: { reviewerId: userId, completedAt: null, isReplaced: false, round: { article: { tenantId } } },
+      }),
+      this.prisma.reviewAssignment.count({
+        where: { reviewerId: userId, completedAt: { not: null }, isReplaced: false, round: { article: { tenantId } } },
       }),
       this.prisma.reviewAssignment.count({
         where: { completedAt: null, isReplaced: false, dueDate: { lt: new Date() }, round: { article: { tenantId } } },
@@ -93,6 +97,7 @@ export class ReportsService {
       reviewerMetrics: {
         myPendingInvitations,
         myPendingReviews,
+        myCompletedReviews,
       },
       statusBreakdown: statusGroups.map((g) => ({
         status: g.status,
