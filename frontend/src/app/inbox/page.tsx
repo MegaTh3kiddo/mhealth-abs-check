@@ -102,15 +102,15 @@ export default function TaskInboxPage() {
     if (canReview) {
       for (const inv of workspace.invitations) {
         if (inv.status === 'PENDING') {
-          const art = inv.article || {};
+          const art = inv.round?.article || inv.article || {};
           list.push({
             id: `inv-${inv.id}`,
             title: fa ? 'پاسخ به دعوت‌نامه داوری علمی' : 'Respond to Peer Review Invitation',
             articleTitle: (fa ? art.titleFa || art.title : art.title) || '—',
             trackingCode: art.trackingCode || '—',
-            requiredAction: fa ? 'پذیرش یا رد دعوت‌نامه داوری در میز کار داوری' : 'Accept or decline invitation in Reviewer Workspace',
+            requiredAction: fa ? 'مشاهده چکیده و پذیرش یا عدم پذیرش داوری' : 'Preview abstract and accept or decline review',
             priority: 'HIGH',
-            deadline: inv.dueAt || inv.expiresAt,
+            deadline: inv.dueDate || inv.dueAt || inv.expiresAt,
             status: 'PENDING',
             statusLabel: labelInvitationStatus('PENDING', lang),
             responsibleRole: fa ? 'داور علمی' : 'Reviewer',
@@ -122,40 +122,31 @@ export default function TaskInboxPage() {
       }
 
       for (const asg of workspace.assignments) {
-        if (!asg.isSubmitted && asg.status !== 'COMPLETED') {
-          const art = asg.article || {};
-          const overdue = asg.dueAt ? new Date(asg.dueAt).getTime() < Date.now() : false;
+        if (!asg.review && !asg.completedAt) {
+          const art = asg.round?.article || asg.article || {};
+          const due = asg.dueDate || asg.dueAt;
+          const overdue = due ? new Date(due).getTime() < Date.now() : false;
           list.push({
             id: `rev-${asg.id}`,
             title: overdue
               ? fa
                 ? 'داوری علمی (مهلت گذشته)'
                 : 'Peer Review (Overdue)'
-              : asg.hasDraft
-                ? fa
-                  ? 'تکمیل پیش‌نویس داوری ذخیره‌شده'
-                  : 'Complete Saved Review Draft'
-                : fa
-                  ? 'انجام داوری علمی مقاله'
-                  : 'Complete Peer Review',
+              : fa
+                ? 'انجام داوری علمی مقاله'
+                : 'Complete Peer Review',
             articleTitle: (fa ? art.titleFa || art.title : art.title) || '—',
             trackingCode: art.trackingCode || '—',
             requiredAction: fa
               ? 'مطالعه چکیده/فایل و ثبت امتیاز معیارها و نظر داوری'
               : 'Evaluate manuscript criteria and submit review',
             priority: overdue ? 'HIGH' : 'MEDIUM',
-            deadline: asg.dueAt,
-            status: art.status || 'UNDER_REVIEW',
-            statusLabel: labelStatus(art.status || 'UNDER_REVIEW', lang),
+            deadline: due,
+            status: 'UNDER_REVIEW',
+            statusLabel: fa ? 'در انتظار تکمیل داوری' : 'Pending Review',
             responsibleRole: fa ? 'داور علمی' : 'Reviewer',
-            href: `/reviewer?assignmentId=${asg.id}`,
-            actionLabel: asg.hasDraft
-              ? fa
-                ? 'ادامه داوری علمی'
-                : 'Continue Review'
-              : fa
-                ? 'شروع داوری علمی'
-                : 'Start Review',
+            href: `/reviewer`,
+            actionLabel: fa ? 'شروع / ادامه داوری' : 'Open Review Workspace',
             category: 'review',
           });
         }

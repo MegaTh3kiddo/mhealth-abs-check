@@ -32,6 +32,7 @@ export default function AssignmentsPage() {
   const { toast } = useToast();
 
   const [matrix, setMatrix] = useState<{ articles: any[]; reviewers: any[] }>({ articles: [], reviewers: [] });
+  const [perfStats, setPerfStats] = useState<any[]>([]);
   const [selectedArticles, setSelectedArticles] = useState<string[]>([]);
   const [selectedReviewers, setSelectedReviewers] = useState<string[]>([]);
   const [articleSearch, setArticleSearch] = useState('');
@@ -45,10 +46,14 @@ export default function AssignmentsPage() {
     setLoading(true);
     setErr(null);
     try {
-      const data = await apiFetch<{ articles: any[]; reviewers: any[] }>('/reviews/assignment-matrix', {
-        tenantId: activeTenantId,
-      });
+      const [data, perf] = await Promise.all([
+        apiFetch<{ articles: any[]; reviewers: any[] }>('/reviews/assignment-matrix', {
+          tenantId: activeTenantId,
+        }),
+        apiFetch<any[]>('/reviews/performance', { tenantId: activeTenantId }).catch(() => []),
+      ]);
       setMatrix(data);
+      setPerfStats(perf || []);
     } catch (e: any) {
       setErr(e.message || 'Failed to load assignment matrix');
     } finally {
@@ -262,6 +267,90 @@ export default function AssignmentsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Reviewer Evaluation & Performance Table */}
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            {fa ? `ارزیابی عملکرد داوران (${perfStats.length})` : `Reviewer Performance Metrics (${perfStats.length})`}
+          </CardTitle>
+          <span className="text-xs text-muted-foreground">
+            {fa
+              ? 'پایش تعداد داوری، نرخ تحویل به‌موقع، میانگین اختلاف نمره با AI و میانگین اختلاف با داور دوم'
+              : 'Track review count, on-time rate, avg gap vs. AI, and avg gap vs. peer reviewers'}
+          </span>
+        </CardHeader>
+        <CardContent className="overflow-x-auto p-0">
+          <table className="w-full text-xs">
+            <thead className="border-y border-border bg-surface-muted/60 text-muted-foreground">
+              <tr>
+                <th className="px-4 py-2.5 text-start">{fa ? 'نام داور' : 'Reviewer'}</th>
+                <th className="px-4 py-2.5 text-start">{fa ? 'رشته / تخصص' : 'Discipline'}</th>
+                <th className="px-4 py-2.5 text-center">{fa ? 'تعداد داوری تکمیل‌شده' : 'Completed'}</th>
+                <th className="px-4 py-2.5 text-center">{fa ? 'تحویل به‌موقع' : 'On-Time Rate'}</th>
+                <th className="px-4 py-2.5 text-center">{fa ? 'میانگین اختلاف با AI' : 'Avg Gap vs AI'}</th>
+                <th className="px-4 py-2.5 text-center">{fa ? 'میانگین اختلاف با داور دوم' : 'Avg Gap vs Peer'}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/70">
+              {perfStats.map((p) => (
+                <tr key={p.id} className="hover:bg-surface-muted/30">
+                  <td className="px-4 py-2.5 font-medium text-foreground">
+                    {p.name}
+                    <div className="text-[11px] text-muted-foreground">{p.email}</div>
+                  </td>
+                  <td className="px-4 py-2.5 text-muted-foreground">
+                    {p.discipline || '—'}
+                    {p.researchFields?.length > 0 && (
+                      <div className="mt-0.5 flex flex-wrap gap-1">
+                        {p.researchFields.slice(0, 3).map((rf: string, idx: number) => (
+                          <Badge key={idx} tone="neutral">{rf}</Badge>
+                        ))}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5 text-center font-semibold tabular-nums">
+                    {p.completedCount}
+                    {p.activeCount > 0 && (
+                      <span className="ms-1 text-[11px] font-normal text-muted-foreground">({p.activeCount} فعال)</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5 text-center tabular-nums">
+                    {p.onTimeRate !== null ? (
+                      <Badge tone={p.onTimeRate >= 80 ? 'success' : p.onTimeRate >= 50 ? 'warning' : 'danger'}>
+                        {p.onTimeRate}% ({p.onTimeCount}/{p.completedCount})
+                      </Badge>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5 text-center tabular-nums">
+                    {p.avgGapVsAi !== null ? (
+                      <Badge tone={p.avgGapVsAi >= 15 ? 'warning' : 'info'}>{p.avgGapVsAi}%</Badge>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5 text-center tabular-nums">
+                    {p.avgGapVsOtherReviewer !== null ? (
+                      <Badge tone={p.avgGapVsOtherReviewer >= 15 ? 'warning' : 'info'}>{p.avgGapVsOtherReviewer}%</Badge>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {!perfStats.length && (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-muted-foreground">
+                    {fa ? 'هنوز داده‌ای برای ارزیابی عملکرد داوران ثبت نشده است.' : 'No reviewer performance data yet.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
 
       <FloatingActionBar
         open={selectedArticles.length > 0 || selectedReviewers.length > 0}

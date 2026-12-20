@@ -207,4 +207,10 @@ export class ReviewsController {
   getAssignmentMatrix(@TenantId() tenantId: string) {
     return this.reviews.getAssignmentMatrix(tenantId!);
   }
+
+  @Get('performance')
+  @RequirePermissions('article:view_all')
+  getPerformance(@TenantId() tenantId: string) {
+    return this.reviews.getReviewerPerformanceStats(tenantId!);
+  }
 }

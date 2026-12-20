@@ -2,7 +2,7 @@ export type Lang = 'fa' | 'en';
 
 export const STATUS_LABELS: Record<string, { fa: string; en: string }> = {
   DRAFT: { fa: 'پیش‌نویس', en: 'Draft' },
-  SUBMITTED: { fa: 'ارسال‌شده', en: 'Submitted' },
+  SUBMITTED: { fa: 'دریافت‌شده', en: 'Received' },
   TECHNICAL_CHECK: { fa: 'بررسی فنی', en: 'Technical Check' },
   INITIAL_SCREENING: { fa: 'غربالگری اولیه', en: 'Initial Screening' },
   AWAITING_EDITOR_ASSIGNMENT: { fa: 'در انتظار تخصیص دبیر', en: 'Awaiting Editor' },
@@ -65,8 +65,8 @@ export function labelInvitationStatus(status: string, lang: Lang): string {
 
 export const ROLE_LABELS: Record<string, { fa: string; en: string }> = {
   'Super Admin': { fa: 'مدیر کل سامانه', en: 'Super Admin' },
-  'Journal/Conf Admin': { fa: 'مدیر همایش', en: 'Conference Admin' },
-  'Editor-in-Chief': { fa: 'سردبیر / دبیر علمی کل', en: 'Editor-in-Chief' },
+  'Journal/Conf Admin': { fa: 'مدیر همایش / سردبیر', en: 'Conference Admin / EIC' },
+  'Editor-in-Chief': { fa: 'سردبیر / مدیر همایش', en: 'Editor-in-Chief / Admin' },
   'Associate Editor': { fa: 'دبیر علمی', en: 'Associate Editor' },
   'Technical Editor': { fa: 'دبیر فنی', en: 'Technical Editor' },
   Reviewer: { fa: 'داور علمی', en: 'Reviewer' },
@@ -85,7 +85,7 @@ export const dictionaries = {
       dashboard: 'پیشخوان',
       inbox: 'کارتابل و وظایف من',
       submit: 'ارسال مقاله جدید',
-      articles: 'مقالات ارسالی',
+      articles: 'مقالات دریافتی',
       assignments: 'تخصیص داور',
       reviewEvents: 'استایل‌های داوری و محرمانگی',
       aiDashboard: 'ارزیابی هوشمند',

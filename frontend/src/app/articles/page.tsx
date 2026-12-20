@@ -60,7 +60,10 @@ function ArticlesListContent() {
       setPage(1);
     }
   }, [urlSearch]);
-  const [density, setDensity] = useState<'comfortable' | 'compact'>('comfortable');
+  const isReviewerOnly = hasPermission('review:submit') && !hasPermission('article:view_all') && !hasPermission('review:invite');
+  const isSenderOnly = !hasPermission('article:view_all') && !hasPermission('review:submit') && !hasPermission('review:invite');
+  const pageTitle = isSenderOnly ? (fa ? 'مقالات ارسالی من' : 'My Submitted Articles') : (fa ? 'مقالات دریافتی' : 'Received Articles');
+  const availableStatuses = isReviewerOnly ? ['UNDER_REVIEW', 'REVIEW_COMPLETED'] : ALL_STATUSES;
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -144,14 +147,20 @@ function ArticlesListContent() {
     }
   };
 
-  const quickTabs = [
-    { key: '', label: fa ? 'همه' : 'All' },
-    { key: 'SUBMITTED', label: labelStatus('SUBMITTED', lang) },
-    { key: 'UNDER_REVIEW', label: labelStatus('UNDER_REVIEW', lang) },
-    { key: 'AWAITING_DECISION', label: labelStatus('AWAITING_DECISION', lang) },
-    { key: 'ACCEPTED', label: labelStatus('ACCEPTED', lang) },
-    { key: 'REJECTED', label: labelStatus('REJECTED', lang) },
-  ];
+  const quickTabs = isReviewerOnly
+    ? [
+        { key: '', label: fa ? 'همه' : 'All' },
+        { key: 'UNDER_REVIEW', label: fa ? 'در حال بررسی' : 'Pending Review' },
+        { key: 'REVIEW_COMPLETED', label: fa ? 'بررسی‌شده' : 'Reviewed' },
+      ]
+    : [
+        { key: '', label: fa ? 'همه' : 'All' },
+        { key: 'SUBMITTED', label: labelStatus('SUBMITTED', lang) },
+        { key: 'UNDER_REVIEW', label: labelStatus('UNDER_REVIEW', lang) },
+        { key: 'AWAITING_DECISION', label: labelStatus('AWAITING_DECISION', lang) },
+        { key: 'ACCEPTED', label: labelStatus('ACCEPTED', lang) },
+        { key: 'REJECTED', label: labelStatus('REJECTED', lang) },
+      ];
 
   const columns: DataColumn<any>[] = [
     {
@@ -196,10 +205,16 @@ function ArticlesListContent() {
     },
     {
       key: 'status',
-      header: t.common.status,
+      header: isReviewerOnly ? (fa ? 'وضعیت داوری' : 'Review Status') : t.common.status,
       sortable: true,
       sortValue: (a) => a.status,
-      render: (a) => <StatusBadge status={a.status} label={labelStatus(a.status, lang)} />,
+      render: (a) => {
+        if (isReviewerOnly) {
+          const done = ['REVIEW_COMPLETED', 'AWAITING_DECISION', 'ACCEPTED', 'REJECTED', 'PUBLISHED', 'ARCHIVED'].includes(a.status);
+          return <StatusBadge status={done ? 'REVIEW_COMPLETED' : 'UNDER_REVIEW'} label={done ? (fa ? 'بررسی‌شده' : 'Reviewed') : (fa ? 'در حال بررسی' : 'Pending Review')} />;
+        }
+        return <StatusBadge status={a.status} label={labelStatus(a.status, lang)} />;
+      },
     },
     {
       key: 'updatedAt',
@@ -233,6 +248,7 @@ function ArticlesListContent() {
     },
   ];
 
+  const [density, setDensity] = useState<'comfortable' | 'compact'>('comfortable');
   const totalPages = Math.max(1, Math.ceil(data.total / (data.limit || 15)));
 
   const exportSelectedCsv = () => {
@@ -253,8 +269,12 @@ function ArticlesListContent() {
   return (
     <PageContainer className="space-y-4">
       <PageHeader
-        title={t.nav.articles}
-        description={fa ? 'فهرست، جستجو، ویرایش و پیگیری وضعیت مقالات ارسالی در دوره فعال' : 'Browse, search, edit, and track submitted manuscripts'}
+        title={pageTitle}
+        description={
+          isReviewerOnly
+            ? fa ? 'مقالات مرتبط با فرآیند داوری شما' : 'Articles assigned to your review workflow'
+            : fa ? 'فهرست، جستجو، ویرایش و پیگیری وضعیت مقالات دریافتی در دوره فعال' : 'Browse, search, edit, and track received manuscripts'
+        }
         actions={
           hasPermission('article:create') && (
             <div className="flex flex-wrap items-center gap-2">
@@ -344,9 +364,13 @@ function ArticlesListContent() {
                 className="w-full sm:w-48"
               >
                 <option value="">{t.common.allStatuses}</option>
-                {ALL_STATUSES.map((s) => (
+                {availableStatuses.map((s) => (
                   <option key={s} value={s}>
-                    {labelStatus(s, lang)}
+                    {isReviewerOnly
+                      ? s === 'REVIEW_COMPLETED'
+                        ? fa ? 'بررسی‌شده' : 'Reviewed'
+                        : fa ? 'در حال بررسی' : 'Pending Review'
+                      : labelStatus(s, lang)}
                   </option>
                 ))}
               </Select>

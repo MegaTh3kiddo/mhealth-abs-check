@@ -162,7 +162,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           titleEn: 'My Workspace',
           items: [
             { href: '/', label: t.nav.dashboard, icon: LayoutDashboard, show: true },
-            { href: '/conferences', label: fa ? 'کنگره‌ها و رویدادها' : 'Conferences & Events', icon: FolderKanban, show: true },
             { href: '/inbox', label: t.nav.inbox, icon: Inbox, show: true },
             { href: '/submit', label: t.nav.submit, icon: FilePlus2, show: hasPermission('article:create') },
           ],
@@ -172,7 +171,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           titleFa: 'مدیریت فرآیند علمی',
           titleEn: 'Scientific Workflow',
           items: [
-            { href: '/articles', label: t.nav.articles, icon: Files, show: true },
+            {
+              href: '/articles',
+              label:
+                hasPermission('article:view_all') || hasPermission('review:submit') || hasPermission('review:invite')
+                  ? fa ? 'مقالات دریافتی' : 'Received Articles'
+                  : fa ? 'مقالات ارسالی من' : 'My Submitted Articles',
+              icon: Files,
+              show: true,
+            },
             { href: '/assignments', label: t.nav.assignments, icon: Users, show: hasPermission('review:invite') },
             {
               href: '/review-tracking',

@@ -119,12 +119,12 @@ export default function LoginPage() {
             </FormField>
 
             <FormField label={t.auth.password} required error={errors.password?.message}>
-              <div className="relative">
+              <div className="relative" dir="ltr">
                 <Input
                   type={showPassword ? 'text' : 'password'}
                   dir="ltr"
                   autoComplete="current-password"
-                  className="pe-10"
+                  className="pr-10 pl-3"
                   aria-invalid={Boolean(errors.password)}
                   {...register('password')}
                 />
@@ -132,7 +132,7 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute inset-y-0 end-0 flex items-center px-2.5 text-muted-foreground hover:text-foreground"
+                  className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>

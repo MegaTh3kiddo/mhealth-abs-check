@@ -59,6 +59,7 @@ export class ReviewAnswerInputDto {
   @IsOptional() @IsString() textValue?: string;
   @IsOptional() @IsNumber() numericValue?: number;
   @IsOptional() @IsBoolean() isNotApplicable?: boolean;
+  @IsOptional() @IsBoolean() isNa?: boolean;
 }
 
 export class SaveReviewDraftDto {
@@ -84,7 +85,7 @@ export class BulkDecisionDto {
 export class SubmitReviewDto {
   @ApiProperty() @IsString() formId: string;
   @ApiProperty({ enum: ReviewRecommendation }) @IsEnum(ReviewRecommendation) recommendation: ReviewRecommendation;
-  @ApiProperty() @IsString() commentsForAuthor: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() commentsForAuthor?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() confidentialComments?: string;
   @ApiProperty({ type: [ReviewAnswerInputDto] })
   @IsArray()

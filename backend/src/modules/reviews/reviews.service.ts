@@ -33,12 +33,18 @@ export class ReviewsService {
     private readonly queue: QueueService,
   ) {}
 
-  listForms(tenantId: string) {
-    return this.prisma.reviewForm.findMany({
+  async listForms(tenantId: string) {
+    const forms = await this.prisma.reviewForm.findMany({
       where: { tenantId, isActive: true },
-      include: { questions: { orderBy: { order: 'asc' } } },
+      include: { questions: { orderBy: [{ maxScore: 'desc' }, { order: 'asc' }] } },
       orderBy: { createdAt: 'desc' },
     });
+    const specialized = forms.filter(
+      (f) =>
+        !(f.nameFa || '').includes('فرم استاندارد داوری علمی مقالات') &&
+        !(f.name || '').toLowerCase().includes('standard scientific review form'),
+    );
+    return specialized.length > 0 ? specialized : forms;
   }
 
   async createForm(tenantId: string, dto: CreateReviewFormDto) {
@@ -243,7 +249,15 @@ export class ReviewsService {
           round: {
             include: {
               article: {
-                select: { id: true, trackingCode: true, title: true, titleFa: true, abstract: true, status: true },
+                select: {
+                  id: true,
+                  trackingCode: true,
+                  title: true,
+                  titleFa: true,
+                  abstract: true,
+                  articleType: true,
+                  keywords: { include: { keyword: { select: { term: true } } } },
+                },
               },
             },
           },
@@ -257,7 +271,15 @@ export class ReviewsService {
           round: {
             include: {
               article: {
-                select: { id: true, trackingCode: true, title: true, titleFa: true, abstract: true, status: true },
+                select: {
+                  id: true,
+                  trackingCode: true,
+                  title: true,
+                  titleFa: true,
+                  abstract: true,
+                  articleType: true,
+                  keywords: { include: { keyword: { select: { term: true } } } },
+                },
               },
             },
           },
@@ -347,10 +369,23 @@ export class ReviewsService {
     });
     if (!form) throw new NotFoundException('Review form not found');
 
+    // Require comments for author only when rejecting or requesting revisions
+    const commentsForAuthor = (dto.commentsForAuthor || '').trim();
+    if (dto.recommendation !== 'ACCEPT' && !commentsForAuthor) {
+      throw new BadRequestException('Author comments are required when requesting revisions or rejecting an article');
+    }
+
+    const normalizedAnswers = dto.answers.map((a) => ({
+      questionId: a.questionId,
+      textValue: a.textValue,
+      numericValue: a.numericValue,
+      isNotApplicable: Boolean(a.isNotApplicable ?? a.isNa),
+    }));
+
     // Calculate raw, percentage, normalized, and weighted scores with validation
     const scoreSummary = calculateReviewScores(
       form.questions,
-      dto.answers,
+      normalizedAnswers,
       form.scaleMax,
       form.roundingDigits,
     );
@@ -369,14 +404,14 @@ export class ReviewsService {
           percentageScore: scoreSummary.percentageScore,
           normalizedScore: scoreSummary.normalizedScore,
           isLocked: true,
-          commentsForAuthor: dto.commentsForAuthor,
+          commentsForAuthor: commentsForAuthor || 'پذیرفته‌شده بدون توضیح اصلاحی.',
           confidentialComments: dto.confidentialComments,
           answers: {
-            create: dto.answers.map((a) => ({
+            create: normalizedAnswers.map((a) => ({
               questionId: a.questionId,
               textValue: a.textValue,
               numericValue: a.numericValue,
-              isNotApplicable: Boolean(a.isNotApplicable),
+              isNotApplicable: a.isNotApplicable,
             })),
           },
         },
@@ -1172,5 +1207,80 @@ export class ReviewsService {
         maxConcurrent: r.reviewerProfile?.maxConcurrent ?? 4,
       })),
     };
+  }
+
+  async getReviewerPerformanceStats(tenantId: string) {
+    const reviewers = await this.prisma.user.findMany({
+      where: {
+        isActive: true,
+        userRoles: { some: { role: { code: 'REVIEWER' }, OR: [{ tenantId }, { tenantId: null }] } },
+      },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        firstNameFa: true,
+        lastNameFa: true,
+        discipline: true,
+        researchFields: true,
+        reviewAssignments: {
+          where: { isReplaced: false, round: { article: { tenantId } } },
+          include: {
+            review: true,
+            round: {
+              include: {
+                article: {
+                  select: {
+                    id: true,
+                    aiEvaluations: { orderBy: { createdAt: 'desc' }, take: 1, select: { percentage: true } },
+                  },
+                },
+                reviews: {
+                  select: { reviewerId: true, normalizedScore: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return reviewers.map((r) => {
+      const completed = r.reviewAssignments.filter((a) => a.review && a.completedAt);
+      const onTime = completed.filter((a) => a.completedAt && a.dueDate && a.completedAt <= a.dueDate);
+      const active = r.reviewAssignments.filter((a) => !a.completedAt);
+
+      const aiGaps: number[] = [];
+      const peerGaps: number[] = [];
+
+      for (const a of completed) {
+        const myScore = Number(a.review!.normalizedScore);
+        const latestAi = a.round.article.aiEvaluations[0];
+        if (latestAi && Number.isFinite(latestAi.percentage)) {
+          aiGaps.push(Math.abs(myScore - Number(latestAi.percentage)));
+        }
+        const others = a.round.reviews.filter((rv) => rv.reviewerId !== r.id);
+        for (const o of others) {
+          peerGaps.push(Math.abs(myScore - Number(o.normalizedScore)));
+        }
+      }
+
+      const avg = (arr: number[]) => (arr.length ? Number((arr.reduce((s, x) => s + x, 0) / arr.length).toFixed(1)) : null);
+
+      return {
+        id: r.id,
+        name: `${r.firstNameFa || r.firstName || ''} ${r.lastNameFa || r.lastName || ''}`.trim() || r.email,
+        email: r.email,
+        discipline: r.discipline || null,
+        researchFields: r.researchFields || [],
+        activeCount: active.length,
+        completedCount: completed.length,
+        onTimeCount: onTime.length,
+        onTimeRate: completed.length ? Math.round((onTime.length / completed.length) * 100) : null,
+        avgGapVsAi: avg(aiGaps),
+        avgGapVsOtherReviewer: avg(peerGaps),
+      };
+    });
   }
 }

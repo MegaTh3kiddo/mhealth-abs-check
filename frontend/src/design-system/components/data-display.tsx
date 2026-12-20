@@ -135,7 +135,7 @@ export function ScoreIndicator({
     <div className="inline-flex items-center gap-3 rounded-md border border-border bg-surface-muted/50 px-3 py-1.5 text-xs">
       <div>
         <span className="text-muted-foreground">{rawLabel}: </span>
-        <span className="font-semibold tabular-nums text-foreground">
+        <span dir="ltr" className="inline-block font-semibold tabular-nums text-foreground">
           {raw} / {max}
         </span>
       </div>

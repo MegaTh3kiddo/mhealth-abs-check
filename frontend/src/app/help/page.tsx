@@ -23,18 +23,34 @@ import { WORKFLOW_STAGES } from '@/components/ArticleWorkflow';
 type RoleGuideKey = 'superadmin' | 'confadmin' | 'editor' | 'techeditor' | 'reviewer' | 'author';
 
 export default function HelpGuidePage() {
-  const { lang } = useAuth();
+  const { lang, user, hasPermission } = useAuth();
   const fa = lang === 'fa';
-  const [roleTab, setRoleTab] = useState<RoleGuideKey>('editor');
 
-  const roleTabs: Array<{ key: RoleGuideKey; label: string }> = [
+  const isSuper = hasPermission('system:manage') || hasPermission('rbac:manage');
+  const myRoleKeys: RoleGuideKey[] = isSuper
+    ? ['superadmin', 'confadmin', 'editor', 'techeditor', 'reviewer', 'author']
+    : (() => {
+        const keys: RoleGuideKey[] = [];
+        if (hasPermission('tenant:manage')) keys.push('confadmin');
+        if (hasPermission('article:decide') || hasPermission('review:invite')) keys.push('editor');
+        if (hasPermission('article:technical_check')) keys.push('techeditor');
+        if (hasPermission('review:submit')) keys.push('reviewer');
+        if (!keys.length || hasPermission('article:create')) keys.push('author');
+        return Array.from(new Set(keys));
+      })();
+
+  const [roleTab, setRoleTab] = useState<RoleGuideKey>(myRoleKeys[0] || 'author');
+
+  const allRoleTabs: Array<{ key: RoleGuideKey; label: string }> = [
     { key: 'superadmin', label: fa ? 'مدیر سامانه' : 'Super Admin' },
-    { key: 'confadmin', label: fa ? 'مدیر همایش' : 'Conference Admin' },
+    { key: 'confadmin', label: fa ? 'مدیر همایش / سردبیر' : 'Conference Admin / EIC' },
     { key: 'editor', label: fa ? 'دبیر علمی' : 'Scientific Editor' },
     { key: 'techeditor', label: fa ? 'دبیر فنی' : 'Technical Editor' },
     { key: 'reviewer', label: fa ? 'داور علمی' : 'Reviewer' },
     { key: 'author', label: fa ? 'نویسنده' : 'Author' },
   ];
+  const roleTabs = allRoleTabs.filter((t) => myRoleKeys.includes(t.key));
+  const activeRoleKey: RoleGuideKey = roleTabs.some((t) => t.key === roleTab) ? roleTab : (roleTabs[0]?.key || 'author');
 
   const roleDetails: Record<
     RoleGuideKey,
@@ -215,16 +231,38 @@ export default function HelpGuidePage() {
         }
       />
 
+      {/* Seasonal / Congress Occasion Banner */}
+      <div className="rounded-xl border border-primary/25 bg-gradient-to-l from-primary/10 via-surface to-surface p-4 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="primary">{fa ? 'ویژه هفتمین کنگره ملی سلامت همراه (MHealth7)' : '7th National mHealth Congress Edition'}</Badge>
+              <span className="font-bold text-foreground">
+                {fa ? 'مرکز تحقیقات سیاست‌گذاری سلامت' : 'Health Policy Research Center'}
+              </span>
+            </div>
+            <p className="text-muted-foreground">
+              {fa
+                ? 'این راهنما متناسب با سطح دسترسی و نقش فعلی شما نمایش داده می‌شود تا تنها دستورالعمل‌های مرتبط با وظایفتان را مشاهده کنید.'
+                : 'This guide automatically filters instructions to match your current role and permissions.'}
+            </p>
+          </div>
+          <img src="/davar-logo.jpg" alt="Davar" className="h-10 w-10 rounded-lg border border-border object-cover" />
+        </div>
+      </div>
+
       {/* Role-Specific Guidance */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <UserCheck className="h-4 w-4 text-primary" />
-            {fa ? 'راهنمای اختصاصی بر اساس نقش کاربری' : 'Role-Specific Responsibilities & Workflow'}
+            {fa ? 'راهنمای اختصاصی نقش فعلی شما' : 'Guide for Your Current Role'}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <Tabs items={roleTabs} activeKey={roleTab} onChange={(k) => setRoleTab(k as RoleGuideKey)} />
+          {roleTabs.length > 1 && (
+            <Tabs items={roleTabs} activeKey={activeRoleKey} onChange={(k) => setRoleTab(k as RoleGuideKey)} />
+          )}
 
           <div className="rounded-lg border border-border bg-surface-muted/30 p-4 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">

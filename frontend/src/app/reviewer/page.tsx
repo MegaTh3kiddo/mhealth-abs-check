@@ -31,6 +31,7 @@ import {
   FormField,
   Input,
   LoadingState,
+  Modal,
   PageContainer,
   PageHeader,
   ProgressIndicator,
@@ -63,6 +64,32 @@ export default function ReviewerWorkspacePage() {
   const [confidentialComments, setConfidentialComments] = useState('');
   const [scores, setScores] = useState<Record<string, number>>({});
   const [naMap, setNaMap] = useState<Record<string, boolean>>({});
+  const [declineTarget, setDeclineTarget] = useState<any>(null);
+  const [declineReason, setDeclineReason] = useState('خارج از حوزه تخصصی من');
+  const [declineNote, setDeclineNote] = useState('');
+
+  const matchFormForArticleType = (articleType?: string | null, formList: any[] = forms) => {
+    if (!formList.length) return undefined;
+    const t = (articleType || '').toLowerCase();
+    const find = (terms: string[]) =>
+      formList.find((f) => {
+        const hay = `${f.name || ''} ${f.nameFa || ''} ${f.studyType || ''}`.toLowerCase();
+        return terms.some((term) => hay.includes(term));
+      });
+    if (t.includes('فراتحلیل') || t.includes('متاآنالیز') || t.includes('meta-analysis') || t.includes('meta analysis')) {
+      return find(['meta', 'فراتحلیل', 'متاآنالیز']);
+    }
+    if (t.includes('حوزه') || t.includes('scoping')) {
+      return find(['scoping', 'حوزه']);
+    }
+    if (t.includes('سیستماتیک') || t.includes('نظام') || t.includes('systematic')) {
+      return find(['systematic', 'سیستماتیک', 'نظام']);
+    }
+    if (t.includes('اصیل') || t.includes('اریجینال') || t.includes('original') || t.includes('مداخله') || t.includes('مشاهده')) {
+      return find(['original', 'اصیل', 'اریجینال']);
+    }
+    return formList.find((f) => f.isDefault) || formList[0];
+  };
   const [coiReason, setCoiReason] = useState('');
   const [autosaveState, setAutosaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
@@ -109,9 +136,11 @@ export default function ReviewerWorkspacePage() {
         : apiFetch<any>(`/reviews/assignments/${assignment.id}/draft`, { tenantId: activeTenantId }).catch(() => null),
     ]);
     setArticleDetail(detail);
+    const matched = matchFormForArticleType(detail?.articleType || assignment.round.article.articleType, forms);
+    if (matched) setSelectedFormId(matched.id);
     const source = assignment.review || draft;
     if (source) {
-      if (source.formId) setSelectedFormId(source.formId);
+      if (source.formId && forms.some((f) => f.id === source.formId)) setSelectedFormId(source.formId);
       if (source.recommendation) setRecommendation(source.recommendation);
       if (source.commentsForAuthor) setCommentsForAuthor(source.commentsForAuthor);
       if (source.confidentialComments) setConfidentialComments(source.confidentialComments);
@@ -120,7 +149,7 @@ export default function ReviewerWorkspacePage() {
         const recovered: Record<string, number> = {};
         const recoveredNa: Record<string, boolean> = {};
         for (const a of ans) {
-          if (a.isNa) recoveredNa[a.questionId] = true;
+          if (a.isNotApplicable || a.isNa) recoveredNa[a.questionId] = true;
           else if (typeof a.numericValue === 'number') recovered[a.questionId] = a.numericValue;
         }
         setScores(recovered);
@@ -129,6 +158,11 @@ export default function ReviewerWorkspacePage() {
       if (!assignment.review && draft) {
         toast({ tone: 'info', title: fa ? 'پیش‌نویس ذخیره‌شده بازیابی شد' : 'Recovered saved draft' });
       }
+    } else {
+      setRecommendation('ACCEPT');
+      setCommentsForAuthor('');
+      setConfidentialComments('');
+      setScores({});
     }
   };
 
@@ -160,6 +194,7 @@ export default function ReviewerWorkspacePage() {
     const total = (activeForm.questions || []).length;
     const normalized = max > 0 ? Math.round((raw / max) * 10000) / 100 : 0;
     const completionPct = total > 0 ? Math.round((answered / total) * 100) : 0;
+    const commentRequired = recommendation !== 'ACCEPT';
     return {
       raw: Math.round(raw * 100) / 100,
       max,
@@ -167,15 +202,15 @@ export default function ReviewerWorkspacePage() {
       answered,
       total,
       completionPct,
-      remainingRequired: remainingRequired + (commentsForAuthor.trim() ? 0 : 1),
+      remainingRequired: remainingRequired + (commentRequired && !commentsForAuthor.trim() ? 1 : 0),
     };
-  }, [activeForm, scores, naMap, commentsForAuthor]);
+  }, [activeForm, scores, naMap, commentsForAuthor, recommendation]);
 
   const buildAnswersPayload = () =>
     (activeForm?.questions || []).map((q: any) => ({
       questionId: q.id,
-      numericValue: naMap[q.id] ? null : (scores[q.id] ?? (q.maxScore ?? activeForm.scaleMax)),
-      isNa: Boolean(naMap[q.id]),
+      numericValue: naMap[q.id] ? undefined : (scores[q.id] ?? (q.maxScore ?? activeForm.scaleMax)),
+      isNotApplicable: Boolean(naMap[q.id]),
     }));
 
   const saveDraftNow = async (silent = false) => {
@@ -281,6 +316,24 @@ export default function ReviewerWorkspacePage() {
             {articleDetail?.abstract || activeAssignment.round.article.abstract}
           </div>
         </div>
+
+        {/* Keywords visible to reviewer */}
+        {(() => {
+          const kws = (articleDetail?.keywords || activeAssignment.round.article.keywords || [])
+            .map((k: any) => k?.keyword?.term || k?.term || k)
+            .filter(Boolean);
+          if (!kws.length) return null;
+          return (
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold text-muted-foreground">{fa ? 'کلیدواژه‌ها' : 'Keywords'}</div>
+              <div className="flex flex-wrap gap-1.5">
+                {kws.map((kw: string, i: number) => (
+                  <Badge key={i} tone="primary">{kw}</Badge>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
 
         {articleDetail?.files?.length > 0 && (
           <div className="space-y-2">
@@ -551,7 +604,14 @@ export default function ReviewerWorkspacePage() {
           />
         </FormField>
 
-        <FormField label={fa ? 'نظرات قابل مشاهده برای نویسنده' : 'Comments for Author'} required>
+        <FormField
+          label={
+            recommendation === 'ACCEPT'
+              ? fa ? 'نظرات قابل مشاهده برای نویسنده (اختیاری در صورت پذیرش)' : 'Comments for Author (optional when accepting)'
+              : fa ? 'نظرات قابل مشاهده برای نویسنده' : 'Comments for Author'
+          }
+          required={recommendation !== 'ACCEPT'}
+        >
           <Textarea
             rows={4}
             placeholder={fa ? 'نقاط قوت، نقاط ضعف و پیشنهادهای اصلاحی سازنده...' : 'Constructive feedback for authors...'}
@@ -598,32 +658,55 @@ export default function ReviewerWorkspacePage() {
               <Badge tone="info" className="tabular-nums">{ws.invitations.length}</Badge>
             </CardHeader>
             <CardContent className="divide-y divide-border/70 p-0">
-              {ws.invitations.map((inv) => (
-                <div key={inv.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs">
-                  <div className="min-w-0">
-                    <div dir="auto" className="truncate text-sm font-medium text-foreground">
-                      {fa ? inv.round.article.titleFa || inv.round.article.title : inv.round.article.title}
+              {ws.invitations.map((inv) => {
+                const invKws = (inv.round.article.keywords || [])
+                  .map((k: any) => k?.keyword?.term || k?.term || k)
+                  .filter(Boolean);
+                return (
+                  <div key={inv.id} className="space-y-2.5 px-5 py-4 text-xs">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div dir="auto" className="text-sm font-medium text-foreground">
+                          {fa ? inv.round.article.titleFa || inv.round.article.title : inv.round.article.title}
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-muted-foreground">
+                          <span className="ds-code">{inv.round.article.trackingCode}</span>
+                          {inv.round.article.articleType && <Badge tone="neutral">{inv.round.article.articleType}</Badge>}
+                          <span>• {fa ? 'مهلت:' : 'Due:'} {formatDate(inv.dueDate, lang)}</span>
+                        </div>
+                      </div>
+                      <StatusBadge
+                        status={inv.status}
+                        label={
+                          fa
+                            ? inv.status === 'ACCEPTED'
+                              ? 'پذیرفته‌شده برای داوری'
+                              : inv.status === 'DECLINED'
+                                ? 'عدم پذیرش'
+                                : 'در انتظار پاسخ'
+                            : inv.status
+                        }
+                      />
                     </div>
-                    <div className="mt-0.5 text-muted-foreground">
-                      <span className="ds-code">{inv.round.article.trackingCode}</span> • {fa ? 'مهلت:' : 'Due:'}{' '}
-                      {formatDate(inv.dueDate, lang)}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <StatusBadge
-                      status={inv.status}
-                      label={
-                        fa
-                          ? inv.status === 'ACCEPTED'
-                            ? 'پذیرفته‌شده'
-                            : inv.status === 'DECLINED'
-                              ? 'ردشده'
-                              : 'در انتظار پاسخ'
-                          : inv.status
-                      }
-                    />
+                    {inv.round.article.abstract && (
+                      <details className="rounded-md border border-border bg-surface-muted/30 p-2.5">
+                        <summary className="cursor-pointer font-semibold text-primary">
+                          {fa ? 'مشاهده چکیده و کلیدواژه‌ها پیش از تصمیم‌گیری' : 'Preview abstract & keywords'}
+                        </summary>
+                        <p dir="auto" className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-foreground">
+                          {inv.round.article.abstract}
+                        </p>
+                        {invKws.length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1">
+                            {invKws.map((kw: string, i: number) => (
+                              <Badge key={i} tone="primary">{kw}</Badge>
+                            ))}
+                          </div>
+                        )}
+                      </details>
+                    )}
                     {inv.status === 'PENDING' && (
-                      <>
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
                         <Button
                           size="sm"
                           onClick={async () => {
@@ -631,31 +714,28 @@ export default function ReviewerWorkspacePage() {
                               method: 'POST',
                               body: JSON.stringify({ accept: true }),
                             });
-                            toast({ tone: 'success', title: fa ? 'دعوت‌نامه پذیرفته شد' : 'Invitation accepted' });
+                            toast({ tone: 'success', title: fa ? 'دعوت‌نامه پذیرفته شد و به فهرست مقالات پذیرش‌شده اضافه شد' : 'Invitation accepted' });
                             await load();
                           }}
                         >
-                          {fa ? 'پذیرش' : 'Accept'}
+                          {fa ? 'قبول داوری' : 'Accept Review'}
                         </Button>
                         <Button
                           size="sm"
                           variant="danger"
-                          onClick={async () => {
-                            await apiFetch(`/reviews/invitations/${inv.id}/respond`, {
-                              method: 'POST',
-                              body: JSON.stringify({ accept: false, declineNote: 'Unavailable' }),
-                            });
-                            toast({ tone: 'info', title: fa ? 'دعوت‌نامه رد شد' : 'Invitation declined' });
-                            await load();
+                          onClick={() => {
+                            setDeclineTarget(inv);
+                            setDeclineReason('خارج از حوزه تخصصی من');
+                            setDeclineNote('');
                           }}
                         >
-                          {fa ? 'رد' : 'Decline'}
+                          {fa ? 'عدم پذیرش برای داوری' : 'Decline Review'}
                         </Button>
-                      </>
+                      </div>
                     )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
               {!ws.invitations.length && (
                 <div className="p-6">
                   <EmptyState title={fa ? 'دعوت‌نامه‌ای وجود ندارد' : 'No pending invitations'} />
@@ -666,7 +746,7 @@ export default function ReviewerWorkspacePage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>{fa ? 'داوری‌های تخصیص‌یافته' : 'Assigned Reviews'}</CardTitle>
+              <CardTitle>{fa ? 'مقالات پذیرش‌شده برای داوری' : 'Accepted Articles for Review'}</CardTitle>
               <Badge tone="primary" className="tabular-nums">{ws.assignments.length}</Badge>
             </CardHeader>
             <CardContent className="divide-y divide-border/70 p-0">
@@ -725,7 +805,7 @@ export default function ReviewerWorkspacePage() {
             <div className="flex flex-wrap items-center gap-4 text-xs">
               <div>
                 <span className="text-muted-foreground">{fa ? 'امتیاز خام:' : 'Raw:'} </span>
-                <strong className="tabular-nums text-foreground">{liveStats.raw} / {liveStats.max}</strong>
+                <strong dir="ltr" className="inline-block tabular-nums text-foreground">{liveStats.raw} / {liveStats.max}</strong>
               </div>
               <div>
                 <span className="text-muted-foreground">{fa ? 'نرمال:' : 'Normalized:'} </span>
@@ -770,8 +850,11 @@ export default function ReviewerWorkspacePage() {
                   <Button
                     size="sm"
                     onClick={() => {
-                      if (!commentsForAuthor.trim()) {
-                        toast({ tone: 'error', title: fa ? 'ثبت نظر برای نویسنده الزامی است' : 'Comments for Author are required' });
+                      if (recommendation !== 'ACCEPT' && !commentsForAuthor.trim()) {
+                        toast({
+                          tone: 'error',
+                          title: fa ? 'در صورت درخواست اصلاح یا رد مقاله، ثبت نظر برای نویسنده الزامی است' : 'Comments for Author are required for revision/reject',
+                        });
                         return;
                       }
                       setConfirmSubmitOpen(true);
@@ -802,6 +885,59 @@ export default function ReviewerWorkspacePage() {
         confirmLabel={fa ? 'ثبت نهایی داوری' : 'Submit Review'}
         cancelLabel={fa ? 'بازگشت' : 'Cancel'}
       />
+
+      <Modal
+        open={Boolean(declineTarget)}
+        onClose={() => setDeclineTarget(null)}
+        title={fa ? 'عدم پذیرش دعوت به داوری' : 'Decline Review Invitation'}
+      >
+        <div className="space-y-4 text-xs">
+          <p className="text-muted-foreground">
+            {fa
+              ? 'لطفاً دلیل عدم پذیرش داوری این مقاله را مشخص کنید تا دبیر علمی بتواند داور جایگزین را سریع‌تر انتخاب نماید.'
+              : 'Please specify why you are declining this review invitation.'}
+          </p>
+          <FormField label={fa ? 'دلیل اصلی' : 'Primary Reason'}>
+            <Select value={declineReason} onChange={(e) => setDeclineReason(e.target.value)}>
+              <option value="خارج از حوزه تخصصی من">{fa ? 'خارج از حوزه تخصصی من' : 'Outside my area of expertise'}</option>
+              <option value="تعارض منافع">{fa ? 'تعارض منافع (COI)' : 'Conflict of interest'}</option>
+              <option value="محدودیت زمانی / بار کاری بالا">{fa ? 'محدودیت زمانی / بار کاری بالا' : 'Lack of time / High workload'}</option>
+              <option value="کیفیت نامناسب چکیده">{fa ? 'عدم انطباق چکیده با محور همایش' : 'Out of conference scope'}</option>
+              <option value="سایر موارد">{fa ? 'سایر موارد' : 'Other'}</option>
+            </Select>
+          </FormField>
+          <FormField label={fa ? 'توضیح تکمیلی (اختیاری)' : 'Additional Note (optional)'}>
+            <Textarea
+              rows={3}
+              value={declineNote}
+              onChange={(e) => setDeclineNote(e.target.value)}
+              placeholder={fa ? 'توضیح کوتاه برای دبیر علمی...' : 'Optional message for the editor...'}
+            />
+          </FormField>
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="outline" onClick={() => setDeclineTarget(null)}>
+              {fa ? 'انصراف' : 'Cancel'}
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={async () => {
+                if (!declineTarget) return;
+                const finalNote = declineNote.trim() ? `${declineReason} — ${declineNote.trim()}` : declineReason;
+                await apiFetch(`/reviews/invitations/${declineTarget.id}/respond`, {
+                  method: 'POST',
+                  body: JSON.stringify({ accept: false, declineNote: finalNote }),
+                });
+                setDeclineTarget(null);
+                toast({ tone: 'info', title: fa ? 'عدم پذیرش با دلیل ثبت شد' : 'Decline recorded' });
+                await load();
+              }}
+            >
+              {fa ? 'ثبت عدم پذیرش' : 'Confirm Decline'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </PageContainer>
   );
 }
