@@ -60,6 +60,7 @@ export default function ReviewerWorkspacePage() {
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
   const [pdfZoom, setPdfZoom] = useState<number>(100);
   const [fullScreenDoc, setFullScreenDoc] = useState(false);
+  const [questionSort, setQuestionSort] = useState<'order' | 'score'>('order');
   const [loading, setLoading] = useState(true);
 
   const [recommendation, setRecommendation] = useState('ACCEPT');
@@ -512,11 +513,22 @@ export default function ReviewerWorkspacePage() {
     <Card className="flex flex-col lg:max-h-[calc(100vh-14.5rem)]">
       <CardHeader className="shrink-0">
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
-          <Select className="sm:w-72" value={selectedFormId} onChange={(e) => setSelectedFormId(e.target.value)}>
-            {forms.map((f) => (
-              <option key={f.id} value={f.id}>{fa ? f.nameFa || f.name : f.name}</option>
-            ))}
-          </Select>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select className="sm:w-72" value={selectedFormId} onChange={(e) => setSelectedFormId(e.target.value)}>
+              {forms.map((f) => (
+                <option key={f.id} value={f.id}>{fa ? f.nameFa || f.name : f.name}</option>
+              ))}
+            </Select>
+            <Select
+              aria-label={fa ? 'مرتب‌سازی معیارها' : 'Sort criteria'}
+              className="w-44 text-xs"
+              value={questionSort}
+              onChange={(e) => setQuestionSort(e.target.value as 'order' | 'score')}
+            >
+              <option value="order">{fa ? 'ترتیب شماره‌ای (۱، ۲، ۳...)' : 'Numeric Order (1, 2, 3...)'}</option>
+              <option value="score">{fa ? 'بر اساس بیشترین امتیاز' : 'By Highest Max Score'}</option>
+            </Select>
+          </div>
           <ScoreIndicator
             raw={liveStats.raw}
             max={liveStats.max}
@@ -536,7 +548,13 @@ export default function ReviewerWorkspacePage() {
 
       <CardContent className="flex-1 space-y-5 overflow-y-auto">
         <div className="divide-y divide-border/70">
-          {(activeForm.questions || []).map((q: any) => {
+          {[...(activeForm.questions || [])]
+            .sort((a: any, b: any) =>
+              questionSort === 'score'
+                ? Number(b.maxScore ?? activeForm.scaleMax) - Number(a.maxScore ?? activeForm.scaleMax) || Number(a.order) - Number(b.order)
+                : Number(a.order) - Number(b.order),
+            )
+            .map((q: any) => {
             const qMax = q.maxScore ?? activeForm.scaleMax;
             const isNa = Boolean(naMap[q.id]);
             const isRequired = q.isRequired !== false;

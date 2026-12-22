@@ -11,6 +11,7 @@ export interface TenantInfo {
   nameFa?: string;
   type: 'JOURNAL' | 'CONFERENCE';
   reviewMode: 'SINGLE_BLIND' | 'DOUBLE_BLIND' | 'OPEN';
+  publicResultLookupEnabled?: boolean;
 }
 
 export interface AuthUserProfile {

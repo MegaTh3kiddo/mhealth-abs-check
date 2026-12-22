@@ -87,7 +87,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const notifMenuRef = useRef<HTMLDivElement>(null);
 
-  const isPublicAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/register');
+  const isPublicAuthRoute =
+    pathname.startsWith('/login') ||
+    pathname.startsWith('/register') ||
+    pathname.startsWith('/result-check');
 
   useEffect(() => {
     setMobileOpen(false);

@@ -201,9 +201,10 @@ function AdminPageContent() {
     setMsg(text);
   };
 
-  const downloadReport = async (ext: 'csv' | 'xlsx' | 'pdf') => {
+  const downloadReport = async (ext: 'csv' | 'xlsx' | 'pdf', kind: 'articles' | 'reviews' = 'articles') => {
     const { accessToken, tenantId } = getStoredTokens();
-    const res = await fetch(`${getApiBaseUrl()}/reports/export/${ext}`, {
+    const path = kind === 'reviews' ? `/reports/export/reviews/${ext}` : `/reports/export/${ext}`;
+    const res = await fetch(`${getApiBaseUrl()}${path}`, {
       headers: {
         Authorization: `Bearer ${accessToken}`,
         'x-tenant-id': tenantId || activeTenantId,
@@ -213,7 +214,7 @@ function AdminPageContent() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `articles-report.${ext}`;
+    a.download = kind === 'reviews' ? `peer-reviews-detailed.${ext}` : `articles-results-report.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -776,23 +777,65 @@ function AdminPageContent() {
               <CardHeader>
                 <h2 className="text-sm font-bold">Active Edition Settings: {activeTenant.name}</h2>
               </CardHeader>
-              <CardContent className="flex flex-wrap items-center gap-3">
-                <Select
-                  className="w-56"
-                  value={activeTenant.reviewMode}
-                  onChange={async (e) => {
-                    await apiFetch(`/tenants/${activeTenant.id}`, {
-                      method: 'PATCH',
-                      body: JSON.stringify({ reviewMode: e.target.value }),
-                    });
-                    notify('Updated review mode');
-                    await refreshMe();
-                  }}
-                >
-                  <option value="DOUBLE_BLIND">DOUBLE_BLIND</option>
-                  <option value="SINGLE_BLIND">SINGLE_BLIND</option>
-                  <option value="OPEN">OPEN</option>
-                </Select>
+              <CardContent className="space-y-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-xs font-medium text-muted-foreground">{fa ? 'حالت داوری:' : 'Review Mode:'}</span>
+                  <Select
+                    className="w-56"
+                    value={activeTenant.reviewMode}
+                    onChange={async (e) => {
+                      await apiFetch(`/tenants/${activeTenant.id}`, {
+                        method: 'PATCH',
+                        body: JSON.stringify({ reviewMode: e.target.value }),
+                      });
+                      notify(fa ? 'حالت داوری بروزرسانی شد' : 'Updated review mode');
+                      await refreshMe();
+                    }}
+                  >
+                    <option value="DOUBLE_BLIND">{fa ? 'داوری دوسوکور (DOUBLE_BLIND)' : 'DOUBLE_BLIND'}</option>
+                    <option value="SINGLE_BLIND">{fa ? 'داوری تک‌سوکور (SINGLE_BLIND)' : 'SINGLE_BLIND'}</option>
+                    <option value="OPEN">{fa ? 'داوری باز (OPEN)' : 'OPEN'}</option>
+                  </Select>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/30 p-3.5 text-xs">
+                  <div className="space-y-0.5">
+                    <div className="font-semibold text-foreground">
+                      {fa ? 'استعلام عمومی نتیجه داوری نهایی توسط نویسنده (با کد مقاله و ایمیل)' : 'Public Author Result Lookup (Tracking Code + Email)'}
+                    </div>
+                    <p className="text-muted-foreground">
+                      {fa
+                        ? 'به‌صورت پیش‌فرض غیرفعال است. در صورت فعال‌سازی، نویسندگان فقط برای مشاهده نتیجه نهایی و نظرات مجاز داوران از صفحه /result-check دسترسی خواندنی خواهند داشت.'
+                        : 'Disabled by default. When enabled, authors can view read-only final decisions via /result-check using tracking code and email.'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <Badge tone={activeTenant.publicResultLookupEnabled ? 'success' : 'neutral'}>
+                      {activeTenant.publicResultLookupEnabled ? (fa ? 'فعال' : 'Enabled') : (fa ? 'غیرفعال (پیش‌فرض)' : 'Disabled (Default)')}
+                    </Badge>
+                    <Switch
+                      checked={Boolean(activeTenant.publicResultLookupEnabled)}
+                      onCheckedChange={async (nextVal) => {
+                        await apiFetch(`/tenants/${activeTenant.id}`, {
+                          method: 'PATCH',
+                          body: JSON.stringify({ publicResultLookupEnabled: nextVal }),
+                        });
+                        notify(
+                          nextVal
+                            ? fa ? 'استعلام نتیجه داوری توسط نویسنده فعال شد (/result-check)' : 'Public result lookup enabled'
+                            : fa ? 'استعلام نتیجه داوری توسط نویسنده غیرفعال شد' : 'Public result lookup disabled',
+                        );
+                        await refreshMe();
+                      }}
+                    />
+                    <Link href="/result-check" target="_blank" rel="noopener noreferrer">
+                      <Button size="sm" variant="outline">
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        {fa ? 'مشاهده صفحه' : 'Open Page'}
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
               </CardContent>
             </Card>
           )}
@@ -919,12 +962,16 @@ function AdminPageContent() {
                 {f.isDefault && <Badge tone="success">Default</Badge>}
               </CardHeader>
               <CardContent className="space-y-1 text-xs">
-                {f.questions.map((q: any) => (
-                  <div key={q.id} className="flex justify-between border-b border-slate-100 py-1 dark:border-slate-800">
-                    <span>{q.order}. {q.labelFa || q.label}</span>
-                    <span className="font-mono text-slate-500">weight: {q.weight}</span>
-                  </div>
-                ))}
+                {[...(f.questions || [])]
+                  .sort((a: any, b: any) => Number(a.order) - Number(b.order))
+                  .map((q: any) => (
+                    <div key={q.id} className="flex justify-between border-b border-slate-100 py-1 dark:border-slate-800">
+                      <span>{q.order}. {q.labelFa || q.label}</span>
+                      <span className="font-mono text-slate-500">
+                        {q.maxScore != null ? (fa ? `سقف: ${q.maxScore}` : `max: ${q.maxScore}`) : `weight: ${q.weight}`}
+                      </span>
+                    </div>
+                  ))}
               </CardContent>
             </Card>
           ))}
@@ -1299,14 +1346,33 @@ function AdminPageContent() {
       {tab === 'reports' && (
         <div className="space-y-4">
           <Card>
-            <CardHeader className="flex items-center justify-between">
-              <h2 className="text-sm font-bold">{fa ? 'خروجی گزارش‌ها (CSV / Excel / PDF فارسی)' : 'Export Reports'}</h2>
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" onClick={() => void downloadReport('csv')}>{fa ? 'خروجی CSV' : 'Export CSV'}</Button>
-                <Button size="sm" variant="outline" onClick={() => void downloadReport('xlsx')}>{fa ? 'خروجی Excel' : 'Export Excel'}</Button>
-                <Button size="sm" variant="outline" onClick={() => void downloadReport('pdf')}>{fa ? 'خروجی PDF' : 'Export PDF'}</Button>
+            <CardHeader>
+              <div>
+                <h2 className="text-sm font-bold">{fa ? 'خروجی کامل مقالات، نمرات و نتایج داوری (CSV / Excel / PDF)' : 'Export Articles, Scores & Review Results'}</h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {fa
+                    ? 'شامل کد مقاله، عناوین، نوع مطالعه، محور، وضعیت، تصمیم نهایی، نام داوران، میانگین نمره انسانی، نمره AI، اختلاف نمره و دلیل تصمیم (محافظت‌شده در برابر تزریق فرمول و با پشتیبانی کامل فارسی در اکسل).'
+                    : 'Includes tracking codes, titles, study type, status, final decision, reviewers, human avg %, AI %, score gap %, and rationale.'}
+                </p>
               </div>
             </CardHeader>
+            <CardContent className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => void downloadReport('xlsx', 'articles')}>
+                {fa ? 'خروجی Excel مقالات و نتایج داوری (.xlsx)' : 'Export Articles & Results (Excel)'}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void downloadReport('csv', 'articles')}>
+                {fa ? 'خروجی CSV مقالات و نتایج داوری (.csv)' : 'Export Articles & Results (CSV)'}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void downloadReport('xlsx', 'reviews')}>
+                {fa ? 'خروجی Excel جزئیات داوری‌ها (.xlsx)' : 'Export Detailed Reviews (Excel)'}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void downloadReport('csv', 'reviews')}>
+                {fa ? 'خروجی CSV جزئیات داوری‌ها (.csv)' : 'Export Detailed Reviews (CSV)'}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void downloadReport('pdf', 'articles')}>
+                {fa ? 'خروجی PDF فارسی' : 'Export PDF'}
+              </Button>
+            </CardContent>
           </Card>
           <Card>
             <CardHeader>

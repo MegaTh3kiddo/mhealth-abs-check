@@ -56,6 +56,7 @@ export class TenantsService {
       reviewMode?: ReviewMode;
       defaultReviewDays?: number;
       aiAssistantEnabled?: boolean;
+      publicResultLookupEnabled?: boolean;
       primaryColor?: string;
       isActive?: boolean;
       submissionDeadline?: string;

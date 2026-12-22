@@ -36,7 +36,7 @@ export class ReviewsService {
   async listForms(tenantId: string) {
     const forms = await this.prisma.reviewForm.findMany({
       where: { tenantId, isActive: true },
-      include: { questions: { orderBy: [{ maxScore: 'desc' }, { order: 'asc' }] } },
+      include: { questions: { orderBy: [{ order: 'asc' }] } },
       orderBy: { createdAt: 'desc' },
     });
     const specialized = forms.filter(
@@ -44,7 +44,11 @@ export class ReviewsService {
         !(f.nameFa || '').includes('فرم استاندارد داوری علمی مقالات') &&
         !(f.name || '').toLowerCase().includes('standard scientific review form'),
     );
-    return specialized.length > 0 ? specialized : forms;
+    const chosen = specialized.length > 0 ? specialized : forms;
+    return chosen.map((f) => ({
+      ...f,
+      questions: [...f.questions].sort((a, b) => Number(a.order) - Number(b.order)),
+    }));
   }
 
   async createForm(tenantId: string, dto: CreateReviewFormDto) {

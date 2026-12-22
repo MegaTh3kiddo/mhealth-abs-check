@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
@@ -35,6 +35,13 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [needs2fa, setNeeds2fa] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [publicLookupEnabled, setPublicLookupEnabled] = useState(false);
+
+  useEffect(() => {
+    apiFetch<{ anyEnabled: boolean }>('/public/result-check/config', { skipAuth: true })
+      .then((res) => setPublicLookupEnabled(Boolean(res?.anyEnabled)))
+      .catch(() => {});
+  }, []);
 
   const {
     register,
@@ -155,6 +162,13 @@ export default function LoginPage() {
             <Button type="submit" className="w-full" size="lg" loading={isSubmitting}>
               {t.auth.loginBtn}
             </Button>
+            {publicLookupEnabled && (
+              <div className="pt-1 text-center">
+                <Link href="/result-check" className="text-xs font-semibold text-primary hover:underline">
+                  {fa ? 'مشاهده نتیجه داوری نهایی مقاله (با کد رهگیری و ایمیل)' : 'Check Final Review Result (Tracking Code & Email)'}
+                </Link>
+              </div>
+            )}
           </form>
 
           {process.env.NODE_ENV !== 'production' && (

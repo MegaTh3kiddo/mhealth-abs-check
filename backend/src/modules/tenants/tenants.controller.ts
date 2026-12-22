@@ -25,6 +25,7 @@ class UpdateTenantDto {
   @IsOptional() @IsEnum(ReviewMode) reviewMode?: ReviewMode;
   @IsOptional() @IsInt() defaultReviewDays?: number;
   @IsOptional() @IsBoolean() aiAssistantEnabled?: boolean;
+  @IsOptional() @IsBoolean() publicResultLookupEnabled?: boolean;
   @IsOptional() @IsString() primaryColor?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @IsString() submissionDeadline?: string;

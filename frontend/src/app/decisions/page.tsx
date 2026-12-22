@@ -2,10 +2,10 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, CheckCircle2, ExternalLink, FileText, Scale } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, ExternalLink, FileText, Scale } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { labelDecision } from '@/i18n/dictionaries';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, getApiBaseUrl, getStoredTokens } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { TieBreakerModal } from '@/components/TieBreakerModal';
 import {
@@ -214,6 +214,23 @@ export default function DecisionCenterPage() {
     }
   };
 
+  const exportFile = async (ext: 'csv' | 'xlsx') => {
+    const { accessToken, tenantId } = getStoredTokens();
+    const res = await fetch(`${getApiBaseUrl()}/reports/export/${ext}`, {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-tenant-id': tenantId || activeTenantId,
+      },
+    });
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `articles-results-report.${ext}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <PageContainer className="space-y-5">
       <PageHeader
@@ -222,6 +239,20 @@ export default function DecisionCenterPage() {
           fa
             ? 'رتبه‌بندی صرفاً مشورتی است؛ تصمیم نهایی پذیرش یا رد فقط با تایید عضو مجاز کمیته علمی ثبت می‌شود.'
             : 'Rankings are advisory only; final acceptance or rejection requires explicit human committee confirmation.'
+        }
+        actions={
+          hasPermission('reports:view') ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => void exportFile('xlsx')}>
+                <Download className="h-3.5 w-3.5" />
+                {fa ? 'خروجی Excel' : 'Export Excel'}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void exportFile('csv')}>
+                <Download className="h-3.5 w-3.5" />
+                {fa ? 'خروجی CSV' : 'Export CSV'}
+              </Button>
+            </div>
+          ) : undefined
         }
       />
 

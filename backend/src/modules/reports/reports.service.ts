@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ArticleStatus, InvitationStatus } from '@prisma/client';
 import * as ExcelJS from 'exceljs';
 import { HtmlPdfService } from '../../common/pdf/html-pdf.service';
@@ -115,60 +115,444 @@ export class ReportsService {
     };
   }
 
-  async exportArticlesCsv(tenantId: string): Promise<string> {
+  private async loadArticlesForExport(tenantId: string) {
     const articles = await this.prisma.article.findMany({
       where: { tenantId },
-      include: { category: true, submitter: true },
+      include: {
+        category: true,
+        submitter: true,
+        authors: { orderBy: { order: 'asc' } },
+        aiEvaluations: { orderBy: { createdAt: 'desc' }, take: 1 },
+        decisions: { orderBy: { createdAt: 'desc' }, take: 1 },
+        reviewRounds: {
+          orderBy: { roundNumber: 'desc' },
+          take: 1,
+          include: {
+            assignments: {
+              where: { isReplaced: false },
+              include: {
+                reviewer: { select: { firstName: true, lastName: true, firstNameFa: true, lastNameFa: true, email: true } },
+                review: true,
+              },
+            },
+          },
+        },
+      },
       orderBy: { createdAt: 'desc' },
     });
-    const header = 'TrackingCode,Title,Status,ArticleType,Category,Submitter,CreatedAt\n';
-    const rows = articles.map((a) =>
+
+    return articles.map((a) => {
+      const latestAi = a.aiEvaluations[0] || null;
+      const latestDecision = a.decisions[0] || null;
+      const roundAssignments = a.reviewRounds[0]?.assignments || [];
+      const submittedReviews = roundAssignments.map((asg) => asg.review).filter((r): r is NonNullable<typeof r> => Boolean(r));
+      const humanScores = submittedReviews
+        .map((r) => r.normalizedScore)
+        .filter((s): s is number => typeof s === 'number' && !Number.isNaN(s));
+      const humanAvg = humanScores.length
+        ? Math.round((humanScores.reduce((acc, v) => acc + v, 0) / humanScores.length) * 10) / 10
+        : null;
+      const aiPercent = latestAi ? Math.round(latestAi.percentage * 10) / 10 : null;
+      const scoreGap = aiPercent !== null && humanAvg !== null ? Math.round(Math.abs(aiPercent - humanAvg) * 10) / 10 : null;
+      const reviewerNames = roundAssignments
+        .map((asg) =>
+          `${asg.reviewer.firstNameFa || asg.reviewer.firstName || ''} ${asg.reviewer.lastNameFa || asg.reviewer.lastName || ''}`.trim() ||
+          asg.reviewer.email,
+        )
+        .join(' | ');
+      const recommendations = submittedReviews.map((r) => r.recommendation).join(' | ');
+      const authorsText = a.authors.length
+        ? a.authors.map((au) => `${au.firstName} ${au.lastName} (${au.email})`).join(' | ')
+        : `${a.submitter.firstName} ${a.submitter.lastName} (${a.submitter.email})`;
+
+      return {
+        trackingCode: a.trackingCode,
+        titleFa: a.titleFa || '',
+        title: a.title || '',
+        articleType: a.articleType || '',
+        category: a.category?.nameFa || a.category?.name || '',
+        status: a.status,
+        finalDecision: latestDecision?.decision || '',
+        decisionRationale: latestDecision?.rationale || '',
+        assignedReviewersCount: roundAssignments.length,
+        completedReviewsCount: submittedReviews.length,
+        reviewerNames,
+        recommendations,
+        humanAvgPercent: humanAvg,
+        aiPercent,
+        aiRawScore: latestAi ? `${latestAi.rawScore}/${latestAi.ceilingScore}` : '',
+        scoreGap,
+        authors: authorsText,
+        submitterEmail: a.submitter.email,
+        createdAt: a.createdAt.toISOString(),
+      };
+    });
+  }
+
+  async exportArticlesCsv(tenantId: string): Promise<string> {
+    const rowsData = await this.loadArticlesForExport(tenantId);
+    const csvCell = (val: unknown) => `"${sanitizeSpreadsheetCell(String(val ?? '')).replace(/"/g, '""')}"`;
+    const headers = [
+      'TrackingCode',
+      'TitleFa',
+      'TitleEn',
+      'StudyType',
+      'Category',
+      'Status',
+      'FinalDecision',
+      'AssignedReviewers',
+      'CompletedReviews',
+      'ReviewerNames',
+      'ReviewerRecommendations',
+      'HumanAvgPercent',
+      'AiPercent',
+      'AiRawScore',
+      'ScoreGapPercent',
+      'DecisionRationale',
+      'Authors',
+      'SubmitterEmail',
+      'CreatedAtUTC',
+    ];
+    const lines = rowsData.map((r) =>
       [
-        sanitizeSpreadsheetCell(a.trackingCode),
-        `"${sanitizeSpreadsheetCell(a.title).replace(/"/g, '""')}"`,
-        sanitizeSpreadsheetCell(a.status),
-        sanitizeSpreadsheetCell(a.articleType),
-        `"${sanitizeSpreadsheetCell(a.category?.name || '').replace(/"/g, '""')}"`,
-        `"${sanitizeSpreadsheetCell(`${a.submitter.firstName} ${a.submitter.lastName}`).replace(/"/g, '""')}"`,
-        a.createdAt.toISOString(),
-      ].join(','),
+        r.trackingCode,
+        r.titleFa,
+        r.title,
+        r.articleType,
+        r.category,
+        r.status,
+        r.finalDecision,
+        r.assignedReviewersCount,
+        r.completedReviewsCount,
+        r.reviewerNames,
+        r.recommendations,
+        r.humanAvgPercent ?? '',
+        r.aiPercent ?? '',
+        r.aiRawScore,
+        r.scoreGap ?? '',
+        r.decisionRationale,
+        r.authors,
+        r.submitterEmail,
+        r.createdAt,
+      ]
+        .map(csvCell)
+        .join(','),
     );
-    return header + rows.join('\n');
+    return '\uFEFF' + headers.join(',') + '\n' + lines.join('\n');
   }
 
   async exportArticlesXlsx(tenantId: string): Promise<Buffer> {
-    const articles = await this.prisma.article.findMany({
-      where: { tenantId },
-      include: { category: true, submitter: true },
-      orderBy: { createdAt: 'desc' },
-    });
-
+    const rowsData = await this.loadArticlesForExport(tenantId);
     const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet('Articles Report');
+    const ws = wb.addWorksheet('Articles & Review Results');
+    ws.views = [{ rightToLeft: true }];
     ws.columns = [
-      { header: 'Tracking Code', key: 'trackingCode', width: 20 },
-      { header: 'Title', key: 'title', width: 45 },
-      { header: 'Status', key: 'status', width: 24 },
-      { header: 'Type', key: 'articleType', width: 20 },
-      { header: 'Category', key: 'category', width: 22 },
-      { header: 'Submitter', key: 'submitter', width: 24 },
-      { header: 'Created (UTC)', key: 'createdAt', width: 24 },
+      { header: 'کد مقاله (Tracking Code)', key: 'trackingCode', width: 18 },
+      { header: 'عنوان فارسی', key: 'titleFa', width: 42 },
+      { header: 'عنوان لاتین', key: 'title', width: 42 },
+      { header: 'نوع مطالعه', key: 'articleType', width: 24 },
+      { header: 'محور / دسته‌بندی', key: 'category', width: 26 },
+      { header: 'وضعیت', key: 'status', width: 20 },
+      { header: 'تصمیم نهایی', key: 'finalDecision', width: 22 },
+      { header: 'تعداد داور تخصیصی', key: 'assignedReviewersCount', width: 16 },
+      { header: 'تعداد داوری تکمیل‌شده', key: 'completedReviewsCount', width: 18 },
+      { header: 'نام داوران', key: 'reviewerNames', width: 32 },
+      { header: 'پیشنهاد داوران', key: 'recommendations', width: 24 },
+      { header: 'میانگین نمره داور (%)', key: 'humanAvgPercent', width: 18 },
+      { header: 'نمره AI (%)', key: 'aiPercent', width: 14 },
+      { header: 'نمره خام AI', key: 'aiRawScore', width: 14 },
+      { header: 'اختلاف AI و داور (%)', key: 'scoreGap', width: 18 },
+      { header: 'دلیل تصمیم نهایی', key: 'decisionRationale', width: 36 },
+      { header: 'نویسندگان', key: 'authors', width: 36 },
+      { header: 'ایمیل ارسال‌کننده', key: 'submitterEmail', width: 26 },
+      { header: 'تاریخ ثبت (UTC)', key: 'createdAt', width: 22 },
     ];
+    ws.getRow(1).font = { bold: true };
 
-    for (const a of articles) {
+    for (const r of rowsData) {
       ws.addRow({
-        trackingCode: sanitizeSpreadsheetCell(a.trackingCode),
-        title: sanitizeSpreadsheetCell(a.title),
-        status: sanitizeSpreadsheetCell(a.status),
-        articleType: sanitizeSpreadsheetCell(a.articleType),
-        category: sanitizeSpreadsheetCell(a.category?.name || '-'),
-        submitter: sanitizeSpreadsheetCell(`${a.submitter.firstName} ${a.submitter.lastName}`),
-        createdAt: a.createdAt.toISOString(),
+        trackingCode: sanitizeSpreadsheetCell(r.trackingCode),
+        titleFa: sanitizeSpreadsheetCell(r.titleFa),
+        title: sanitizeSpreadsheetCell(r.title),
+        articleType: sanitizeSpreadsheetCell(r.articleType),
+        category: sanitizeSpreadsheetCell(r.category || '-'),
+        status: sanitizeSpreadsheetCell(r.status),
+        finalDecision: sanitizeSpreadsheetCell(r.finalDecision || '-'),
+        assignedReviewersCount: r.assignedReviewersCount,
+        completedReviewsCount: r.completedReviewsCount,
+        reviewerNames: sanitizeSpreadsheetCell(r.reviewerNames || '-'),
+        recommendations: sanitizeSpreadsheetCell(r.recommendations || '-'),
+        humanAvgPercent: r.humanAvgPercent ?? '',
+        aiPercent: r.aiPercent ?? '',
+        aiRawScore: sanitizeSpreadsheetCell(r.aiRawScore || '-'),
+        scoreGap: r.scoreGap ?? '',
+        decisionRationale: sanitizeSpreadsheetCell(r.decisionRationale || '-'),
+        authors: sanitizeSpreadsheetCell(r.authors),
+        submitterEmail: sanitizeSpreadsheetCell(r.submitterEmail),
+        createdAt: r.createdAt,
       });
     }
 
     const buf = await wb.xlsx.writeBuffer();
     return Buffer.from(buf);
+  }
+
+  private async loadDetailedReviewsForExport(tenantId: string) {
+    const reviews = await this.prisma.review.findMany({
+      where: { round: { article: { tenantId } } },
+      include: {
+        reviewer: { select: { firstName: true, lastName: true, firstNameFa: true, lastNameFa: true, email: true } },
+        assignment: { select: { assignmentRole: true, dueDate: true } },
+        form: { select: { name: true, nameFa: true } },
+        round: {
+          include: {
+            article: {
+              include: {
+                aiEvaluations: { orderBy: { createdAt: 'desc' }, take: 1 },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { submittedAt: 'desc' },
+    });
+
+    return reviews.map((rev) => {
+      const art = rev.round.article;
+      const latestAi = art.aiEvaluations[0] || null;
+      const reviewerName =
+        `${rev.reviewer.firstNameFa || rev.reviewer.firstName || ''} ${rev.reviewer.lastNameFa || rev.reviewer.lastName || ''}`.trim() ||
+        rev.reviewer.email;
+      return {
+        trackingCode: art.trackingCode,
+        title: art.titleFa || art.title,
+        articleType: art.articleType || '',
+        roundNumber: rev.round.roundNumber,
+        formName: rev.form?.nameFa || rev.form?.name || '',
+        reviewerName,
+        reviewerEmail: rev.reviewer.email,
+        assignmentRole: rev.assignment?.assignmentRole || 'PRIMARY',
+        rawScore: rev.rawScore ?? '',
+        maxPossibleScore: rev.maxPossibleScore ?? '',
+        normalizedScore: rev.normalizedScore ?? '',
+        aiPercent: latestAi ? Math.round(latestAi.percentage * 10) / 10 : '',
+        recommendation: rev.recommendation,
+        commentsForAuthor: rev.commentsForAuthor || '',
+        confidentialComments: rev.confidentialComments || '',
+        submittedAt: rev.submittedAt.toISOString(),
+      };
+    });
+  }
+
+  async exportReviewsCsv(tenantId: string): Promise<string> {
+    const rows = await this.loadDetailedReviewsForExport(tenantId);
+    const csvCell = (val: unknown) => `"${sanitizeSpreadsheetCell(String(val ?? '')).replace(/"/g, '""')}"`;
+    const headers = [
+      'TrackingCode',
+      'Title',
+      'StudyType',
+      'Round',
+      'ReviewForm',
+      'ReviewerName',
+      'ReviewerEmail',
+      'AssignmentRole',
+      'RawScore',
+      'MaxScore',
+      'NormalizedPercent',
+      'AiPercent',
+      'Recommendation',
+      'CommentsForAuthor',
+      'ConfidentialComments',
+      'SubmittedAtUTC',
+    ];
+    const lines = rows.map((r) =>
+      [
+        r.trackingCode,
+        r.title,
+        r.articleType,
+        r.roundNumber,
+        r.formName,
+        r.reviewerName,
+        r.reviewerEmail,
+        r.assignmentRole,
+        r.rawScore,
+        r.maxPossibleScore,
+        r.normalizedScore,
+        r.aiPercent,
+        r.recommendation,
+        r.commentsForAuthor,
+        r.confidentialComments,
+        r.submittedAt,
+      ]
+        .map(csvCell)
+        .join(','),
+    );
+    return '\uFEFF' + headers.join(',') + '\n' + lines.join('\n');
+  }
+
+  async exportReviewsXlsx(tenantId: string): Promise<Buffer> {
+    const rows = await this.loadDetailedReviewsForExport(tenantId);
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Detailed Peer Reviews');
+    ws.views = [{ rightToLeft: true }];
+    ws.columns = [
+      { header: 'کد مقاله', key: 'trackingCode', width: 18 },
+      { header: 'عنوان مقاله', key: 'title', width: 42 },
+      { header: 'نوع مطالعه', key: 'articleType', width: 22 },
+      { header: 'دور داوری', key: 'roundNumber', width: 12 },
+      { header: 'فرم داوری', key: 'formName', width: 32 },
+      { header: 'نام داور', key: 'reviewerName', width: 24 },
+      { header: 'ایمیل داور', key: 'reviewerEmail', width: 26 },
+      { header: 'نقش داور', key: 'assignmentRole', width: 18 },
+      { header: 'نمره خام', key: 'rawScore', width: 12 },
+      { header: 'سقف نمره', key: 'maxPossibleScore', width: 12 },
+      { header: 'نمره نرمال (%)', key: 'normalizedScore', width: 15 },
+      { header: 'نمره AI (%)', key: 'aiPercent', width: 14 },
+      { header: 'پیشنهاد داور', key: 'recommendation', width: 20 },
+      { header: 'نظر برای نویسنده', key: 'commentsForAuthor', width: 40 },
+      { header: 'نظر محرمانه برای دبیر', key: 'confidentialComments', width: 40 },
+      { header: 'تاریخ ثبت (UTC)', key: 'submittedAt', width: 22 },
+    ];
+    ws.getRow(1).font = { bold: true };
+    for (const r of rows) {
+      ws.addRow({
+        ...r,
+        trackingCode: sanitizeSpreadsheetCell(r.trackingCode),
+        title: sanitizeSpreadsheetCell(r.title),
+        articleType: sanitizeSpreadsheetCell(r.articleType),
+        formName: sanitizeSpreadsheetCell(r.formName),
+        reviewerName: sanitizeSpreadsheetCell(r.reviewerName),
+        reviewerEmail: sanitizeSpreadsheetCell(r.reviewerEmail),
+        commentsForAuthor: sanitizeSpreadsheetCell(r.commentsForAuthor),
+        confidentialComments: sanitizeSpreadsheetCell(r.confidentialComments),
+      });
+    }
+    const buf = await wb.xlsx.writeBuffer();
+    return Buffer.from(buf);
+  }
+
+  async getPublicResultLookupConfig() {
+    const tenants = await this.prisma.tenant.findMany({
+      where: { isActive: true },
+      select: {
+        slug: true,
+        name: true,
+        nameFa: true,
+        publicResultLookupEnabled: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    return {
+      anyEnabled: tenants.some((t) => t.publicResultLookupEnabled),
+      editions: tenants,
+    };
+  }
+
+  async lookupPublicArticleResult(dto: { trackingCode: string; email: string; tenantSlug?: string }) {
+    const code = (dto.trackingCode || '').trim();
+    const email = (dto.email || '').trim().toLowerCase();
+    if (!code || !email) {
+      throw new NotFoundException('کد مقاله و ایمیل نویسنده را وارد کنید.');
+    }
+
+    const article = await this.prisma.article.findFirst({
+      where: {
+        trackingCode: { equals: code, mode: 'insensitive' },
+        ...(dto.tenantSlug ? { tenant: { slug: dto.tenantSlug } } : {}),
+      },
+      include: {
+        tenant: { select: { slug: true, name: true, nameFa: true, publicResultLookupEnabled: true } },
+        category: { select: { name: true, nameFa: true } },
+        submitter: { select: { email: true } },
+        authors: { select: { email: true } },
+        decisions: { orderBy: { createdAt: 'desc' }, take: 1 },
+        reviewRounds: {
+          orderBy: { roundNumber: 'desc' },
+          take: 1,
+          include: {
+            reviews: {
+              orderBy: { submittedAt: 'asc' },
+              select: {
+                recommendation: true,
+                commentsForAuthor: true,
+                submittedAt: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    // If a specific edition is targeted and disabled, report disabled immediately
+    if (dto.tenantSlug) {
+      const targetTenant = await this.prisma.tenant.findUnique({
+        where: { slug: dto.tenantSlug },
+        select: { publicResultLookupEnabled: true },
+      });
+      if (targetTenant && !targetTenant.publicResultLookupEnabled) {
+        throw new ForbiddenException('امکان استعلام عمومی نتیجه داوری برای این دوره توسط مدیر سامانه غیرفعال است.');
+      }
+    }
+
+    if (!article) {
+      // Check if ANY tenant has it enabled; if none enabled, tell user it's disabled
+      const anyEnabled = await this.prisma.tenant.count({ where: { isActive: true, publicResultLookupEnabled: true } });
+      if (anyEnabled === 0) {
+        throw new ForbiddenException('امکان استعلام عمومی نتیجه داوری در حال حاضر توسط مدیر سامانه غیرفعال است.');
+      }
+      throw new NotFoundException('مقاله‌ای با این کد رهگیری و ایمیل یافت نشد.');
+    }
+
+    if (!article.tenant.publicResultLookupEnabled) {
+      throw new ForbiddenException('امکان استعلام عمومی نتیجه داوری برای این دوره توسط مدیر سامانه غیرفعال است.');
+    }
+
+    const validEmails = new Set<string>(
+      [article.submitter?.email, ...article.authors.map((a) => a.email)]
+        .filter(Boolean)
+        .map((e) => String(e).trim().toLowerCase()),
+    );
+
+    if (!validEmails.has(email)) {
+      throw new NotFoundException('مقاله‌ای با این کد رهگیری و ایمیل یافت نشد.');
+    }
+
+    const latestDecision = article.decisions[0] || null;
+    const isFinalized =
+      Boolean(latestDecision) ||
+      ['ACCEPTED', 'REJECTED', 'MINOR_REVISION', 'MAJOR_REVISION', 'PUBLISHED'].includes(article.status);
+
+    // Strictly expose ONLY final decision + anonymized author-visible comments (never confidential notes, reviewer identities, or AI data)
+    const reviewerFeedback = isFinalized
+      ? (article.reviewRounds[0]?.reviews || [])
+          .filter((r) => (r.commentsForAuthor || '').trim().length > 0)
+          .map((r, idx) => ({
+            reviewerLabel: `داور ${idx + 1}`,
+            recommendation: r.recommendation,
+            commentsForAuthor: r.commentsForAuthor,
+          }))
+      : [];
+
+    return {
+      edition: {
+        slug: article.tenant.slug,
+        name: article.tenant.name,
+        nameFa: article.tenant.nameFa,
+      },
+      trackingCode: article.trackingCode,
+      title: article.title,
+      titleFa: article.titleFa,
+      articleType: article.articleType,
+      categoryName: article.category?.nameFa || article.category?.name || null,
+      status: article.status,
+      finalDecision: latestDecision?.decision || null,
+      decisionRationale: latestDecision?.rationale || null,
+      decidedAt: latestDecision?.createdAt || null,
+      submittedAt: article.submittedAt || article.createdAt,
+      updatedAt: article.updatedAt,
+      isFinalized,
+      reviewerFeedback,
+    };
   }
 
   async exportArticlesPdf(tenantId: string): Promise<Buffer> {

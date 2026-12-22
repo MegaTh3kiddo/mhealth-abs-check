@@ -300,8 +300,9 @@ model Tenant {
   scientificTracks   String[]   @default([])
   committeeMembers   Json?
   brandingTagline    String?
-  aiAssistantEnabled Boolean    @default(false)
-  isActive           Boolean    @default(true)
+  aiAssistantEnabled        Boolean    @default(false)
+  publicResultLookupEnabled Boolean    @default(false)
+  isActive                  Boolean    @default(true)
   submissionDeadline DateTime?
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
