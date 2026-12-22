@@ -77,13 +77,13 @@ const fullHtml = `<!DOCTYPE html>
     /* Cover Page */
     .cover {
       page-break-after: always;
-      min-height: 256mm;
+      min-height: 252mm;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       border: 1.5px solid #e2e8f0;
       border-radius: 14px;
-      padding: 24mm 16mm 16mm 16mm;
+      padding: 13mm 15mm 11mm 15mm;
       background: linear-gradient(180deg, #f8fafc 0%, #ffffff 48%, #f8fafc 100%);
       text-align: center;
     }
@@ -91,12 +91,12 @@ const fullHtml = `<!DOCTYPE html>
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 12px;
+      gap: 8px;
     }
     .davar-logo {
-      width: 82px;
-      height: 82px;
-      border-radius: 18px;
+      width: 72px;
+      height: 72px;
+      border-radius: 16px;
       object-fit: cover;
       box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
     }
@@ -106,31 +106,31 @@ const fullHtml = `<!DOCTYPE html>
       color: #e2e8f0;
       padding: 4px 16px;
       border-radius: 999px;
-      font-size: 9.2pt;
+      font-size: 9pt;
       font-weight: 700;
     }
     .cover h1 {
-      font-size: 21pt;
-      margin: 6px 0 4px 0;
+      font-size: 20pt;
+      margin: 4px 0 2px 0;
       color: #0f172a;
-      line-height: 1.5;
+      line-height: 1.45;
     }
     .cover-sub {
-      font-size: 11pt;
+      font-size: 10.5pt;
       color: #475569;
       max-width: 500px;
       margin: 0 auto;
     }
     .cover-toc {
-      margin: 16px auto;
+      margin: 10px auto;
       width: 100%;
       max-width: 520px;
       background: #ffffff;
       border: 1px solid #e2e8f0;
       border-radius: 10px;
-      padding: 12px 16px;
+      padding: 10px 14px;
       text-align: right;
-      font-size: 9.3pt;
+      font-size: 9.1pt;
     }
     .cover-toc-title {
       font-weight: 700;
@@ -368,6 +368,47 @@ const fullHtml = `<!DOCTYPE html>
       font-weight: 700;
     }
     .page-break { page-break-before: always; }
+    .bismillah {
+      font-size: 13pt;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+    .bismillah-line {
+      width: 90px;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #0d9488, transparent);
+      border-radius: 99px;
+    }
+    .cover-toc-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-top: 6px;
+    }
+    .cover-toc-row {
+      display: flex;
+      align-items: baseline;
+      text-decoration: none;
+      color: #0f172a;
+      font-size: 9.2pt;
+    }
+    .cover-toc-dots {
+      flex: 1;
+      border-bottom: 1px dotted #94a3b8;
+      margin: 0 8px;
+      min-width: 16px;
+    }
+    .cover-toc-pg {
+      font-weight: 700;
+      color: #0d9488;
+      min-width: 24px;
+      text-align: left;
+    }
   </style>
 </head>
 <body>
@@ -375,6 +416,10 @@ const fullHtml = `<!DOCTYPE html>
   <!-- COVER PAGE -->
   <section class="cover">
     <div class="cover-top">
+      <div class="bismillah">
+        <span>بسمه‌تعالی</span>
+        <span class="bismillah-line"></span>
+      </div>
       <img src="${davarLogo}" alt="Davar Logo" class="davar-logo" />
       <span class="cover-badge">سند راهنمای ارائه حضوری و آنلاین — ویژه ارائه‌دهنده</span>
       <h1>معرفی و ارائه گام‌به‌گام سامانه هوشمند داوری علمی «داور» (Davar)</h1>
@@ -385,13 +430,13 @@ const fullHtml = `<!DOCTYPE html>
 
     <div class="cover-toc">
       <div class="cover-toc-title">فهرست بخش‌های این سند ارائه</div>
-      <ol>
-        <li><strong>معرفی کلی و کاربردهای عمومی سامانه داور</strong> (شروع ارائه)</li>
-        <li><strong>لینک‌های مستقیم دسترسی به بخش‌ها و ماژول‌های سامانه</strong></li>
-        <li><strong>جدول حساب‌های کاربری آزمایشی (دمو) برای تمام ۸ نقش</strong></li>
-        <li><strong>سناریوی ارائه گام‌به‌گام و توضیح تمام آپشن‌ها</strong> (از ورود اکسل تا صدور گواهی)</li>
-        <li><strong>جمع‌بندی قابلیت‌های فنی، امنیتی و پاسخ به پرسش‌های متداول جلسه</strong></li>
-      </ol>
+      <div class="cover-toc-list">
+        <a href="#psec-1" class="cover-toc-row"><span><strong>۱. معرفی کلی و کاربردهای عمومی سامانه داور</strong> (شروع ارائه)</span><span class="cover-toc-dots"></span><span class="cover-toc-pg">__PG_psec-1__</span></a>
+        <a href="#psec-2" class="cover-toc-row"><span><strong>۲. لینک‌های مستقیم دسترسی به بخش‌ها و ماژول‌های سامانه</strong></span><span class="cover-toc-dots"></span><span class="cover-toc-pg">__PG_psec-2__</span></a>
+        <a href="#psec-3" class="cover-toc-row"><span><strong>۳. جدول حساب‌های کاربری آزمایشی (دمو) برای تمام ۸ نقش</strong></span><span class="cover-toc-dots"></span><span class="cover-toc-pg">__PG_psec-3__</span></a>
+        <a href="#psec-4" class="cover-toc-row"><span><strong>۴. سناریوی ارائه گام‌به‌گام و توضیح تمام آپشن‌ها</strong> (از ورود اکسل تا صدور گواهی)</span><span class="cover-toc-dots"></span><span class="cover-toc-pg">__PG_psec-4__</span></a>
+        <a href="#psec-5" class="cover-toc-row"><span><strong>۵. جمع‌بندی قابلیت‌های فنی، امنیتی و پاسخ به پرسش‌های متداول جلسه</strong></span><span class="cover-toc-dots"></span><span class="cover-toc-pg">__PG_psec-5__</span></a>
+      </div>
     </div>
 
     <div class="credits-row">
@@ -403,7 +448,7 @@ const fullHtml = `<!DOCTYPE html>
         <div><strong>اعضای تیم نستور لبز:</strong> مهندس امیرحسین عباسپور، مهندس کیاوش غفاری و دکتر محمد بهمنی</div>
         <div><strong>با همکاری و حمایت:</strong> دکتر <strong>فهیمه بلورکش</strong> (طرح اولیه، ایده اولیه و چک‌لیست داوری) و دکتر محمدمهدی توکلیان</div>
         <div class="credits-ack">ویژه <strong>هفتمین کنگره ملی سلامت همراه (MHealth7)</strong> — <strong>مرکز تحقیقات سیاست‌گذاری سلامت</strong></div>
-        <div class="credits-ack">با قدردانی از جناب <strong>دکتر بهنام هنرور</strong> بابت طرح نیاز و ارائه پیشنهاد اولیه شکل‌گیری این سامانه.</div>
+        <div class="credits-ack">با قدردانی ویژه از جناب <strong>دکتر بهنام هنرور</strong> بابت طرح نیاز، ارائه ایده و پیشنهاد اولیه شکل‌گیری سامانه و تدوین چارچوب، شیوه‌نامه و ریزمعیارهای امتیازدهی (بارم‌بندی و چک‌لیست داوری) مقالات.</div>
         <div style="margin-top:3px;"><strong>نشانی سامانه:</strong> <code>https://davar.nestorlabs.ir</code></div>
       </div>
     </div>
@@ -415,7 +460,7 @@ const fullHtml = `<!DOCTYPE html>
   </section>
 
   <!-- SECTION 1: OVERVIEW & USE CASES -->
-  <h2 class="section-title"><span class="sec-num">۱</span> معرفی کلی و کاربردهای عمومی سامانه</h2>
+  <h2 id="psec-1" class="section-title"><span class="sec-num">۱</span> معرفی کلی و کاربردهای عمومی سامانه</h2>
 
   <div class="speak-box">
     <strong>پیشنهاد برای شروع صحبت در ارائه:</strong>
@@ -451,7 +496,7 @@ const fullHtml = `<!DOCTYPE html>
 
   <!-- SECTION 2: DIRECT LINKS -->
   <div class="page-break"></div>
-  <h2 class="section-title"><span class="sec-num">۲</span> لینک‌های مستقیم دسترسی به بخش‌های سامانه</h2>
+  <h2 id="psec-2" class="section-title"><span class="sec-num">۲</span> لینک‌های مستقیم دسترسی به بخش‌های سامانه</h2>
   <p>در طول ارائه می‌توانید مستقیماً روی لینک‌های زیر کلیک کنید و هر بخش را به‌صورت زنده نمایش دهید:</p>
 
   <table>
@@ -482,7 +527,7 @@ const fullHtml = `<!DOCTYPE html>
 
   <!-- SECTION 3: DEMO ACCOUNTS -->
   <div class="page-break"></div>
-  <h2 class="section-title"><span class="sec-num">۳</span> حساب‌های کاربری آزمایشی (دمو) برای نمایش در ارائه</h2>
+  <h2 id="psec-3" class="section-title"><span class="sec-num">۳</span> حساب‌های کاربری آزمایشی (دمو) برای نمایش در ارائه</h2>
   <p>برای تست یا دمو زنده هر نقش، از مشخصات زیر استفاده کنید. رمز عبور مشترک تمام حساب‌های آزمایشی: <code>PeerReview@2026!</code></p>
 
   <table>
@@ -513,7 +558,7 @@ const fullHtml = `<!DOCTYPE html>
 
   <!-- SECTION 4: STEP-BY-STEP PRESENTATION SCRIPT -->
   <div class="page-break"></div>
-  <h2 class="section-title"><span class="sec-num">۴</span> سناریوی ارائه گام‌به‌گام و توضیح آپشن‌ها</h2>
+  <h2 id="psec-4" class="section-title"><span class="sec-num">۴</span> سناریوی ارائه گام‌به‌گام و توضیح آپشن‌ها</h2>
   <p>این بخش دقیقاً به ترتیب چیده شده تا هنگام ارائه، هر مرحله را باز کنید و آپشن‌های مهم آن را به ترتیب توضیح دهید:</p>
 
   <div class="step-block">
@@ -654,7 +699,7 @@ const fullHtml = `<!DOCTYPE html>
   </div>
 
   <!-- SECTION 5: SECURITY & TECHNICAL SUMMARY -->
-  <h2 class="section-title"><span class="sec-num">۵</span> خلاصه ویژگی‌های امنیتی، فنی و پاسخ به سؤالات جلسه</h2>
+  <h2 id="psec-5" class="section-title"><span class="sec-num">۵</span> خلاصه ویژگی‌های امنیتی، فنی و پاسخ به سؤالات جلسه</h2>
 
   <div class="grid-2">
     <div class="card">
@@ -687,8 +732,47 @@ const fullHtml = `<!DOCTYPE html>
 </body>
 </html>`;
 
-fs.writeFileSync(HTML_PATH, fullHtml, 'utf8');
-console.log('Generated HTML:', HTML_PATH);
+function toPersianDigits(num) {
+  return String(num).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+}
+
+function extractAnchorPagesFromPdf(pdfBuffer) {
+  const str = pdfBuffer.toString('latin1');
+  const getObjBody = (objId) => {
+    const re = new RegExp(`(?:^|[\\r\\n])${objId}\\s+0\\s+obj\\b([\\s\\S]*?)\\bendobj\\b`);
+    const m = str.match(re);
+    return m ? m[1] : '';
+  };
+  const catalogMatch = str.match(/\/Type\s*\/Catalog[\s\S]*?(?:\/Pages\s+(\d+)\s+0\s+R[\s\S]*?\/Dests\s+(\d+)\s+0\s+R|\/Dests\s+(\d+)\s+0\s+R[\s\S]*?\/Pages\s+(\d+)\s+0\s+R)/);
+  const pagesRootId = catalogMatch ? (catalogMatch[1] || catalogMatch[4]) : null;
+  const destsObjId = catalogMatch ? (catalogMatch[2] || catalogMatch[3]) : null;
+  const pageObjToNumber = new Map();
+  let pageNum = 0;
+  const walkPages = (nodeId) => {
+    const body = getObjBody(nodeId);
+    if (!body) return;
+    if (/\/Type\s*\/Pages\b/.test(body)) {
+      const kidsMatch = body.match(/\/Kids\s*\[([^\]]+)\]/);
+      if (!kidsMatch) return;
+      for (const ref of kidsMatch[1].match(/(\d+)\s+0\s+R/g) || []) {
+        walkPages(ref.split(/\s+/)[0]);
+      }
+    } else if (/\/Type\s*\/Page\b/.test(body)) {
+      pageNum++;
+      pageObjToNumber.set(String(nodeId), pageNum);
+    }
+  };
+  if (pagesRootId) walkPages(pagesRootId);
+  const anchorToPage = new Map();
+  const destsSource = destsObjId ? getObjBody(destsObjId) : str;
+  const destRegex = /\/([a-zA-Z0-9_-]+)\s*\[\s*(\d+)\s+0\s+R/g;
+  let m;
+  while ((m = destRegex.exec(destsSource)) !== null) {
+    const resolved = pageObjToNumber.get(m[2]);
+    if (resolved) anchorToPage.set(m[1], resolved);
+  }
+  return anchorToPage;
+}
 
 const headerFooterFontCss = `
   <style>
@@ -711,21 +795,33 @@ const headerFooterFontCss = `
 `;
 
 (async () => {
+  const pdfOptions = {
+    format: 'A4',
+    printBackground: true,
+    displayHeaderFooter: true,
+    headerTemplate: `${headerFooterFontCss}<div class="hf-bar"><span dir="ltr">Davar Automation</span><span dir="rtl">سند ارائه گام‌به‌گام سامانه داور</span></div>`,
+    footerTemplate: `${headerFooterFontCss}<div class="hf-bar"><span dir="ltr">Designed by the Nestor Labs team.</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
+    margin: { top: '18mm', right: '14mm', bottom: '18mm', left: '14mm' },
+  };
   const browser = await chromium.launch({ headless: true, executablePath: CHROME_PATH });
   try {
     const page = await browser.newPage();
     await page.setContent(fullHtml, { waitUntil: 'networkidle' });
     await page.evaluate(() => document.fonts.ready);
-    await page.pdf({
-      path: PDF_PATH,
-      format: 'A4',
-      printBackground: true,
-      displayHeaderFooter: true,
-      headerTemplate: `${headerFooterFontCss}<div class="hf-bar"><span dir="ltr">Davar Automation</span><span dir="rtl">سند ارائه گام‌به‌گام سامانه داور</span></div>`,
-      footerTemplate: `${headerFooterFontCss}<div class="hf-bar"><span dir="ltr">Designed by the Nestor Labs team.</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
-      margin: { top: '18mm', right: '14mm', bottom: '18mm', left: '14mm' },
-    });
-    console.log('Generated PDF:', PDF_PATH, 'size:', fs.statSync(PDF_PATH).size, 'bytes');
+    const pass1Pdf = await page.pdf(pdfOptions);
+    const pageMap = extractAnchorPagesFromPdf(pass1Pdf);
+    let finalHtml = fullHtml;
+    for (const id of ['psec-1', 'psec-2', 'psec-3', 'psec-4', 'psec-5']) {
+      const pg = pageMap.get(id);
+      finalHtml = finalHtml.replace(`__PG_${id}__`, pg ? toPersianDigits(pg) : '—');
+    }
+    fs.writeFileSync(HTML_PATH, finalHtml, 'utf8');
+    console.log('Generated HTML:', HTML_PATH);
+
+    await page.setContent(finalHtml, { waitUntil: 'networkidle' });
+    await page.evaluate(() => document.fonts.ready);
+    await page.pdf({ ...pdfOptions, path: PDF_PATH });
+    console.log('Generated PDF:', PDF_PATH, 'size:', fs.statSync(PDF_PATH).size, 'bytes', 'TOC pages:', Object.fromEntries(pageMap));
   } finally {
     await browser.close();
   }
