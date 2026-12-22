@@ -56,6 +56,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const roles = user.userRoles.map((ur) => ({
       code: ur.role.code,
       tenantId: ur.tenantId,
+      permissions: ur.role.rolePermissions.map((rp) => rp.permission.code),
     }));
 
     const permSet = new Set<string>();

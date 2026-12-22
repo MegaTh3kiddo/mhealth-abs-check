@@ -27,6 +27,9 @@ async function bootstrap() {
   validateProductionEnv();
   const app = await NestFactory.create(AppModule);
 
+  const expressApp = app.getHttpAdapter().getInstance();
+  expressApp.set('trust proxy', 1);
+
   app.use(helmet());
   app.use(cookieParser(process.env.COOKIE_SECRET || 'dev_cookie_secret_only_non_prod'));
   app.enableCors({
@@ -56,8 +59,9 @@ async function bootstrap() {
 
   app.enableShutdownHooks();
   const port = Number(process.env.PORT || 4000);
-  await app.listen(port);
-  console.log(`Backend running on http://localhost:${port}/api/v1`);
+  const host = process.env.HOST || '127.0.0.1';
+  await app.listen(port, host);
+  console.log(`Backend running on http://${host}:${port}/api/v1`);
 }
 
 bootstrap();

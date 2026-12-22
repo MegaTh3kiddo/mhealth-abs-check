@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import * as QRCode from 'qrcode';
+import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { HtmlPdfService } from '../../common/pdf/html-pdf.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from '../../storage/storage.service';
@@ -111,9 +112,20 @@ export class CertificatesService {
     });
   }
 
-  async getSignedCertificatePdf(tenantId: string, id: string) {
+  async getSignedCertificatePdf(tenantId: string, id: string, user?: AuthUser) {
     const cert = await this.prisma.certificate.findFirst({ where: { id, tenantId } });
     if (!cert || !cert.storageKey) throw new NotFoundException('Certificate PDF not found');
+    if (user && !user.isSuperAdmin && cert.userId !== user.userId) {
+      const scopedPerms = new Set<string>();
+      for (const r of user.roles || []) {
+        if (r.tenantId === null || r.tenantId === tenantId) {
+          for (const p of r.permissions || []) scopedPerms.add(p);
+        }
+      }
+      if (!scopedPerms.has('article:decide') && !scopedPerms.has('article:view_all')) {
+        throw new ForbiddenException('You are not authorized to download this certificate');
+      }
+    }
     const url = await this.storage.getSignedDownloadUrl(cert.storageKey, 300);
     return { url, certificateNumber: cert.certificateNumber };
   }

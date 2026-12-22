@@ -10,7 +10,7 @@ import {
   InvitationStatus,
   ReviewMode,
 } from '@prisma/client';
-import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { AuthUser, hasTenantPermission } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { QueueService } from '../../queue/queue.service';
 import {
@@ -467,8 +467,7 @@ export class ReviewsService {
     if (!article) throw new NotFoundException('Article not found');
 
     const isEditorialOrAdmin =
-      user.isSuperAdmin ||
-      (user.permissions || []).includes('article:view_all') ||
+      hasTenantPermission(user, tenantId, 'article:view_all') ||
       article.assignedEditorId === user.userId;
     const isSubmitter = article.submitterId === user.userId;
 

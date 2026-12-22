@@ -128,7 +128,7 @@ export class ArticlesController {
 
   @Post(':id/files')
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 25 * 1024 * 1024 } }))
   uploadFile(
     @TenantId() tenantId: string,
     @Param('id') id: string,
@@ -170,6 +170,7 @@ export class ArticlesController {
   ) {
     const { stream, mimeType, originalName } = await this.articles.getFilePreviewStream(tenantId!, id, fileId, user);
     res.setHeader('Content-Type', mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(originalName)}"`);
     stream.pipe(res);
   }

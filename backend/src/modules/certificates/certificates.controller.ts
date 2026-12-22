@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsOptional, IsString } from 'class-validator';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { TenantId } from '../../common/decorators/tenant.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -73,7 +73,7 @@ export class CertificatesController {
   @Get(':id/download')
   @UseGuards(JwtAuthGuard, PermissionsGuard, TenantGuard)
   @ApiBearerAuth()
-  downloadCertificate(@TenantId() tenantId: string, @Param('id') id: string) {
-    return this.certificates.getSignedCertificatePdf(tenantId!, id);
+  downloadCertificate(@TenantId() tenantId: string, @Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.certificates.getSignedCertificatePdf(tenantId!, id, user);
   }
 }

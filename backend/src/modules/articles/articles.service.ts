@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ArticleStatus, FileKind, ReviewMode, ScanStatus } from '@prisma/client';
-import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { AuthUser, hasTenantPermission } from '../../common/decorators/current-user.decorator';
 import { sanitizeFilename, validateMagicBytes } from '../../common/utils/security.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from '../../storage/storage.service';
@@ -325,7 +325,10 @@ export class ArticlesService {
   ) {
     const page = Math.max(1, query.page || 1);
     const limit = Math.min(100, Math.max(1, query.limit || 20));
-    const canViewAll = user.isSuperAdmin || (user.permissions || []).includes('article:view_all');
+    const canViewAll = hasTenantPermission(user, tenantId, 'article:view_all');
+    const tenant = !canViewAll
+      ? await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { reviewMode: true } })
+      : null;
 
     const where: any = { tenantId };
     if (query.status) where.status = query.status;
@@ -391,8 +394,14 @@ export class ArticlesService {
       else if (asg || inv?.status === 'ACCEPTED') myReviewState = 'ACCEPTED_FOR_REVIEW';
       else if (inv?.status === 'DECLINED') myReviewState = 'DECLINED_FOR_REVIEW';
       else if (inv?.status === 'PENDING') myReviewState = 'INVITED_PENDING';
+      const isDoubleBlindReviewer =
+        !canViewAll &&
+        a.submitterId !== user.userId &&
+        a.assignedEditorId !== user.userId &&
+        tenant?.reviewMode === ReviewMode.DOUBLE_BLIND;
       return {
         ...a,
+        submitter: isDoubleBlindReviewer ? null : a.submitter,
         myReviewState,
         myDeclineNote: inv?.declineNote || null,
         reviewRounds: undefined,
@@ -428,8 +437,7 @@ export class ArticlesService {
     if (!article) throw new NotFoundException('Article not found');
 
     const isEditorialOrAdmin =
-      user.isSuperAdmin ||
-      (user.permissions || []).includes('article:view_all') ||
+      hasTenantPermission(user, tenantId, 'article:view_all') ||
       article.assignedEditorId === user.userId;
     const isSubmitter = article.submitterId === user.userId;
 
@@ -482,6 +490,9 @@ export class ArticlesService {
     file: Express.Multer.File,
     title?: string,
   ) {
+    if (!file || !file.buffer) {
+      throw new BadRequestException('File is required');
+    }
     const article = await this.prisma.article.findFirst({
       where: { id: articleId, tenantId },
       include: { versions: { orderBy: { versionNumber: 'desc' }, take: 1 } },
@@ -538,8 +549,7 @@ export class ArticlesService {
 
   private assertFileAccessAndClean(file: any, user: AuthUser, assignment: any) {
     const isEditorialOrAdmin =
-      user.isSuperAdmin ||
-      (user.permissions || []).includes('article:view_all') ||
+      hasTenantPermission(user, file.article.tenantId, 'article:view_all') ||
       file.article.assignedEditorId === user.userId;
     const isSubmitter = file.article.submitterId === user.userId;
 

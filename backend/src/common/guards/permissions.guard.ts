@@ -25,7 +25,23 @@ export class PermissionsGuard implements CanActivate {
       return true;
     }
 
-    const userPerms = new Set(user.permissions || []);
+    const reqTenantId = (request.tenantId ||
+      request.headers?.['x-tenant-id'] ||
+      request.params?.tenantId ||
+      request.query?.tenantId) as string | undefined;
+
+    let userPerms: Set<string>;
+    if (reqTenantId && Array.isArray(user.roles) && user.roles.some((r) => Array.isArray(r.permissions))) {
+      userPerms = new Set<string>();
+      for (const r of user.roles) {
+        if (r.tenantId === null || r.tenantId === reqTenantId) {
+          for (const p of r.permissions || []) userPerms.add(p);
+        }
+      }
+    } else {
+      userPerms = new Set(user.permissions || []);
+    }
+
     const hasAll = required.every((perm) => userPerms.has(perm));
     if (!hasAll) {
       throw new ForbiddenException(`Missing required permission: ${required.join(', ')}`);

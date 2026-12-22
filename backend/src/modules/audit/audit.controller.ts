@@ -2,6 +2,7 @@ import { Body, Controller, ForbiddenException, Get, Param, Post, Put, Query, Use
 import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsString } from 'class-validator';
+import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { TenantId } from '../../common/decorators/tenant.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -86,11 +87,27 @@ export class AiAssistantController {
 export class AuditController {
   constructor(private readonly prisma: PrismaService) {}
 
+  private resolveAuditTenantScope(actor: AuthUser, requestedTenantId?: string) {
+    if (actor.isSuperAdmin) {
+      return requestedTenantId ? { tenantId: requestedTenantId } : undefined;
+    }
+    const allowedTenants = Array.from(
+      new Set((actor.roles || []).map((r) => r.tenantId).filter((t): t is string => Boolean(t))),
+    );
+    if (requestedTenantId) {
+      if (!allowedTenants.includes(requestedTenantId)) {
+        throw new ForbiddenException('You do not have access to audit logs for this tenant');
+      }
+      return { tenantId: requestedTenantId };
+    }
+    return { tenantId: { in: allowedTenants } };
+  }
+
   @Get()
   @RequirePermissions('audit:read')
-  listLogs(@Query('tenantId') tenantId?: string, @Query('limit') limit?: string) {
+  listLogs(@CurrentUser() actor: AuthUser, @Query('tenantId') tenantId?: string, @Query('limit') limit?: string) {
     return this.prisma.auditLog.findMany({
-      where: tenantId ? { tenantId } : undefined,
+      where: this.resolveAuditTenantScope(actor, tenantId),
       include: { user: { select: { id: true, email: true, firstName: true, lastName: true } } },
       orderBy: { createdAt: 'desc' },
       take: Math.min(200, Number(limit || 50)),
@@ -99,9 +116,9 @@ export class AuditController {
 
   @Get('scan-logs')
   @RequirePermissions('audit:read')
-  listScanLogs(@Query('tenantId') tenantId?: string, @Query('limit') limit?: string) {
+  listScanLogs(@CurrentUser() actor: AuthUser, @Query('tenantId') tenantId?: string, @Query('limit') limit?: string) {
     return this.prisma.fileScanLog.findMany({
-      where: tenantId ? { tenantId } : undefined,
+      where: this.resolveAuditTenantScope(actor, tenantId),
       include: { file: { select: { id: true, originalName: true, scanStatus: true, articleId: true } } },
       orderBy: { createdAt: 'desc' },
       take: Math.min(200, Number(limit || 50)),

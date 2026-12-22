@@ -32,14 +32,18 @@ export class HealthController {
       this.clamav.checkHealth(),
     ]);
 
+    const isProd = process.env.NODE_ENV === 'production';
+    const sanitize = (svc: { ok: boolean; error?: string }) =>
+      isProd ? { ok: svc.ok } : svc;
+
     return {
       status: dbOk && redis.ok && minio.ok && clamav.ok ? 'healthy' : 'degraded',
       timestamp: new Date().toISOString(),
       services: {
-        postgres: { ok: dbOk, error: dbError },
-        redis,
-        minio,
-        clamav,
+        postgres: sanitize({ ok: dbOk, error: dbError }),
+        redis: sanitize(redis),
+        minio: sanitize(minio),
+        clamav: sanitize(clamav),
       },
     };
   }

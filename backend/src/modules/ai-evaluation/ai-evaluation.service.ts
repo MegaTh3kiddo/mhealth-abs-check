@@ -49,8 +49,38 @@ export class AiEvaluationService {
     };
   }
 
+  private validateAiEndpoint(endpoint: string): string {
+    let parsed: URL;
+    try {
+      parsed = new URL(endpoint.trim());
+    } catch {
+      throw new BadRequestException('Invalid AI endpoint URL');
+    }
+    const isProd = process.env.NODE_ENV === 'production';
+    if (isProd && parsed.protocol !== 'https:') {
+      throw new BadRequestException('AI endpoint must use HTTPS in production');
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new BadRequestException('AI endpoint must use HTTP or HTTPS');
+    }
+    const host = parsed.hostname.toLowerCase();
+    const blockedHosts = new Set(['localhost', '0.0.0.0', '::1', '[::1]', 'metadata.google.internal']);
+    const isPrivateIp =
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      /^fc00:|^fe80:/i.test(host);
+    if (blockedHosts.has(host) || isPrivateIp) {
+      throw new BadRequestException('AI endpoint cannot point to private or loopback addresses');
+    }
+    return parsed.toString();
+  }
+
   async upsertConfig(tenantId: string, dto: UpdateAiConfigDto) {
     const existing = await this.prisma.aiConfiguration.findUnique({ where: { tenantId } });
+    const safeEndpoint = dto.endpoint ? this.validateAiEndpoint(dto.endpoint) : existing?.endpoint;
     const encryptedApiKey = dto.apiKey?.trim()
       ? this.encryptSecret(dto.apiKey.trim())
       : existing?.encryptedApiKey || null;
@@ -58,7 +88,7 @@ export class AiEvaluationService {
     await this.prisma.aiConfiguration.upsert({
       where: { tenantId },
       update: {
-        endpoint: dto.endpoint ?? existing?.endpoint,
+        endpoint: safeEndpoint,
         model: dto.model ?? existing?.model,
         encryptedApiKey,
         temperature: dto.temperature ?? existing?.temperature,
@@ -68,7 +98,7 @@ export class AiEvaluationService {
       },
       create: {
         tenantId,
-        endpoint: dto.endpoint || 'https://api.gapgpt.ir/v1/chat/completions',
+        endpoint: safeEndpoint || 'https://api.gapgpt.ir/v1/chat/completions',
         model: dto.model || 'gapgpt-deepseek-v4.1-flash',
         encryptedApiKey,
         temperature: dto.temperature ?? 0.1,

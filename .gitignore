@@ -1,7 +1,11 @@
 .DS_Store
 Thumbs.db
+*:Zone.Identifier
 *.log
 .env
+.env.*
+!.env.example
+!.env.production.example
 node_modules/
 dist/
 .next/
