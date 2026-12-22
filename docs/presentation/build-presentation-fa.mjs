@@ -446,7 +446,7 @@ const fullHtml = `<!DOCTYPE html>
       <div class="credits-box">
         <div><strong>طراحی و پیاده‌سازی کامل توسط:</strong> تیم <strong>نستور لبز (Nestor Labs)</strong></div>
         <div><strong>اعضای تیم نستور لبز:</strong> مهندس امیرحسین عباسپور، مهندس کیاوش غفاری و دکتر محمد بهمنی</div>
-        <div><strong>با همکاری و حمایت:</strong> دکتر <strong>فهیمه بلورکش</strong> (طرح اولیه، ایده اولیه و چک‌لیست داوری) و دکتر محمدمهدی توکلیان</div>
+        <div><strong>با همکاری و حمایت:</strong> دکتر <strong>فهیمه بلورکش</strong> و دکتر محمدمهدی توکلیان</div>
         <div class="credits-ack">ویژه <strong>هفتمین کنگره ملی سلامت همراه (MHealth7)</strong> — <strong>مرکز تحقیقات سیاست‌گذاری سلامت</strong></div>
         <div class="credits-ack">با قدردانی ویژه از جناب <strong>دکتر بهنام هنرور</strong> بابت طرح نیاز، ارائه ایده و پیشنهاد اولیه شکل‌گیری سامانه و تدوین چارچوب، شیوه‌نامه و ریزمعیارهای امتیازدهی (بارم‌بندی و چک‌لیست داوری) مقالات.</div>
         <div style="margin-top:3px;"><strong>نشانی سامانه:</strong> <code>https://davar.nestorlabs.ir</code></div>

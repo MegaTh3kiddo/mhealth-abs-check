@@ -14,26 +14,26 @@ const CHROME_PATH = '/root/.cache/ms-playwright/chromium-1259/chrome-linux64/chr
 const FONT_REGULAR = '/root/mhealth-abs-check/backend/assets/fonts/Vazirmatn-Regular.ttf';
 const FONT_BOLD = '/root/mhealth-abs-check/backend/assets/fonts/Vazirmatn-Bold.ttf';
 
-// Subtle, crisp visual highlight callout boxes (percentages relative to 1440x900 screenshot)
+// Subtle, crisp visual highlight callout boxes (percentages aligned to actual screenshots)
 const ANNOTATIONS = {
   'images/03-ai-dashboard.png': [
-    { num: '۱', left: 26.5, top: 15.2, width: 15.5, height: 4.4, color: '#0d9488', label: 'تنظیمات AI و ورود اکسل' },
-    { num: '۲', left: 30.2, top: 27.6, width: 17.5, height: 4.5, color: '#ef4444', label: 'انتخاب نوع مطالعه و اجرای ارزیابی AI' },
-    { num: '۳', left: 57.5, top: 27.6, width: 14.8, height: 3.8, color: '#f59e0b', label: 'فیلتر در انتظار و انتخاب گروهی مقالات' },
+    { num: '۱', left: 22.8, top: 15.0, width: 18.4, height: 4.5, color: '#0d9488', label: 'تنظیمات AI و ورود اکسل' },
+    { num: '۲', left: 29.8, top: 28.0, width: 22.0, height: 4.5, color: '#ef4444', label: 'انتخاب نوع مطالعه و اجرای ارزیابی AI' },
+    { num: '۳', left: 55.8, top: 36.2, width: 18.7, height: 3.6, color: '#f59e0b', label: 'فیلتر در انتظار و انتخاب گروهی مقالات' },
   ],
   'images/04-ai-comparison.png': [
-    { num: '۱', left: 25.2, top: 8.6, width: 12.2, height: 4.5, color: '#0d9488', label: 'دکمه توزیع تصادفی داوران (کور بدون نمایش AI)' },
-    { num: '۲', left: 3.2, top: 38.6, width: 25.5, height: 4.4, color: '#ef4444', label: 'فیلتر سریع مقالات با اختلاف نمره بالا (۱۰٪ تا ۲۵٪+)' },
-    { num: '۳', left: 3.2, top: 53.5, width: 77.0, height: 34.0, color: '#3b82f6', label: 'نمودارهای تحلیلی پراکندگی و توزیع اختلاف نمره' },
+    { num: '۱', left: 28.0, top: 9.2, width: 11.2, height: 4.6, color: '#0d9488', label: 'دکمه توزیع تصادفی داوران (کور بدون نمایش AI)' },
+    { num: '۲', left: 3.5, top: 36.6, width: 26.5, height: 4.5, color: '#ef4444', label: 'فیلتر سریع مقالات با اختلاف نمره بالا (۱۰٪ تا ۲۵٪+)' },
+    { num: '۳', left: 3.5, top: 54.5, width: 74.3, height: 36.0, color: '#3b82f6', label: 'نمودارهای تحلیلی پراکندگی و توزیع اختلاف نمره' },
   ],
   'images/05-admin-forms-import.png': [
-    { num: '۱', left: 53.0, top: 37.5, width: 25.5, height: 11.5, color: '#0d9488', label: 'ویزارد ۱۰ مرحله‌ای ورود فایل اکسل (.xlsx)' },
+    { num: '۱', left: 8.5, top: 36.8, width: 69.8, height: 22.8, color: '#0d9488', label: 'ویزارد ۱۰ مرحله‌ای ورود فایل اکسل (.xlsx)' },
   ],
   'images/06-admin-automations-batch.png': [
-    { num: '۱', left: 17.5, top: 35.5, width: 61.0, height: 15.0, color: '#0d9488', label: 'مانیتور لحظه‌ای عملیات گروهی (AI، توزیع داور و تصمیم گروهی)' },
+    { num: '۱', left: 4.0, top: 35.0, width: 73.8, height: 16.5, color: '#0d9488', label: 'مانیتور لحظه‌ای عملیات گروهی (AI، توزیع داور و تصمیم گروهی)' },
   ],
   'images/09-decisions.png': [
-    { num: '۱', left: 17.5, top: 69.5, width: 61.5, height: 12.5, color: '#0d9488', label: 'جدول رتبه‌بندی علمی و انتخاب مقالات برای تصمیم گروهی یا ارسال به داور سوم' },
+    { num: '۱', left: 3.5, top: 78.5, width: 74.3, height: 19.5, color: '#0d9488', label: 'جدول رتبه‌بندی علمی و انتخاب مقالات برای تصمیم گروهی یا ارسال به داور سوم' },
   ],
 };
 
@@ -762,7 +762,7 @@ function buildFullHtml({ fontRegUri, fontBoldUri, davarLogoUri, nestorBannerUri,
       <div class="credits-box">
         <div><strong>طراحی و پیاده‌سازی کامل توسط:</strong> تیم <strong>نستور لبز (Nestor Labs)</strong></div>
         <div><strong>اعضای تیم نستور لبز:</strong> مهندس امیرحسین عباسپور، مهندس کیاوش غفاری و دکتر محمد بهمنی</div>
-        <div><strong>با همکاری و حمایت:</strong> دکتر <strong>فهیمه بلورکش</strong> (طرح اولیه، ایده اولیه و چک‌لیست داوری) و دکتر محمدمهدی توکلیان</div>
+        <div><strong>با همکاری و حمایت:</strong> دکتر <strong>فهیمه بلورکش</strong> و دکتر محمدمهدی توکلیان</div>
         <div class="credits-ack">ویژه <strong>هفتمین کنگره ملی سلامت همراه (MHealth7)</strong> — <strong>مرکز تحقیقات سیاست‌گذاری سلامت</strong></div>
         <div class="credits-ack">با قدردانی ویژه از جناب <strong>دکتر بهنام هنرور</strong> بابت طرح نیاز، ارائه ایده و پیشنهاد اولیه شکل‌گیری سامانه و تدوین چارچوب، شیوه‌نامه و ریزمعیارهای امتیازدهی (بارم‌بندی و چک‌لیست داوری) مقالات.</div>
         <div style="margin-top:4px;"><strong>نشانی سامانه:</strong> <code dir="ltr">https://davar.nestorlabs.ir</code></div>
