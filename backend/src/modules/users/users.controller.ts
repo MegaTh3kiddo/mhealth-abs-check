@@ -11,12 +11,15 @@ import { UsersService } from './users.service';
 
 class CreateUserDto {
   @IsEmail() email: string;
-  @IsString() @MinLength(8) password: string;
+  @IsOptional() @IsString() @MinLength(8) password?: string;
   @IsString() firstName: string;
   @IsString() lastName: string;
+  @IsOptional() @IsString() firstNameFa?: string;
+  @IsOptional() @IsString() lastNameFa?: string;
   @IsOptional() @IsString() university?: string;
   @IsOptional() @IsString() discipline?: string;
   @IsOptional() @IsString() roleCode?: string;
+  @IsOptional() @IsInt() @Min(1) maxConcurrent?: number;
   @IsOptional() @IsString() tenantId?: string;
 }
 

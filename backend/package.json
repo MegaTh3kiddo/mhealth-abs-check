@@ -11,6 +11,7 @@
     "prisma:migrate": "prisma migrate deploy",
     "prisma:seed": "ts-node prisma/seed.ts",
     "prod:init": "ts-node src/cli/init-prod.ts",
+    "import:mhealth": "ts-node src/cli/import-mhealth-bundle.ts",
     "test": "jest",
     "test:e2e": "jest --config ./test/jest-e2e.json --runInBand"
   },

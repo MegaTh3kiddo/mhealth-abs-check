@@ -2,9 +2,10 @@
 set -euo pipefail
 
 BACKUP_DIR="${BACKUP_DIR:-/root/mhealth-abs-check/backups}"
-PG_CONTAINER="${PG_CONTAINER:-peer_review_postgres}"
-PG_USER="${POSTGRES_USER:-peer_review}"
-PG_DB="${POSTGRES_DB:-peer_review_db}"
+PG_CONTAINER="${PG_CONTAINER:-peer_review_prod_postgres}"
+PG_USER="${POSTGRES_USER:-peer_review_prod}"
+PG_DB="${POSTGRES_DB:-peer_review_prod_db}"
+MINIO_VOLUME="${MINIO_VOLUME:-mhealth-abs-check_minio_prod_data}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-30}"
 PASSPHRASE="${BACKUP_PASSPHRASE:-}"
 
@@ -26,7 +27,7 @@ fi
 
 # MinIO volume snapshot archive
 MINIO_ARCHIVE="$BACKUP_DIR/minio_${STAMP}.tar.gz"
-docker run --rm -v mhealth-abs-check_minio_data:/data:ro -v "$BACKUP_DIR":/backup alpine:3.20 \
+docker run --rm -v "${MINIO_VOLUME}":/data:ro -v "$BACKUP_DIR":/backup alpine:3.20 \
   tar -czf "/backup/minio_${STAMP}.tar.gz" -C /data .
 echo "[Backup] Created MinIO archive: $MINIO_ARCHIVE"
 

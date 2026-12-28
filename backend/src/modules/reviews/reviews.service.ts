@@ -84,12 +84,29 @@ export class ReviewsService {
   async inviteReviewer(tenantId: string, articleId: string, dto: InviteReviewerDto, actorId: string) {
     const article = await this.prisma.article.findFirst({
       where: { id: articleId, tenantId },
-      include: { tenant: true },
+      include: { tenant: true, authors: { select: { email: true } } },
     });
     if (!article) throw new NotFoundException('Article not found');
 
     const reviewer = await this.prisma.user.findUnique({ where: { id: dto.reviewerId } });
     if (!reviewer) throw new NotFoundException('Reviewer not found');
+
+    // Strict Conflict-of-Interest / Self-review guard
+    const reviewerEmail = (reviewer.email || '').trim().toLowerCase();
+    const authorEmails = new Set(article.authors.map((a) => (a.email || '').trim().toLowerCase()).filter(Boolean));
+    if (article.submitterId === dto.reviewerId || (reviewerEmail && authorEmails.has(reviewerEmail))) {
+      throw new BadRequestException(
+        `تعارض منافع: داور (${reviewer.firstNameFa || reviewer.firstName} ${reviewer.lastNameFa || reviewer.lastName}) نویسنده یا ارسال‌کننده مقاله ${article.trackingCode} است و نمی‌تواند داور آن باشد / Conflict of interest: reviewer is an author or submitter of article ${article.trackingCode}`,
+      );
+    }
+    const declaredCoi = await this.prisma.conflictOfInterest.findUnique({
+      where: { articleId_userId: { articleId, userId: dto.reviewerId } },
+    });
+    if (declaredCoi?.declared) {
+      throw new BadRequestException(
+        `تعارض منافع ثبت‌شده: داور برای مقاله ${article.trackingCode} تعارض منافع اعلام کرده است / Declared conflict of interest for article ${article.trackingCode}`,
+      );
+    }
 
     const roundNumber = Math.max(1, article.currentRoundNumber || 1);
     const round = await this.prisma.reviewRound.upsert({
@@ -781,21 +798,21 @@ export class ReviewsService {
   }
 
   async bulkInviteReviewers(tenantId: string, actorId: string, dto: BulkInviteReviewersDto) {
-    const invited: Array<{ articleId: string; reviewerId: string; status: string }> = [];
+    const invited: Array<{ articleId: string; reviewerId: string; status: string; reason?: string }> = [];
     for (const articleId of dto.articleIds) {
       for (const reviewerId of dto.reviewerIds) {
-        const coi = await this.prisma.conflictOfInterest.findUnique({
-          where: { articleId_userId: { articleId, userId: reviewerId } },
-        });
-        if (coi?.declared) {
-          invited.push({ articleId, reviewerId, status: 'skipped_coi' });
-          continue;
+        try {
+          await this.inviteReviewer(tenantId, articleId, { reviewerId, dueDate: dto.dueDate }, actorId);
+          invited.push({ articleId, reviewerId, status: 'invited' });
+        } catch (err: any) {
+          const msg = String(err?.message || 'Failed');
+          const isCoi = msg.includes('تعارض منافع') || msg.toLowerCase().includes('conflict of interest');
+          invited.push({ articleId, reviewerId, status: isCoi ? 'skipped_coi' : 'failed', reason: msg });
         }
-        await this.inviteReviewer(tenantId, articleId, { reviewerId, dueDate: dto.dueDate }, actorId);
-        invited.push({ articleId, reviewerId, status: 'invited' });
       }
     }
     const succeededCount = invited.filter((x) => x.status === 'invited').length;
+    const skippedCoiCount = invited.filter((x) => x.status === 'skipped_coi').length;
     await this.prisma.batchJob.create({
       data: {
         tenantId,
@@ -811,7 +828,7 @@ export class ReviewsService {
         finishedAt: new Date(),
       },
     });
-    return { total: invited.length, items: invited };
+    return { total: invited.length, invitedCount: succeededCount, skippedCoiCount, items: invited };
   }
 
   async autoAssignRandomReviewers(
@@ -846,6 +863,10 @@ export class ReviewsService {
               where: { isReplaced: false },
               select: { reviewerId: true },
             },
+            invitations: {
+              where: { status: { in: [InvitationStatus.PENDING, InvitationStatus.ACCEPTED] } },
+              select: { reviewerId: true },
+            },
           },
         },
         conflicts: {
@@ -867,6 +888,7 @@ export class ReviewsService {
         _count: {
           select: {
             reviewAssignments: { where: { completedAt: null, isReplaced: false } },
+            reviewerInvitations: { where: { status: InvitationStatus.PENDING } },
           },
         },
       },
@@ -875,7 +897,7 @@ export class ReviewsService {
 
     const loadMap = new Map<string, number>();
     const reviewerMap = new Map(reviewers.map((r) => [r.id, r]));
-    for (const r of reviewers) loadMap.set(r.id, r._count.reviewAssignments);
+    for (const r of reviewers) loadMap.set(r.id, r._count.reviewAssignments + r._count.reviewerInvitations);
 
     // Fisher-Yates shuffle articles so distribution order is randomized
     const shuffledArticles = [...articles];
@@ -895,7 +917,10 @@ export class ReviewsService {
     }> = [];
 
     for (const art of shuffledArticles) {
-      const existingReviewerIds = new Set((art.reviewRounds[0]?.assignments || []).map((a) => a.reviewerId));
+      const existingReviewerIds = new Set([
+        ...(art.reviewRounds[0]?.assignments || []).map((a) => a.reviewerId),
+        ...(art.reviewRounds[0]?.invitations || []).map((i) => i.reviewerId),
+      ]);
       if (onlyUnassigned && existingReviewerIds.size >= perArticle) continue;
 
       const needed = Math.max(0, perArticle - existingReviewerIds.size);
@@ -1167,14 +1192,24 @@ export class ReviewsService {
           id: true,
           trackingCode: true,
           title: true,
+          titleFa: true,
+          articleType: true,
           status: true,
+          submitterId: true,
+          authors: {
+            orderBy: { order: 'asc' },
+            select: { order: true, firstName: true, lastName: true, email: true, isCorresponding: true },
+          },
           reviewRounds: {
             orderBy: { roundNumber: 'desc' },
             take: 1,
             include: {
               assignments: {
                 where: { isReplaced: false },
-                include: { reviewer: { select: { id: true, firstName: true, lastName: true } }, review: true },
+                include: {
+                  reviewer: { select: { id: true, firstName: true, lastName: true, firstNameFa: true, lastNameFa: true } },
+                  review: true,
+                },
               },
             },
           },
@@ -1190,6 +1225,8 @@ export class ReviewsService {
           id: true,
           firstName: true,
           lastName: true,
+          firstNameFa: true,
+          lastNameFa: true,
           email: true,
           discipline: true,
           researchFields: true,

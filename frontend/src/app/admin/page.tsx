@@ -142,7 +142,7 @@ function AdminPageContent() {
         setPermissions(p);
       }
       if (hasPermission('users:manage')) {
-        const u = await apiFetch<any>('/users?limit=50');
+        const u = await apiFetch<any>('/users?limit=1000');
         setUsers(u.items || []);
       }
       if (activeTenantId) {
@@ -275,8 +275,21 @@ function AdminPageContent() {
                   size="sm"
                   onClick={async () => {
                     try {
-                      await apiFetch('/users', { method: 'POST', body: JSON.stringify({ ...newUser, tenantId: activeTenantId }) });
-                      notify(fa ? `حساب کاربری ${newUser.email} ایجاد شد` : `Created account ${newUser.email}`);
+                      const payload: any = { ...newUser, tenantId: activeTenantId };
+                      if (!payload.password?.trim()) delete payload.password;
+                      const created = await apiFetch<any>('/users', { method: 'POST', body: JSON.stringify(payload) });
+                      if (created?.generatedPassword) {
+                        if (navigator?.clipboard?.writeText) {
+                          navigator.clipboard.writeText(created.generatedPassword).catch(() => {});
+                        }
+                        notify(
+                          fa
+                            ? `حساب ${newUser.email} ایجاد شد — رمز تصادفی (کپی شد): ${created.generatedPassword}`
+                            : `Created ${newUser.email} — Generated password (copied): ${created.generatedPassword}`,
+                        );
+                      } else {
+                        notify(fa ? `حساب کاربری ${newUser.email} ایجاد شد` : `Created account ${newUser.email}`);
+                      }
                       setNewUser({ email: '', password: '', firstName: '', lastName: '', university: '', discipline: '', roleCode: 'REVIEWER' });
                       setCreateUserOpen(false);
                       await loadAll();
@@ -295,8 +308,14 @@ function AdminPageContent() {
               <FormField label={fa ? 'ایمیل' : 'Email'} required>
                 <Input dir="ltr" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} />
               </FormField>
-              <FormField label={fa ? 'رمز عبور (حداقل ۸ کاراکتر)' : 'Password (min 8)'} required>
-                <Input dir="ltr" type="password" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} />
+              <FormField label={fa ? 'رمز عبور (اختیاری — خالی = تولید تصادفی)' : 'Password (optional — blank = auto-generate)'}>
+                <Input
+                  dir="ltr"
+                  type="text"
+                  placeholder={fa ? 'خالی بگذارید برای رمز رندوم' : 'Leave blank for random password'}
+                  value={newUser.password}
+                  onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                />
               </FormField>
               <FormField label={fa ? 'نام' : 'First Name'} required>
                 <Input value={newUser.firstName} onChange={(e) => setNewUser({ ...newUser, firstName: e.target.value })} />

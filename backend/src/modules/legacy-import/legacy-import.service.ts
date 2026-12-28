@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { ArticleStatus, QuestionType } from '@prisma/client';
+import * as crypto from 'crypto';
 import * as ExcelJS from 'exceljs';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -142,15 +143,20 @@ export class LegacyImportService {
 
     const headers: string[] = [];
     sheet.getRow(1).eachCell((cell, colNumber) => {
-      headers[colNumber] = String(cell.value || '').trim().replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+      headers[colNumber] = this.normalizeHeader(this.extractCellText(cell.value));
     });
 
-    const findCol = (aliases: string[]) =>
-      headers.findIndex((h) => h && aliases.some((a) => h.includes(a)));
+    const findCol = (aliases: string[], exclude: string[] = []) => {
+      const exact = headers.findIndex((h) => h && aliases.some((a) => h === a));
+      if (exact > 0) return exact;
+      return headers.findIndex(
+        (h) => h && !exclude.some((ex) => h.includes(ex)) && aliases.some((a) => h.includes(a)),
+      );
+    };
 
     const colCode = findCol(['کد مقاله']);
-    const colTitleFa = findCol(['عنوان']);
-    const colTitleEn = findCol(['عنوان لاتین']);
+    const colTitleFa = findCol(['عنوان'], ['لاتین', 'english']);
+    const colTitleEn = findCol(['عنوان لاتین', 'english title']);
     const colType = findCol(['نوع مطالعه']);
     const colTopic = findCol(['موضوع مقاله', 'محور']);
     const colKeywords = findCol(['کلمات کلیدی']);
@@ -164,7 +170,7 @@ export class LegacyImportService {
 
     for (let r = 2; r <= sheet.rowCount; r++) {
       const row = sheet.getRow(r);
-      const getVal = (idx: number) => (idx > 0 ? String(row.getCell(idx).value || '').trim() : '');
+      const getVal = (idx: number) => (idx > 0 ? this.extractCellText(row.getCell(idx).value) : '');
       const trackingCode = getVal(colCode);
       const titleFa = getVal(colTitleFa);
       const titleEn = getVal(colTitleEn);
@@ -180,7 +186,7 @@ export class LegacyImportService {
       const topicText = getVal(colTopic).replace(/,+$/, '').trim();
       let categoryId: string | null = null;
       if (topicText) {
-        const slug = `cat-${Buffer.from(topicText).toString('hex').slice(0, 16)}`;
+        const slug = this.buildCategorySlug(topicText);
         const cat = await this.prisma.category.upsert({
           where: { tenantId_slug: { tenantId, slug } },
           update: {},
@@ -189,25 +195,22 @@ export class LegacyImportService {
         categoryId = cat.id;
       }
 
-      const kwList = getVal(colKeywords)
-        .replace(/^Keywords:\s*/i, '')
-        .split(/[,،;؛]+/)
-        .map((k) => k.trim())
-        .filter(Boolean);
-
-      const keywordConnect = await Promise.all(
-        kwList.map(async (term) => {
-          const kw = await this.prisma.keyword.upsert({
-            where: { term },
-            update: {},
-            create: { term },
-          });
-          return { keywordId: kw.id };
-        }),
+      const kwList = this.dedupePreserveOrder(
+        this.splitList(getVal(colKeywords).replace(/^Keywords:\s*/i, '')),
       );
 
-      const authorNames = getVal(colAuthors).split(',').map((s) => s.trim()).filter(Boolean);
-      const authorEmails = getVal(colAuthorEmails).split(',').map((s) => s.trim()).filter(Boolean);
+      const keywordConnect: Array<{ keywordId: string }> = [];
+      for (const term of kwList) {
+        const kw = await this.prisma.keyword.upsert({
+          where: { term },
+          update: {},
+          create: { term },
+        });
+        keywordConnect.push({ keywordId: kw.id });
+      }
+
+      const authorNames = this.splitList(getVal(colAuthors));
+      const authorEmails = this.splitList(getVal(colAuthorEmails));
       const corrEmail = getVal(colEmail);
       const corrName = getVal(colCorresponding);
 
@@ -266,7 +269,53 @@ export class LegacyImportService {
   }
 
   private normalizeHeader(val: unknown): string {
-    return String(val || '').trim().replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+    return this.extractCellText(val).replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+  }
+
+  private extractCellText(value: unknown): string {
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      return String(value).trim();
+    }
+    if (value instanceof Date) return value.toISOString();
+    if (typeof value === 'object') {
+      const obj = value as Record<string, unknown>;
+      if (Array.isArray(obj.richText)) {
+        return obj.richText.map((part: any) => String(part?.text || '')).join('').trim();
+      }
+      if ('text' in obj && obj.text !== undefined) {
+        return this.extractCellText(obj.text);
+      }
+      if ('result' in obj && obj.result !== undefined) {
+        return this.extractCellText(obj.result);
+      }
+    }
+    return String(value).trim();
+  }
+
+  private buildCategorySlug(topicText: string): string {
+    const normalized = topicText.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/,+$/, '').trim().toLowerCase();
+    return `cat-${crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 16)}`;
+  }
+
+  private splitList(value: string): string[] {
+    return value
+      .split(/[,،;؛]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  private dedupePreserveOrder(items: string[]): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of items) {
+      const key = item.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(item);
+      }
+    }
+    return out;
   }
 
   async inspectExcelBuffer(fileName: string, buffer: Buffer) {
@@ -297,13 +346,22 @@ export class LegacyImportService {
       for (let r = headerRowIndex + 1; r <= Math.min(ws.rowCount, headerRowIndex + 5); r++) {
         const obj: Record<string, string> = {};
         for (const h of headers) {
-          obj[h.name] = String(ws.getRow(r).getCell(h.colIndex).value || '').trim();
+          obj[h.name] = this.extractCellText(ws.getRow(r).getCell(h.colIndex).value);
         }
         sampleRows.push(obj);
       }
 
-      const matchCol = (aliases: string[]) =>
-        headers.find((h) => aliases.some((a) => h.name.toLowerCase().includes(a.toLowerCase())))?.colIndex || 0;
+      const matchCol = (aliases: string[], exclude: string[] = []) => {
+        const exact = headers.find((h) => aliases.some((a) => h.name.toLowerCase() === a.toLowerCase()));
+        if (exact) return exact.colIndex;
+        return (
+          headers.find(
+            (h) =>
+              !exclude.some((ex) => h.name.toLowerCase().includes(ex.toLowerCase())) &&
+              aliases.some((a) => h.name.toLowerCase().includes(a.toLowerCase())),
+          )?.colIndex || 0
+        );
+      };
 
       return {
         index: idx,
@@ -313,9 +371,9 @@ export class LegacyImportService {
         headers,
         sampleRows,
         suggestedMapping: {
-          trackingCode: matchCol(['کد مقاله', 'tracking', 'code']),
-          titleFa: matchCol(['عنوان', 'title_fa']),
-          titleEn: matchCol(['عنوان لاتین', 'title', 'english title']),
+          trackingCode: matchCol(['کد مقاله', 'tracking', 'code'], ['همایش']),
+          titleFa: matchCol(['عنوان', 'title_fa'], ['لاتین', 'english']),
+          titleEn: matchCol(['عنوان لاتین', 'english title', 'title'], []),
           articleType: matchCol(['نوع مطالعه', 'article type', 'study type']),
           topic: matchCol(['موضوع مقاله', 'محور', 'category', 'track']),
           keywords: matchCol(['کلمات کلیدی', 'keywords']),
@@ -323,7 +381,7 @@ export class LegacyImportService {
           authors: matchCol(['نویسندگان', 'authors']),
           authorEmails: matchCol(['ایمیل نویسندگان', 'author emails']),
           correspondingAuthor: matchCol(['نویسنده مقاله', 'نویسنده مسئول', 'corresponding']),
-          correspondingEmail: matchCol(['پست الکترونیک', 'ایمیل', 'email']),
+          correspondingEmail: matchCol(['پست الکترونیک', 'ایمیل', 'email'], ['نویسندگان']),
         },
       };
     });
@@ -359,7 +417,7 @@ export class LegacyImportService {
       const row = sheet.getRow(r);
       const getVal = (field: string) => {
         const colIdx = Number(map[field] || 0);
-        return colIdx > 0 ? String(row.getCell(colIdx).value || '').trim() : '';
+        return colIdx > 0 ? this.extractCellText(row.getCell(colIdx).value) : '';
       };
 
       const trackingCode = getVal('trackingCode');
@@ -436,7 +494,7 @@ export class LegacyImportService {
       const topicText = getVal('topic').replace(/,+$/, '').trim();
       let categoryId: string | null = null;
       if (topicText) {
-        const slug = `cat-${Buffer.from(topicText).toString('hex').slice(0, 16)}`;
+        const slug = this.buildCategorySlug(topicText);
         const cat = await this.prisma.category.upsert({
           where: { tenantId_slug: { tenantId, slug } },
           update: {},
@@ -445,21 +503,18 @@ export class LegacyImportService {
         categoryId = cat.id;
       }
 
-      const kwList = getVal('keywords')
-        .replace(/^Keywords:\s*/i, '')
-        .split(/[,،;؛]+/)
-        .map((k) => k.trim())
-        .filter(Boolean);
-
-      const keywordConnect = await Promise.all(
-        kwList.map(async (term) => {
-          const kw = await this.prisma.keyword.upsert({ where: { term }, update: {}, create: { term } });
-          return { keywordId: kw.id };
-        }),
+      const kwList = this.dedupePreserveOrder(
+        this.splitList(getVal('keywords').replace(/^Keywords:\s*/i, '')),
       );
 
-      const authorNames = getVal('authors').split(',').map((s) => s.trim()).filter(Boolean);
-      const authorEmails = getVal('authorEmails').split(',').map((s) => s.trim()).filter(Boolean);
+      const keywordConnect: Array<{ keywordId: string }> = [];
+      for (const term of kwList) {
+        const kw = await this.prisma.keyword.upsert({ where: { term }, update: {}, create: { term } });
+        keywordConnect.push({ keywordId: kw.id });
+      }
+
+      const authorNames = this.splitList(getVal('authors'));
+      const authorEmails = this.splitList(getVal('authorEmails'));
       const corrEmail = getVal('correspondingEmail');
       const corrName = getVal('correspondingAuthor');
 

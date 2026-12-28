@@ -362,6 +362,10 @@ export class ArticlesService {
         take: limit,
         include: {
           category: true,
+          authors: {
+            orderBy: { order: 'asc' },
+            select: { order: true, firstName: true, lastName: true, email: true, isCorresponding: true },
+          },
           keywords: { include: { keyword: { select: { term: true } } } },
           submitter: { select: { id: true, firstName: true, lastName: true, email: true } },
           assignedEditor: { select: { id: true, firstName: true, lastName: true } },
@@ -402,6 +406,7 @@ export class ArticlesService {
       return {
         ...a,
         submitter: isDoubleBlindReviewer ? null : a.submitter,
+        authors: isDoubleBlindReviewer ? [] : a.authors,
         myReviewState,
         myDeclineNote: inv?.declineNote || null,
         reviewRounds: undefined,

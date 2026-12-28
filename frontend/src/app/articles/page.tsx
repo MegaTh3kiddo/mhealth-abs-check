@@ -192,6 +192,26 @@ function ArticlesListContent() {
         </Link>
       ),
     },
+    ...(!isReviewerOnly
+      ? [
+          {
+            key: 'authors',
+            header: fa ? 'نویسندگان' : 'Authors',
+            sortable: false,
+            render: (a: any) => {
+              const names = (a.authors || [])
+                .map((au: any) => `${au.firstName || ''} ${au.lastName || ''}`.replace(/\s+-\s*$/, '').trim())
+                .filter(Boolean);
+              const text = names.length ? names.join(fa ? '، ' : ', ') : '—';
+              return (
+                <div dir="auto" title={text} className="max-w-xs text-xs leading-5 text-muted-foreground">
+                  {text}
+                </div>
+              );
+            },
+          } as DataColumn<any>,
+        ]
+      : []),
     {
       key: 'articleType',
       header: t.common.studyType,

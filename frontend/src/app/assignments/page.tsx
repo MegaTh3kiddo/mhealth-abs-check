@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, UserPlus } from 'lucide-react';
 import { labelStatus } from '@/i18n/dictionaries';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -17,8 +17,10 @@ import {
   EmptyState,
   ErrorState,
   FloatingActionBar,
+  FormField,
   Input,
   LoadingState,
+  Modal,
   PageContainer,
   PageHeader,
   SearchInput,
@@ -36,8 +38,20 @@ export default function AssignmentsPage() {
   const [selectedArticles, setSelectedArticles] = useState<string[]>([]);
   const [selectedReviewers, setSelectedReviewers] = useState<string[]>([]);
   const [articleSearch, setArticleSearch] = useState('');
+  const [studyTypeFilter, setStudyTypeFilter] = useState('');
   const [reviewerSearch, setReviewerSearch] = useState('');
   const [dueDate, setDueDate] = useState(() => new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10));
+  const [reviewersPerArticle, setReviewersPerArticle] = useState(2);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [creatingReviewer, setCreatingReviewer] = useState(false);
+  const [quickCreds, setQuickCreds] = useState<{ email: string; password: string } | null>(null);
+  const [quickReviewer, setQuickReviewer] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    discipline: '',
+    password: '',
+  });
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
 
@@ -69,16 +83,28 @@ export default function AssignmentsPage() {
     setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
   };
 
+  const studyTypes = useMemo(() => {
+    const set = new Set<string>();
+    for (const a of matrix.articles) {
+      if (a.articleType) set.add(a.articleType);
+    }
+    return Array.from(set).sort();
+  }, [matrix.articles]);
+
   const filteredArticles = useMemo(() => {
     const q = articleSearch.trim().toLowerCase();
-    if (!q) return matrix.articles;
-    return matrix.articles.filter(
-      (a) =>
+    return matrix.articles.filter((a) => {
+      if (studyTypeFilter && a.articleType !== studyTypeFilter) return false;
+      if (!q) return true;
+      const authorStr = (a.authors || []).map((au: any) => `${au.firstName} ${au.lastName} ${au.email}`).join(' ').toLowerCase();
+      return (
         (a.trackingCode || '').toLowerCase().includes(q) ||
         (a.titleFa || '').toLowerCase().includes(q) ||
-        (a.title || '').toLowerCase().includes(q),
-    );
-  }, [matrix.articles, articleSearch]);
+        (a.title || '').toLowerCase().includes(q) ||
+        authorStr.includes(q)
+      );
+    });
+  }, [matrix.articles, articleSearch, studyTypeFilter]);
 
   const filteredReviewers = useMemo(() => {
     const q = reviewerSearch.trim().toLowerCase();
@@ -87,10 +113,24 @@ export default function AssignmentsPage() {
       (r) =>
         (r.firstName || '').toLowerCase().includes(q) ||
         (r.lastName || '').toLowerCase().includes(q) ||
+        (r.firstNameFa || '').toLowerCase().includes(q) ||
+        (r.lastNameFa || '').toLowerCase().includes(q) ||
         (r.email || '').toLowerCase().includes(q) ||
         (r.discipline || '').toLowerCase().includes(q),
     );
   }, [matrix.reviewers, reviewerSearch]);
+
+  const allFilteredArticlesSelected =
+    filteredArticles.length > 0 && filteredArticles.every((a) => selectedArticles.includes(a.id));
+
+  const toggleAllFilteredArticles = () => {
+    if (allFilteredArticlesSelected) {
+      const ids = new Set(filteredArticles.map((a) => a.id));
+      setSelectedArticles(selectedArticles.filter((id) => !ids.has(id)));
+    } else {
+      setSelectedArticles(Array.from(new Set([...selectedArticles, ...filteredArticles.map((a) => a.id)])));
+    }
+  };
 
   const handleBulkAssign = async () => {
     try {
@@ -102,17 +142,104 @@ export default function AssignmentsPage() {
           dueDate: new Date(dueDate).toISOString(),
         }),
       });
+      const invitedCount = res.invitedCount ?? res.total ?? 0;
+      const skippedCoi = res.skippedCoiCount ?? 0;
       toast({
-        tone: 'success',
+        tone: skippedCoi > 0 && invitedCount === 0 ? 'error' : 'success',
         title: fa
-          ? `${res.total} تخصیص داور ثبت و دعوت‌نامه ارسال شد`
-          : `Processed ${res.total} reviewer assignments`,
+          ? `${invitedCount} تخصیص ثبت شد${skippedCoi > 0 ? ` — ${skippedCoi} مورد به دلیل تعارض منافع (نویسنده/ارسال‌کننده) رد شد` : ''}`
+          : `Assigned ${invitedCount}${skippedCoi > 0 ? ` (${skippedCoi} skipped due to COI)` : ''}`,
       });
       setSelectedArticles([]);
       setSelectedReviewers([]);
       await load();
     } catch (e: any) {
       toast({ tone: 'error', title: e.message || 'Bulk assignment failed' });
+    }
+  };
+
+  const handleAutoRandomAssign = async () => {
+    try {
+      const res = await apiFetch<any>('/reviews/assignments/auto-random', {
+        method: 'POST',
+        body: JSON.stringify({
+          articleIds: selectedArticles,
+          reviewerIds: selectedReviewers,
+          reviewersPerArticle,
+          onlyUnassigned: true,
+          dueDate: new Date(dueDate).toISOString(),
+        }),
+      });
+      toast({
+        tone: res.failedCount > 0 && res.assignedCount === 0 ? 'error' : 'success',
+        title: fa
+          ? `توزیع تصادفی انجام شد: ${res.assignedCount} تخصیص بدون تعارض منافع${res.failedCount > 0 ? ` (${res.failedCount} مورد ناموفق/تعارض منافع)` : ''}`
+          : `Randomly assigned ${res.assignedCount} (${res.failedCount} failed/COI)`,
+      });
+      setSelectedArticles([]);
+      setSelectedReviewers([]);
+      await load();
+    } catch (e: any) {
+      toast({ tone: 'error', title: e.message || 'Random assignment failed' });
+    }
+  };
+
+  const handleQuickAddReviewer = async () => {
+    if (!quickReviewer.firstName.trim() || !quickReviewer.lastName.trim() || !quickReviewer.email.trim()) {
+      toast({
+        tone: 'error',
+        title: fa ? 'نام، نام خانوادگی و ایمیل الزامی است' : 'First name, last name, and email are required',
+      });
+      return;
+    }
+    setCreatingReviewer(true);
+    try {
+      const payload: any = {
+        firstName: quickReviewer.firstName.trim(),
+        lastName: quickReviewer.lastName.trim(),
+        firstNameFa: quickReviewer.firstName.trim(),
+        lastNameFa: quickReviewer.lastName.trim(),
+        email: quickReviewer.email.trim().toLowerCase(),
+        discipline: quickReviewer.discipline.trim() || undefined,
+        roleCode: 'REVIEWER',
+        maxConcurrent: 15,
+        tenantId: activeTenantId,
+      };
+      if (quickReviewer.password.trim()) {
+        payload.password = quickReviewer.password.trim();
+      }
+      const created = await apiFetch<any>('/users', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (created?.generatedPassword) {
+        if (navigator?.clipboard?.writeText) {
+          navigator.clipboard.writeText(created.generatedPassword).catch(() => {});
+        }
+        setQuickCreds({ email: created.email, password: created.generatedPassword });
+        toast({
+          tone: 'success',
+          title: fa
+            ? `داور «${created.firstName} ${created.lastName}» اضافه شد — رمز تصادفی کپی شد`
+            : `Reviewer ${created.email} added — random password copied`,
+        });
+      } else {
+        setQuickAddOpen(false);
+        setQuickCreds(null);
+        toast({
+          tone: 'success',
+          title: fa ? `داور «${created.firstName} ${created.lastName}» اضافه شد` : `Reviewer ${created.email} added`,
+        });
+      }
+      setQuickReviewer({ firstName: '', lastName: '', email: '', discipline: '', password: '' });
+      await load();
+      if (created?.id) {
+        setSelectedReviewers((prev) => (prev.includes(created.id) ? prev : [...prev, created.id]));
+      }
+    } catch (e: any) {
+      toast({ tone: 'error', title: e.message || 'Failed to add reviewer' });
+    } finally {
+      setCreatingReviewer(false);
     }
   };
 
@@ -135,6 +262,21 @@ export default function AssignmentsPage() {
             {fa && dueDate && (
               <Badge tone="info" className="text-[11px]">{formatDateOnly(dueDate, 'fa')}</Badge>
             )}
+            <select
+              value={reviewersPerArticle}
+              onChange={(e) => setReviewersPerArticle(Number(e.target.value))}
+              className="h-control-sm rounded-md border border-border bg-surface px-2 text-xs text-foreground"
+              title={fa ? 'تعداد داور به ازای هر مقاله در توزیع تصادفی' : 'Reviewers per article for random split'}
+            >
+              <option value={1}>{fa ? '۱ داور / مقاله' : '1 rev / article'}</option>
+              <option value={2}>{fa ? '۲ داور / مقاله' : '2 rev / article'}</option>
+              <option value={3}>{fa ? '۳ داور / مقاله' : '3 rev / article'}</option>
+            </select>
+            <Button size="sm" variant="outline" disabled={!selectedArticles.length || !selectedReviewers.length} onClick={() => void handleAutoRandomAssign()}>
+              {fa
+                ? `توزیع تصادفی (${selectedArticles.length} مقاله × ${reviewersPerArticle} داور)`
+                : `Random Split (${selectedArticles.length} × ${reviewersPerArticle})`}
+            </Button>
             <Button size="sm" disabled={!selectedArticles.length || !selectedReviewers.length} onClick={() => void handleBulkAssign()}>
               {fa
                 ? `تخصیص (${selectedArticles.length} مقاله × ${selectedReviewers.length} داور)`
@@ -147,15 +289,38 @@ export default function AssignmentsPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Articles */}
         <Card className="lg:col-span-7">
-          <CardHeader>
-            <CardTitle>{fa ? `فهرست مقالات (${filteredArticles.length})` : `Manuscripts (${filteredArticles.length})`}</CardTitle>
-            <SearchInput
-              className="w-full sm:w-64"
-              value={articleSearch}
-              onChange={(e) => setArticleSearch(e.target.value)}
-              onClear={() => setArticleSearch('')}
-              placeholder={fa ? 'جستجو کد یا عنوان...' : 'Search code or title...'}
-            />
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2">
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={allFilteredArticlesSelected}
+                  onChange={toggleAllFilteredArticles}
+                />
+                <CardTitle>{fa ? `فهرست مقالات (${filteredArticles.length})` : `Manuscripts (${filteredArticles.length})`}</CardTitle>
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={studyTypeFilter}
+                onChange={(e) => setStudyTypeFilter(e.target.value)}
+                className="h-control-sm rounded-md border border-border bg-surface px-2.5 text-xs text-foreground"
+              >
+                <option value="">{fa ? 'همه انواع مطالعه' : 'All study types'}</option>
+                {studyTypes.map((st) => (
+                  <option key={st} value={st}>
+                    {fa ? st.split('(')[0].trim() : st}
+                  </option>
+                ))}
+              </select>
+              <SearchInput
+                className="w-full sm:w-56"
+                value={articleSearch}
+                onChange={(e) => setArticleSearch(e.target.value)}
+                onClear={() => setArticleSearch('')}
+                placeholder={fa ? 'جستجو کد، عنوان یا نویسنده...' : 'Search code, title, author...'}
+              />
+            </div>
           </CardHeader>
           <CardContent className="divide-y divide-border/70 p-0">
             {filteredArticles.map((a) => {
@@ -186,7 +351,16 @@ export default function AssignmentsPage() {
                           </Link>
                           <span className="truncate text-sm font-medium text-foreground">{fa ? a.titleFa || a.title : a.title}</span>
                         </div>
-                        <div className="mt-0.5 text-xs text-muted-foreground">{a.articleType}</div>
+                        <div className="mt-0.5 text-xs text-muted-foreground">{a.articleType || '—'}</div>
+                        {a.authors?.length > 0 && (
+                          <div className="mt-0.5 text-[11px] text-muted-foreground/85" dir="auto">
+                            {fa ? 'نویسندگان: ' : 'Authors: '}
+                            {a.authors
+                              .map((au: any) => `${au.firstName || ''} ${au.lastName || ''}`.replace(/\s+-\s*$/, '').trim())
+                              .filter(Boolean)
+                              .join(fa ? '، ' : ', ')}
+                          </div>
+                        )}
                       </div>
                     </label>
                     <div className="flex flex-wrap items-center gap-2">
@@ -208,7 +382,10 @@ export default function AssignmentsPage() {
                     <div className="flex flex-wrap gap-1.5 ps-6">
                       {assignments.map((asg: any) => (
                         <Badge key={asg.id} tone={asg.review ? 'success' : 'info'}>
-                          {asg.reviewer?.firstName} {asg.reviewer?.lastName} ({formatDate(asg.dueDate, lang)})
+                          {fa
+                            ? `${asg.reviewer?.firstNameFa || asg.reviewer?.firstName || ''} ${asg.reviewer?.lastNameFa || asg.reviewer?.lastName || ''}`.trim()
+                            : `${asg.reviewer?.firstName || ''} ${asg.reviewer?.lastName || ''}`.trim()}{' '}
+                          ({formatDate(asg.dueDate, lang)})
                         </Badge>
                       ))}
                     </div>
@@ -226,20 +403,37 @@ export default function AssignmentsPage() {
 
         {/* Right: Reviewers Workload */}
         <Card className="lg:col-span-5">
-          <CardHeader>
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle>{fa ? `داوران و ظرفیت (${filteredReviewers.length})` : `Reviewers & Workload (${filteredReviewers.length})`}</CardTitle>
-            <SearchInput
-              className="w-full sm:w-52"
-              value={reviewerSearch}
-              onChange={(e) => setReviewerSearch(e.target.value)}
-              onClear={() => setReviewerSearch('')}
-              placeholder={fa ? 'جستجوی داور...' : 'Filter reviewers...'}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              {hasPermission('users:manage') && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setQuickCreds(null);
+                    setQuickAddOpen(true);
+                  }}
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  <span>{fa ? 'افزودن سریع داور' : 'Quick Add'}</span>
+                </Button>
+              )}
+              <SearchInput
+                className="w-full sm:w-44"
+                value={reviewerSearch}
+                onChange={(e) => setReviewerSearch(e.target.value)}
+                onClear={() => setReviewerSearch('')}
+                placeholder={fa ? 'جستجوی داور...' : 'Filter reviewers...'}
+              />
+            </div>
           </CardHeader>
           <CardContent className="divide-y divide-border/70 p-0">
             {filteredReviewers.map((r) => {
               const checked = selectedReviewers.includes(r.id);
-              const atCap = r.activeLoad >= r.maxAssignments;
+              const loadCount = r.activeWorkload ?? r.activeLoad ?? 0;
+              const maxCap = r.maxConcurrent ?? r.maxAssignments ?? 4;
+              const atCap = loadCount >= maxCap;
               return (
                 <label
                   key={r.id}
@@ -251,13 +445,13 @@ export default function AssignmentsPage() {
                     <input type="checkbox" checked={checked} onChange={() => toggle(selectedReviewers, setSelectedReviewers, r.id)} />
                     <div className="min-w-0">
                       <div className="truncate text-sm font-medium text-foreground">
-                        {r.firstName} {r.lastName}
+                        {fa ? `${r.firstNameFa || r.firstName} ${r.lastNameFa || r.lastName}` : `${r.firstName} ${r.lastName}`}
                       </div>
                       <div className="truncate text-xs text-muted-foreground">{r.discipline || r.email}</div>
                     </div>
                   </div>
                   <Badge tone={atCap ? 'danger' : 'neutral'} className="tabular-nums">
-                    {r.activeLoad} / {r.maxAssignments}
+                    {loadCount} / {maxCap}
                   </Badge>
                 </label>
               );
@@ -373,10 +567,120 @@ export default function AssignmentsPage() {
         {fa && dueDate && (
           <Badge tone="info" className="text-[11px]">{formatDateOnly(dueDate, 'fa')}</Badge>
         )}
+        <Button size="sm" variant="outline" disabled={!selectedArticles.length || !selectedReviewers.length} onClick={() => void handleAutoRandomAssign()}>
+          {fa ? 'توزیع تصادفی (ضد تعارض منافع)' : 'Random Balanced (COI-safe)'}
+        </Button>
         <Button size="sm" disabled={!selectedArticles.length || !selectedReviewers.length} onClick={() => void handleBulkAssign()}>
-          {fa ? 'تخصیص و ارسال دعوت‌نامه' : 'Assign & Invite'}
+          {fa ? 'تخصیص همه به همه' : 'Assign All'}
         </Button>
       </FloatingActionBar>
+      <Modal
+        open={quickAddOpen}
+        onClose={() => {
+          setQuickAddOpen(false);
+          setQuickCreds(null);
+        }}
+        title={fa ? 'افزودن سریع داور جدید' : 'Quick Add Reviewer'}
+        size="md"
+        footer={
+          quickCreds ? (
+            <Button
+              size="sm"
+              onClick={() => {
+                setQuickAddOpen(false);
+                setQuickCreds(null);
+              }}
+            >
+              {fa ? 'بستن' : 'Close'}
+            </Button>
+          ) : (
+            <>
+              <Button variant="outline" size="sm" onClick={() => setQuickAddOpen(false)}>
+                {fa ? 'انصراف' : 'Cancel'}
+              </Button>
+              <Button size="sm" disabled={creatingReviewer} onClick={() => void handleQuickAddReviewer()}>
+                <UserPlus className="h-3.5 w-3.5" />
+                {creatingReviewer ? (fa ? 'در حال ثبت...' : 'Adding...') : (fa ? 'ثبت داور' : 'Add Reviewer')}
+              </Button>
+            </>
+          )
+        }
+      >
+        {quickCreds ? (
+          <div className="space-y-3 text-sm">
+            <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-emerald-900 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-200">
+              {fa
+                ? 'داور با موفقیت ایجاد شد و به لیست داوران اضافه و انتخاب شد. اطلاعات ورود را یادداشت و برای ایشان ارسال کنید:'
+                : 'Reviewer created and selected. Share these login details securely:'}
+            </div>
+            <div className="space-y-2 rounded-md border border-border bg-surface-muted/50 p-3 text-xs" dir="ltr">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Email:</span>
+                <span className="font-mono font-semibold">{quickCreds.email}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Password:</span>
+                <span className="font-mono font-semibold">{quickCreds.password}</span>
+              </div>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const txt = `Email: ${quickCreds.email}\nPassword: ${quickCreds.password}`;
+                navigator?.clipboard?.writeText(txt).catch(() => {});
+                toast({ tone: 'success', title: fa ? 'ایمیل و رمز کپی شد' : 'Credentials copied' });
+              }}
+            >
+              {fa ? 'کپی ایمیل و رمز عبور' : 'Copy Email & Password'}
+            </Button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <FormField label={fa ? 'نام' : 'First Name'} required>
+              <Input
+                value={quickReviewer.firstName}
+                onChange={(e) => setQuickReviewer({ ...quickReviewer, firstName: e.target.value })}
+                placeholder={fa ? 'مثلاً علی' : 'e.g. Ali'}
+              />
+            </FormField>
+            <FormField label={fa ? 'نام خانوادگی' : 'Last Name'} required>
+              <Input
+                value={quickReviewer.lastName}
+                onChange={(e) => setQuickReviewer({ ...quickReviewer, lastName: e.target.value })}
+                placeholder={fa ? 'مثلاً رضایی' : 'e.g. Rezaei'}
+              />
+            </FormField>
+            <FormField label={fa ? 'ایمیل' : 'Email'} required>
+              <Input
+                dir="ltr"
+                type="email"
+                value={quickReviewer.email}
+                onChange={(e) => setQuickReviewer({ ...quickReviewer, email: e.target.value })}
+                placeholder="reviewer@example.com"
+              />
+            </FormField>
+            <FormField label={fa ? 'رشته / تخصص (اختیاری)' : 'Discipline (optional)'}>
+              <Input
+                value={quickReviewer.discipline}
+                onChange={(e) => setQuickReviewer({ ...quickReviewer, discipline: e.target.value })}
+                placeholder={fa ? 'مثلاً سلامت دیجیتال' : 'e.g. Digital Health'}
+              />
+            </FormField>
+            <div className="sm:col-span-2">
+              <FormField label={fa ? 'رمز عبور (اختیاری — خالی = تولید تصادفی)' : 'Password (optional — blank = auto-generate)'}>
+                <Input
+                  dir="ltr"
+                  type="text"
+                  value={quickReviewer.password}
+                  onChange={(e) => setQuickReviewer({ ...quickReviewer, password: e.target.value })}
+                  placeholder={fa ? 'خالی بگذارید تا رمز رندوم ساخته شود' : 'Leave blank to auto-generate'}
+                />
+              </FormField>
+            </div>
+          </div>
+        )}
+      </Modal>
     </PageContainer>
   );
 }

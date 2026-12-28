@@ -1,4 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import * as crypto from 'crypto';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { hashSecret } from '../../common/utils/crypto.util';
@@ -9,53 +10,67 @@ export class UsersService {
 
   async createUser(data: {
     email: string;
-    password: string;
+    password?: string;
     firstName: string;
     lastName: string;
+    firstNameFa?: string;
+    lastNameFa?: string;
     university?: string;
     discipline?: string;
     roleCode?: string;
+    maxConcurrent?: number;
     tenantId?: string;
   }) {
     const email = data.email.trim().toLowerCase();
     const existing = await this.prisma.user.findUnique({ where: { email } });
-    if (existing) throw new ConflictException('Email already exists');
+    if (existing) throw new ConflictException('این ایمیل قبلاً ثبت شده است / Email already exists');
 
-    const passwordHash = await hashSecret(data.password);
-    const role = data.roleCode
-      ? await this.prisma.role.findUnique({ where: { code: data.roleCode } })
-      : await this.prisma.role.findUnique({ where: { code: 'REVIEWER' } });
+    const rawPassword = data.password?.trim() || '';
+    const generatedPassword = rawPassword ? null : crypto.randomBytes(12).toString('base64url').slice(0, 14);
+    const passwordHash = await hashSecret(rawPassword || generatedPassword!);
+    const roleCode = data.roleCode || 'REVIEWER';
+    const role = await this.prisma.role.findUnique({ where: { code: roleCode } });
 
-    return this.prisma.user.create({
+    const user = await this.prisma.user.create({
       data: {
         email,
         passwordHash,
-        firstName: data.firstName,
-        lastName: data.lastName,
-        university: data.university,
-        discipline: data.discipline,
+        firstName: data.firstName.trim(),
+        lastName: data.lastName.trim(),
+        firstNameFa: data.firstNameFa?.trim() || null,
+        lastNameFa: data.lastNameFa?.trim() || null,
+        university: data.university?.trim() || undefined,
+        discipline: data.discipline?.trim() || undefined,
         isActive: true,
         isEmailVerified: true,
         memberships: data.tenantId ? { create: { tenantId: data.tenantId, isActive: true } } : undefined,
         userRoles: role
           ? { create: { roleId: role.id, tenantId: data.tenantId || null } }
           : undefined,
+        reviewerProfile:
+          roleCode === 'REVIEWER'
+            ? { create: { maxConcurrent: data.maxConcurrent || 15, isAvailable: true } }
+            : undefined,
       },
       select: {
         id: true,
         email: true,
         firstName: true,
         lastName: true,
+        firstNameFa: true,
+        lastNameFa: true,
         university: true,
         discipline: true,
         isActive: true,
       },
     });
+
+    return generatedPassword ? { ...user, generatedPassword } : user;
   }
 
   async listUsers(params: { search?: string; page?: number; limit?: number }) {
     const page = Math.max(1, params.page || 1);
-    const limit = Math.min(100, Math.max(1, params.limit || 20));
+    const limit = Math.min(1000, Math.max(1, params.limit || 20));
     const where = params.search
       ? {
           OR: [
