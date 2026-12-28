@@ -11,3 +11,5 @@ dist/
 .next/
 coverage/
 backups/
+import-credentials.csv
+*-credentials*.csv
