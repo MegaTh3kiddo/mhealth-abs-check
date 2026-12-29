@@ -49,7 +49,7 @@ export class UsersService {
           : undefined,
         reviewerProfile:
           roleCode === 'REVIEWER'
-            ? { create: { maxConcurrent: data.maxConcurrent || 15, isAvailable: true } }
+            ? { create: { maxConcurrent: data.maxConcurrent || 22, isAvailable: true } }
             : undefined,
       },
       select: {

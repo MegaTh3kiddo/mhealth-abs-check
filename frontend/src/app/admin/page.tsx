@@ -93,7 +93,7 @@ function AdminPageContent() {
         discipline: ov.discipline || '',
         orcid: ov.orcid || '',
         isActive: ov.isActive,
-        maxAssignments: ov.reviewerProfile?.maxConcurrent ?? 4,
+        maxAssignments: ov.reviewerProfile?.maxConcurrent ?? 22,
       });
     } catch (e: any) {
       setErr(e.message || 'Failed to load user overview');
@@ -559,7 +559,7 @@ function AdminPageContent() {
                       </FormField>
                       {(inspectUser.userRoles || []).some((ur: any) => ur.role?.code === 'REVIEWER' || ur.role?.code === 'ASSOCIATE_EDITOR') && (
                         <FormField label={fa ? 'سقف داوری همزمان' : 'Max Reviewer Capacity'}>
-                          <Input type="number" min={1} max={50} value={userEditForm.maxAssignments ?? 5} onChange={(e) => setUserEditForm({ ...userEditForm, maxAssignments: Number(e.target.value) })} />
+                          <Input type="number" min={1} max={500} value={userEditForm.maxAssignments ?? 22} onChange={(e) => setUserEditForm({ ...userEditForm, maxAssignments: Number(e.target.value) })} />
                         </FormField>
                       )}
                     </div>

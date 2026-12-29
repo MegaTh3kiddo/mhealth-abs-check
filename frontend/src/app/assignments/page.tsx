@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, UserPlus } from 'lucide-react';
+import { ExternalLink, Pencil, UserPlus } from 'lucide-react';
 import { labelStatus } from '@/i18n/dictionaries';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -45,6 +45,10 @@ export default function AssignmentsPage() {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [creatingReviewer, setCreatingReviewer] = useState(false);
   const [quickCreds, setQuickCreds] = useState<{ email: string; password: string } | null>(null);
+  const [capWarnOpen, setCapWarnOpen] = useState(false);
+  const [capWarnList, setCapWarnList] = useState<Array<{ name: string; current: number; adding: number; max: number }>>([]);
+  const [editCapTarget, setEditCapTarget] = useState<{ id: string; name: string; maxConcurrent: number } | null>(null);
+  const [savingCap, setSavingCap] = useState(false);
   const [quickReviewer, setQuickReviewer] = useState({
     firstName: '',
     lastName: '',
@@ -132,7 +136,7 @@ export default function AssignmentsPage() {
     }
   };
 
-  const handleBulkAssign = async () => {
+  const executeBulkAssign = async () => {
     try {
       const res = await apiFetch<any>('/reviews/assignments/bulk', {
         method: 'POST',
@@ -152,9 +156,56 @@ export default function AssignmentsPage() {
       });
       setSelectedArticles([]);
       setSelectedReviewers([]);
+      setCapWarnOpen(false);
       await load();
     } catch (e: any) {
       toast({ tone: 'error', title: e.message || 'Bulk assignment failed' });
+    }
+  };
+
+  const handleBulkAssign = async () => {
+    const adding = selectedArticles.length;
+    const overloaded = matrix.reviewers
+      .filter((r) => selectedReviewers.includes(r.id))
+      .map((r) => {
+        const current = r.activeWorkload ?? r.activeLoad ?? 0;
+        const max = r.maxConcurrent ?? r.maxAssignments ?? 22;
+        const name = fa
+          ? `${r.firstNameFa || r.firstName} ${r.lastNameFa || r.lastName}`.trim()
+          : `${r.firstName} ${r.lastName}`.trim();
+        return { name, current, adding, max };
+      })
+      .filter((x) => x.current >= x.max || x.current + x.adding > x.max);
+
+    if (overloaded.length > 0) {
+      setCapWarnList(overloaded);
+      setCapWarnOpen(true);
+      return;
+    }
+    await executeBulkAssign();
+  };
+
+  const handleSaveCapacity = async () => {
+    if (!editCapTarget) return;
+    const val = Math.max(1, Math.min(500, Number(editCapTarget.maxConcurrent) || 22));
+    setSavingCap(true);
+    try {
+      await apiFetch(`/users/${editCapTarget.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ maxAssignments: val }),
+      });
+      toast({
+        tone: 'success',
+        title: fa
+          ? `سقف ظرفیت «${editCapTarget.name}» به ${val} تغییر کرد`
+          : `Updated capacity for ${editCapTarget.name} to ${val}`,
+      });
+      setEditCapTarget(null);
+      await load();
+    } catch (e: any) {
+      toast({ tone: 'error', title: e.message || 'Failed to update capacity' });
+    } finally {
+      setSavingCap(false);
     }
   };
 
@@ -202,7 +253,7 @@ export default function AssignmentsPage() {
         email: quickReviewer.email.trim().toLowerCase(),
         discipline: quickReviewer.discipline.trim() || undefined,
         roleCode: 'REVIEWER',
-        maxConcurrent: 15,
+        maxConcurrent: 22,
         tenantId: activeTenantId,
       };
       if (quickReviewer.password.trim()) {
@@ -432,28 +483,45 @@ export default function AssignmentsPage() {
             {filteredReviewers.map((r) => {
               const checked = selectedReviewers.includes(r.id);
               const loadCount = r.activeWorkload ?? r.activeLoad ?? 0;
-              const maxCap = r.maxConcurrent ?? r.maxAssignments ?? 4;
+              const maxCap = r.maxConcurrent ?? r.maxAssignments ?? 22;
               const atCap = loadCount >= maxCap;
+              const rName = fa
+                ? `${r.firstNameFa || r.firstName} ${r.lastNameFa || r.lastName}`.trim()
+                : `${r.firstName} ${r.lastName}`.trim();
               return (
-                <label
+                <div
                   key={r.id}
-                  className={`flex cursor-pointer items-center justify-between gap-3 px-5 py-3 transition-colors ${
+                  className={`flex items-center justify-between gap-2 px-5 py-3 transition-colors ${
                     checked ? 'bg-primary-soft/35' : 'hover:bg-surface-muted/50'
                   }`}
                 >
-                  <div className="flex min-w-0 items-center gap-2.5">
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                     <input type="checkbox" checked={checked} onChange={() => toggle(selectedReviewers, setSelectedReviewers, r.id)} />
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-medium text-foreground">
-                        {fa ? `${r.firstNameFa || r.firstName} ${r.lastNameFa || r.lastName}` : `${r.firstName} ${r.lastName}`}
-                      </div>
+                      <div className="truncate text-sm font-medium text-foreground">{rName}</div>
                       <div className="truncate text-xs text-muted-foreground">{r.discipline || r.email}</div>
                     </div>
+                  </label>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Badge
+                      tone={atCap ? 'danger' : 'neutral'}
+                      className="tabular-nums"
+                      title={fa ? 'داوری فعال / حداکثر ظرفیت' : 'Active reviews / Max capacity'}
+                    >
+                      {fa ? `${loadCount} / ${maxCap}` : `${loadCount} / ${maxCap}`}
+                    </Badge>
+                    {hasPermission('users:manage') && (
+                      <button
+                        type="button"
+                        onClick={() => setEditCapTarget({ id: r.id, name: rName, maxConcurrent: maxCap })}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded border border-border text-muted-foreground hover:bg-surface-muted hover:text-foreground"
+                        title={fa ? 'تغییر سقف ظرفیت داور' : 'Edit reviewer capacity'}
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </button>
+                    )}
                   </div>
-                  <Badge tone={atCap ? 'danger' : 'neutral'} className="tabular-nums">
-                    {loadCount} / {maxCap}
-                  </Badge>
-                </label>
+                </div>
               );
             })}
             {!filteredReviewers.length && (
@@ -678,6 +746,78 @@ export default function AssignmentsPage() {
                 />
               </FormField>
             </div>
+          </div>
+        )}
+      </Modal>
+      {/* Capacity Override Warning Modal */}
+      <Modal
+        open={capWarnOpen}
+        onClose={() => setCapWarnOpen(false)}
+        title={fa ? 'هشدار: تکمیل یا عبور از سقف ظرفیت داور' : 'Warning: Reviewer Capacity Reached'}
+        size="md"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setCapWarnOpen(false)}>
+              {fa ? 'انصراف' : 'Cancel'}
+            </Button>
+            <Button size="sm" onClick={() => void executeBulkAssign()}>
+              {fa ? 'تایید و تخصیص به هر حال' : 'Confirm & Assign Anyway'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+            {fa
+              ? 'حواست باشه! ظرفیت داور(های) زیر پر شده یا با این تخصیص از سقف مجاز رد میشه. اگر مطمئنی می‌تونی دستی اضافه کنی:'
+              : 'Heads up! The following reviewer(s) are at or will exceed their capacity. You can still confirm to assign manually:'}
+          </div>
+          <ul className="space-y-1.5 text-xs">
+            {capWarnList.map((item, idx) => (
+              <li key={idx} className="flex items-center justify-between rounded border border-border bg-surface-muted/40 px-3 py-2">
+                <span className="font-medium text-foreground">{item.name}</span>
+                <Badge tone="danger" className="tabular-nums">
+                  {fa
+                    ? `فعلی: ${item.current} + جدید: ${item.adding} = ${item.current + item.adding} (سقف: ${item.max})`
+                    : `${item.current} + ${item.adding} = ${item.current + item.adding} / ${item.max}`}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Modal>
+
+      {/* Edit Reviewer Capacity Modal */}
+      <Modal
+        open={Boolean(editCapTarget)}
+        onClose={() => setEditCapTarget(null)}
+        title={fa ? 'تنظیم سقف ظرفیت داور' : 'Edit Reviewer Capacity'}
+        size="sm"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setEditCapTarget(null)}>
+              {fa ? 'انصراف' : 'Cancel'}
+            </Button>
+            <Button size="sm" disabled={savingCap} onClick={() => void handleSaveCapacity()}>
+              {savingCap ? (fa ? 'در حال ذخیره...' : 'Saving...') : (fa ? 'ذخیره سقف' : 'Save Capacity')}
+            </Button>
+          </>
+        }
+      >
+        {editCapTarget && (
+          <div className="space-y-3 text-sm">
+            <p className="text-xs text-muted-foreground">
+              {fa ? `داور: ${editCapTarget.name}` : `Reviewer: ${editCapTarget.name}`}
+            </p>
+            <FormField label={fa ? 'حداکثر تعداد داوری هم‌زمان (۱ تا ۵۰۰)' : 'Max concurrent reviews (1–500)'} required>
+              <Input
+                type="number"
+                min={1}
+                max={500}
+                value={editCapTarget.maxConcurrent}
+                onChange={(e) => setEditCapTarget({ ...editCapTarget, maxConcurrent: Number(e.target.value) })}
+              />
+            </FormField>
           </div>
         )}
       </Modal>

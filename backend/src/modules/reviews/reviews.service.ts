@@ -1244,7 +1244,7 @@ export class ReviewsService {
       reviewers: reviewers.map((r) => ({
         ...r,
         activeWorkload: r.reviewAssignments.length,
-        maxConcurrent: r.reviewerProfile?.maxConcurrent ?? 4,
+        maxConcurrent: r.reviewerProfile?.maxConcurrent ?? 22,
       })),
     };
   }
