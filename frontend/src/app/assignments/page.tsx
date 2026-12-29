@@ -503,13 +503,11 @@ export default function AssignmentsPage() {
                     </div>
                   </label>
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <Badge
-                      tone={atCap ? 'danger' : 'neutral'}
-                      className="tabular-nums"
-                      title={fa ? 'داوری فعال / حداکثر ظرفیت' : 'Active reviews / Max capacity'}
-                    >
-                      {fa ? `${loadCount} / ${maxCap}` : `${loadCount} / ${maxCap}`}
-                    </Badge>
+                    <span title={fa ? 'داوری فعال / حداکثر ظرفیت' : 'Active reviews / Max capacity'}>
+                      <Badge tone={atCap ? 'danger' : 'neutral'} className="tabular-nums">
+                        {`${loadCount} / ${maxCap}`}
+                      </Badge>
+                    </span>
                     {hasPermission('users:manage') && (
                       <button
                         type="button"
