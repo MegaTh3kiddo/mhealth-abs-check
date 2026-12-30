@@ -644,7 +644,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <ContextualPageHelp pathname={pathname} />
 
-        <main className="mx-auto w-full max-w-content flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-content flex-1 overflow-x-hidden px-4 py-6 sm:px-6 lg:px-8">{children}</main>
 
         <footer className="mt-auto border-t border-border/70 bg-surface/60 px-4 py-3 text-xs text-muted-foreground sm:px-6 lg:px-8">
           <div className="mx-auto flex max-w-content flex-wrap items-center justify-between gap-2">

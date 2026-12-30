@@ -468,7 +468,7 @@ export function DataTable<T>({
           <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="w-full max-w-full overflow-x-auto">
           <table className="w-full border-collapse text-start text-sm">
             <thead className="sticky top-0 z-10 border-b border-border bg-surface-muted/80 text-xs font-semibold text-muted-foreground backdrop-blur-sm">
               <tr>
