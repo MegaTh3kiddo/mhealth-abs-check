@@ -49,6 +49,21 @@ export default function AssignmentsPage() {
   const [capWarnList, setCapWarnList] = useState<Array<{ name: string; current: number; adding: number; max: number }>>([]);
   const [editCapTarget, setEditCapTarget] = useState<{ id: string; name: string; maxConcurrent: number } | null>(null);
   const [savingCap, setSavingCap] = useState(false);
+  const [pendingSummary, setPendingSummary] = useState<{
+    totalPending: number;
+    byDueDate: Array<{ dueDate: string; count: number }>;
+    byReviewer: Array<{ reviewerId: string; name: string; email: string; pendingCount: number; maxConcurrent: number; earliestDueDate: string }>;
+  }>({ totalPending: 0, byDueDate: [], byReviewer: [] });
+  const [bulkDueFrom, setBulkDueFrom] = useState('');
+  const [bulkDueTo, setBulkDueTo] = useState(() => new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
+  const [bulkDueIncludeActive, setBulkDueIncludeActive] = useState(false);
+  const [savingBulkDue, setSavingBulkDue] = useState(false);
+  const [reassignTarget, setReassignTarget] = useState<{ reviewerId: string; name: string; pendingCount: number } | null>(null);
+  const [reassignToIds, setReassignToIds] = useState<string[]>([]);
+  const [reassignDueDate, setReassignDueDate] = useState('');
+  const [savingReassign, setSavingReassign] = useState(false);
+  const [revokeTarget, setRevokeTarget] = useState<{ reviewerId: string; name: string; pendingCount: number } | null>(null);
+  const [revoking, setRevoking] = useState(false);
   const [quickReviewer, setQuickReviewer] = useState({
     firstName: '',
     lastName: '',
@@ -64,14 +79,20 @@ export default function AssignmentsPage() {
     setLoading(true);
     setErr(null);
     try {
-      const [data, perf] = await Promise.all([
+      const [data, perf, pSum] = await Promise.all([
         apiFetch<{ articles: any[]; reviewers: any[] }>('/reviews/assignment-matrix', {
           tenantId: activeTenantId,
         }),
         apiFetch<any[]>('/reviews/performance', { tenantId: activeTenantId }).catch(() => []),
+        apiFetch<any>('/reviews/pending-summary', { tenantId: activeTenantId }).catch(() => ({
+          totalPending: 0,
+          byDueDate: [],
+          byReviewer: [],
+        })),
       ]);
       setMatrix(data);
       setPerfStats(perf || []);
+      setPendingSummary(pSum || { totalPending: 0, byDueDate: [], byReviewer: [] });
     } catch (e: any) {
       setErr(e.message || 'Failed to load assignment matrix');
     } finally {
@@ -183,6 +204,85 @@ export default function AssignmentsPage() {
       return;
     }
     await executeBulkAssign();
+  };
+
+  const handleBulkDueDateUpdate = async () => {
+    if (!bulkDueTo) return;
+    setSavingBulkDue(true);
+    try {
+      const res = await apiFetch<any>('/reviews/invitations/bulk-due-date', {
+        method: 'POST',
+        body: JSON.stringify({
+          newDueDate: new Date(`${bulkDueTo}T00:00:00.000Z`).toISOString(),
+          fromDueDate: bulkDueFrom || undefined,
+          includeActiveAssignments: bulkDueIncludeActive,
+        }),
+      });
+      toast({
+        tone: 'success',
+        title: fa
+          ? `مهلت ${res.updatedInvitations} دعوت‌نامه${res.updatedAssignments ? ` و ${res.updatedAssignments} تخصیص فعال` : ''} بروزرسانی شد`
+          : `Updated ${res.updatedInvitations} invitations${res.updatedAssignments ? ` and ${res.updatedAssignments} active assignments` : ''}`,
+      });
+      setBulkDueFrom('');
+      await load();
+    } catch (e: any) {
+      toast({ tone: 'error', title: e.message || 'Failed to update due dates' });
+    } finally {
+      setSavingBulkDue(false);
+    }
+  };
+
+  const handleConfirmReassign = async () => {
+    if (!reassignTarget || reassignToIds.length === 0) return;
+    setSavingReassign(true);
+    try {
+      const res = await apiFetch<any>('/reviews/invitations/reassign', {
+        method: 'POST',
+        body: JSON.stringify({
+          fromReviewerId: reassignTarget.reviewerId,
+          toReviewerIds: reassignToIds,
+          newDueDate: reassignDueDate ? new Date(`${reassignDueDate}T00:00:00.000Z`).toISOString() : undefined,
+        }),
+      });
+      toast({
+        tone: res.failedCount > 0 && res.movedCount === 0 ? 'error' : 'success',
+        title: fa
+          ? `${res.movedCount} دعوت‌نامه جابه‌جا شد${res.failedCount > 0 ? ` (${res.failedCount} مورد ناموفق/COI)` : ''}`
+          : `Reassigned ${res.movedCount}${res.failedCount > 0 ? ` (${res.failedCount} failed/COI)` : ''}`,
+      });
+      setReassignTarget(null);
+      setReassignToIds([]);
+      setReassignDueDate('');
+      await load();
+    } catch (e: any) {
+      toast({ tone: 'error', title: e.message || 'Failed to reassign invitations' });
+    } finally {
+      setSavingReassign(false);
+    }
+  };
+
+  const handleConfirmRevoke = async () => {
+    if (!revokeTarget) return;
+    setRevoking(true);
+    try {
+      const res = await apiFetch<any>('/reviews/invitations/revoke', {
+        method: 'POST',
+        body: JSON.stringify({ reviewerId: revokeTarget.reviewerId }),
+      });
+      toast({
+        tone: 'success',
+        title: fa
+          ? `${res.revokedCount} دعوت‌نامه در انتظار لغو شد`
+          : `Revoked ${res.revokedCount} pending invitations`,
+      });
+      setRevokeTarget(null);
+      await load();
+    } catch (e: any) {
+      toast({ tone: 'error', title: e.message || 'Failed to revoke invitations' });
+    } finally {
+      setRevoking(false);
+    }
   };
 
   const handleSaveCapacity = async () => {
@@ -615,6 +715,120 @@ export default function AssignmentsPage() {
         </CardContent>
       </Card>
 
+      {/* Pending Invitations Management Card */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>
+              {fa
+                ? `مدیریت دعوت‌نامه‌های در انتظار (${pendingSummary.totalPending})`
+                : `Pending Invitations Manager (${pendingSummary.totalPending})`}
+            </CardTitle>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {fa
+                ? 'تغییر گروهی مهلت داوری، لغو دعوت‌نامه‌های در انتظار و بازتخصیص مساوی (ضد تعارض منافع) بین داوران دیگر'
+                : 'Bulk update due dates, revoke pending invitations, or reassign evenly with COI protection'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={bulkDueFrom}
+              onChange={(e) => setBulkDueFrom(e.target.value)}
+              className="h-control-sm rounded-md border border-border bg-surface px-2.5 text-xs text-foreground"
+            >
+              <option value="">{fa ? 'همه تاریخ‌های فعلی' : 'All current due dates'}</option>
+              {pendingSummary.byDueDate.map((d) => (
+                <option key={d.dueDate} value={d.dueDate}>
+                  {fa ? `${formatDateOnly(d.dueDate, 'fa')} (${d.count})` : `${d.dueDate} (${d.count})`}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs text-muted-foreground">{fa ? '←' : '→'}</span>
+            <Input type="date" className="h-control-sm w-36 text-xs" value={bulkDueTo} onChange={(e) => setBulkDueTo(e.target.value)} />
+            {fa && bulkDueTo && <Badge tone="info" className="text-[11px]">{formatDateOnly(bulkDueTo, 'fa')}</Badge>}
+            <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={bulkDueIncludeActive}
+                onChange={(e) => setBulkDueIncludeActive(e.target.checked)}
+              />
+              <span>{fa ? 'شامل داوری‌های پذیرفته‌شده' : 'Include active'}</span>
+            </label>
+            <Button size="sm" variant="outline" disabled={savingBulkDue || !bulkDueTo} onClick={() => void handleBulkDueDateUpdate()}>
+              {savingBulkDue ? (fa ? 'در حال ثبت...' : 'Updating...') : (fa ? 'تغییر گروهی مهلت' : 'Update Due Date')}
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3 p-0">
+          {pendingSummary.byDueDate.length > 0 && (
+            <div className="flex flex-wrap gap-2 border-b border-border/70 px-5 py-3">
+              {pendingSummary.byDueDate.map((d) => (
+                <Badge key={d.dueDate} tone="info" className="tabular-nums">
+                  {fa ? `${formatDateOnly(d.dueDate, 'fa')}: ${d.count} دعوت‌نامه` : `${d.dueDate}: ${d.count} pending`}
+                </Badge>
+              ))}
+            </div>
+          )}
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="border-b border-border bg-surface-muted/60 text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-2.5 text-start">{fa ? 'نام داور' : 'Reviewer'}</th>
+                  <th className="px-4 py-2.5 text-center">{fa ? 'دعوت در انتظار' : 'Pending'}</th>
+                  <th className="px-4 py-2.5 text-center">{fa ? 'نزدیک‌ترین مهلت' : 'Earliest Due'}</th>
+                  <th className="px-4 py-2.5 text-end">{fa ? 'عملیات' : 'Actions'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/70">
+                {pendingSummary.byReviewer.map((r) => (
+                  <tr key={r.reviewerId} className="hover:bg-surface-muted/30">
+                    <td className="px-4 py-2.5 font-medium text-foreground">
+                      {r.name}
+                      <div className="text-[11px] text-muted-foreground">{r.email}</div>
+                    </td>
+                    <td className="px-4 py-2.5 text-center tabular-nums">
+                      <Badge tone="warning">{r.pendingCount}</Badge>
+                    </td>
+                    <td className="px-4 py-2.5 text-center tabular-nums text-muted-foreground">
+                      {formatDateOnly(r.earliestDueDate, lang)}
+                    </td>
+                    <td className="px-4 py-2.5 text-end">
+                      <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setReassignTarget({ reviewerId: r.reviewerId, name: r.name, pendingCount: r.pendingCount });
+                            setReassignToIds([]);
+                            setReassignDueDate('');
+                          }}
+                        >
+                          {fa ? 'بازتخصیص بین دیگران' : 'Reassign'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setRevokeTarget({ reviewerId: r.reviewerId, name: r.name, pendingCount: r.pendingCount })}
+                        >
+                          {fa ? 'لغو همه' : 'Revoke All'}
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {!pendingSummary.byReviewer.length && (
+                  <tr>
+                    <td colSpan={4} className="py-6 text-center text-muted-foreground">
+                      {fa ? 'هیچ دعوت‌نامه در انتظاری وجود ندارد.' : 'No pending invitations.'}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+
       <FloatingActionBar
         open={selectedArticles.length > 0 || selectedReviewers.length > 0}
         countLabel={
@@ -817,6 +1031,89 @@ export default function AssignmentsPage() {
               />
             </FormField>
           </div>
+        )}
+      </Modal>
+      {/* Reassign Pending Invitations Modal */}
+      <Modal
+        open={Boolean(reassignTarget)}
+        onClose={() => setReassignTarget(null)}
+        title={fa ? 'بازتخصیص دعوت‌نامه‌های در انتظار' : 'Reassign Pending Invitations'}
+        size="md"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setReassignTarget(null)}>
+              {fa ? 'انصراف' : 'Cancel'}
+            </Button>
+            <Button size="sm" disabled={savingReassign || !reassignToIds.length} onClick={() => void handleConfirmReassign()}>
+              {savingReassign ? (fa ? 'در حال جابه‌جایی...' : 'Reassigning...') : (fa ? 'تایید و بازتخصیص مساوی' : 'Confirm & Reassign')}
+            </Button>
+          </>
+        }
+      >
+        {reassignTarget && (
+          <div className="space-y-3 text-sm">
+            <p className="text-xs text-muted-foreground">
+              {fa
+                ? `جابه‌جایی ${reassignTarget.pendingCount} دعوت‌نامه در انتظار از «${reassignTarget.name}» به داوران انتخاب‌شده (با چک تعارض منافع و تقسیم مساوی):`
+                : `Move ${reassignTarget.pendingCount} pending invitations from ${reassignTarget.name} evenly (COI-safe):`}
+            </p>
+            <FormField label={fa ? 'مهلت جدید (اختیاری — خالی = حفظ مهلت فعلی)' : 'New due date (optional)'}>
+              <Input type="date" value={reassignDueDate} onChange={(e) => setReassignDueDate(e.target.value)} />
+            </FormField>
+            <div className="max-h-60 space-y-1.5 overflow-y-auto rounded-md border border-border p-2">
+              {matrix.reviewers
+                .filter((r) => r.id !== reassignTarget.reviewerId)
+                .map((r) => {
+                  const rName = fa
+                    ? `${r.firstNameFa || r.firstName} ${r.lastNameFa || r.lastName}`.trim()
+                    : `${r.firstName} ${r.lastName}`.trim();
+                  const checked = reassignToIds.includes(r.id);
+                  return (
+                    <label key={r.id} className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-surface-muted/50">
+                      <span className="flex items-center gap-2 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setReassignToIds(checked ? reassignToIds.filter((id) => id !== r.id) : [...reassignToIds, r.id])
+                          }
+                        />
+                        <span className="font-medium text-foreground">{rName}</span>
+                      </span>
+                      <Badge tone="neutral" className="tabular-nums">
+                        {(r.activeWorkload ?? 0)} / {(r.maxConcurrent ?? 22)}
+                      </Badge>
+                    </label>
+                  );
+                })}
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Revoke Pending Invitations Confirmation Modal */}
+      <Modal
+        open={Boolean(revokeTarget)}
+        onClose={() => setRevokeTarget(null)}
+        title={fa ? 'تایید لغو دعوت‌نامه‌های در انتظار' : 'Confirm Revoke Pending Invitations'}
+        size="sm"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setRevokeTarget(null)}>
+              {fa ? 'انصراف' : 'Cancel'}
+            </Button>
+            <Button size="sm" disabled={revoking} onClick={() => void handleConfirmRevoke()}>
+              {revoking ? (fa ? 'در حال لغو...' : 'Revoking...') : (fa ? 'تایید و لغو همه' : 'Confirm Revoke')}
+            </Button>
+          </>
+        }
+      >
+        {revokeTarget && (
+          <p className="text-sm text-muted-foreground">
+            {fa
+              ? `آیا مطمئنی که می‌خواهی همه‌ی ${revokeTarget.pendingCount} دعوت‌نامه در انتظار «${revokeTarget.name}» لغو بشن؟ داوری‌های پذیرفته‌شده یا تکمیل‌شده دست نمی‌خورن.`
+              : `Revoke all ${revokeTarget.pendingCount} pending invitations for ${revokeTarget.name}? Accepted or completed reviews will not be touched.`}
+          </p>
         )}
       </Modal>
     </PageContainer>

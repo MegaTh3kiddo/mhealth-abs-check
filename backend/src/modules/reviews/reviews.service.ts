@@ -1323,4 +1323,297 @@ export class ReviewsService {
       };
     });
   }
+
+  async getPendingInvitationsSummary(tenantId: string) {
+    const pending = await this.prisma.reviewerInvitation.findMany({
+      where: {
+        status: InvitationStatus.PENDING,
+        round: { article: { tenantId } },
+      },
+      include: {
+        reviewer: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            firstNameFa: true,
+            lastNameFa: true,
+            reviewerProfile: { select: { maxConcurrent: true } },
+          },
+        },
+        round: {
+          select: {
+            article: { select: { trackingCode: true } },
+          },
+        },
+      },
+      orderBy: { dueDate: 'asc' },
+    });
+
+    const byReviewerMap = new Map<
+      string,
+      {
+        reviewerId: string;
+        name: string;
+        email: string;
+        pendingCount: number;
+        maxConcurrent: number;
+        earliestDueDate: string;
+      }
+    >();
+    const byDateMap = new Map<string, number>();
+
+    for (const inv of pending) {
+      const dateKey = inv.dueDate.toISOString().slice(0, 10);
+      byDateMap.set(dateKey, (byDateMap.get(dateKey) || 0) + 1);
+
+      const r = inv.reviewer;
+      const existing = byReviewerMap.get(r.id);
+      if (existing) {
+        existing.pendingCount += 1;
+        if (dateKey < existing.earliestDueDate) existing.earliestDueDate = dateKey;
+      } else {
+        byReviewerMap.set(r.id, {
+          reviewerId: r.id,
+          name: `${r.firstNameFa || r.firstName || ''} ${r.lastNameFa || r.lastName || ''}`.trim() || r.email,
+          email: r.email,
+          pendingCount: 1,
+          maxConcurrent: r.reviewerProfile?.maxConcurrent ?? 22,
+          earliestDueDate: dateKey,
+        });
+      }
+    }
+
+    return {
+      totalPending: pending.length,
+      byDueDate: Array.from(byDateMap.entries())
+        .map(([dueDate, count]) => ({ dueDate, count }))
+        .sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
+      byReviewer: Array.from(byReviewerMap.values()).sort((a, b) => b.pendingCount - a.pendingCount),
+    };
+  }
+
+  async bulkUpdateDueDate(
+    tenantId: string,
+    dto: {
+      newDueDate: string;
+      fromDueDate?: string;
+      reviewerId?: string;
+      includeActiveAssignments?: boolean;
+    },
+  ) {
+    if (!dto.newDueDate) throw new BadRequestException('newDueDate is required');
+    const newDate = new Date(dto.newDueDate);
+    if (Number.isNaN(newDate.getTime())) throw new BadRequestException('Invalid newDueDate');
+
+    const dateFilter = dto.fromDueDate
+      ? {
+          gte: new Date(`${dto.fromDueDate.slice(0, 10)}T00:00:00.000Z`),
+          lt: new Date(new Date(`${dto.fromDueDate.slice(0, 10)}T00:00:00.000Z`).getTime() + 86400000),
+        }
+      : undefined;
+
+    const invWhere: any = {
+      status: InvitationStatus.PENDING,
+      round: { article: { tenantId } },
+      ...(dateFilter ? { dueDate: dateFilter } : {}),
+      ...(dto.reviewerId ? { reviewerId: dto.reviewerId } : {}),
+    };
+
+    const invResult = await this.prisma.reviewerInvitation.updateMany({
+      where: invWhere,
+      data: { dueDate: newDate },
+    });
+
+    let asgUpdated = 0;
+    if (dto.includeActiveAssignments) {
+      const asgWhere: any = {
+        completedAt: null,
+        isReplaced: false,
+        round: { article: { tenantId } },
+        ...(dateFilter ? { dueDate: dateFilter } : {}),
+        ...(dto.reviewerId ? { reviewerId: dto.reviewerId } : {}),
+      };
+      const asgResult = await this.prisma.reviewAssignment.updateMany({
+        where: asgWhere,
+        data: { dueDate: newDate },
+      });
+      asgUpdated = asgResult.count;
+    }
+
+    return {
+      updatedInvitations: invResult.count,
+      updatedAssignments: asgUpdated,
+      newDueDate: newDate.toISOString(),
+    };
+  }
+
+  async revokePendingInvitations(
+    tenantId: string,
+    dto: { invitationIds?: string[]; reviewerId?: string },
+  ) {
+    if (!dto.invitationIds?.length && !dto.reviewerId) {
+      throw new BadRequestException('Provide invitationIds or reviewerId');
+    }
+    const where: any = {
+      status: InvitationStatus.PENDING,
+      round: { article: { tenantId } },
+      ...(dto.invitationIds?.length ? { id: { in: dto.invitationIds } } : {}),
+      ...(dto.reviewerId ? { reviewerId: dto.reviewerId } : {}),
+    };
+    const res = await this.prisma.reviewerInvitation.deleteMany({ where });
+    return { revokedCount: res.count };
+  }
+
+  async reassignPendingInvitations(
+    tenantId: string,
+    actorId: string,
+    dto: {
+      fromReviewerId: string;
+      toReviewerIds: string[];
+      newDueDate?: string;
+    },
+  ) {
+    const fromId = dto.fromReviewerId;
+    const toPool = Array.from(new Set(dto.toReviewerIds || [])).filter((id) => id && id !== fromId);
+    if (!fromId) throw new BadRequestException('fromReviewerId is required');
+    if (toPool.length === 0) throw new BadRequestException('Select at least one target reviewer');
+
+    const targets = await this.prisma.user.findMany({
+      where: { id: { in: toPool }, isActive: true },
+      select: { id: true, email: true, firstName: true, lastName: true, firstNameFa: true, lastNameFa: true },
+    });
+    if (targets.length === 0) throw new BadRequestException('No valid active target reviewers found');
+
+    const loadMap = new Map<string, number>();
+    for (const t of targets) {
+      const [aCnt, iCnt] = await Promise.all([
+        this.prisma.reviewAssignment.count({
+          where: { reviewerId: t.id, completedAt: null, isReplaced: false, round: { article: { tenantId } } },
+        }),
+        this.prisma.reviewerInvitation.count({
+          where: { reviewerId: t.id, status: InvitationStatus.PENDING, round: { article: { tenantId } } },
+        }),
+      ]);
+      loadMap.set(t.id, aCnt + iCnt);
+    }
+
+    const pendingInvs = await this.prisma.reviewerInvitation.findMany({
+      where: {
+        reviewerId: fromId,
+        status: InvitationStatus.PENDING,
+        round: { article: { tenantId } },
+      },
+      include: {
+        round: {
+          include: {
+            article: {
+              select: {
+                id: true,
+                trackingCode: true,
+                title: true,
+                titleFa: true,
+                submitterId: true,
+                authors: { select: { email: true } },
+                conflicts: { where: { declared: true }, select: { userId: true } },
+              },
+            },
+            invitations: { select: { reviewerId: true } },
+            assignments: { where: { isReplaced: false }, select: { reviewerId: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    const parsedDue = dto.newDueDate && !Number.isNaN(new Date(dto.newDueDate).getTime()) ? new Date(dto.newDueDate) : null;
+    const perTarget = new Map<string, number>(targets.map((t) => [t.id, 0]));
+    const failed: Array<{ trackingCode: string; reason: string }> = [];
+    let movedCount = 0;
+
+    for (const inv of pendingInvs) {
+      const art = inv.round.article;
+      const authorEmails = new Set(art.authors.map((a) => (a.email || '').trim().toLowerCase()).filter(Boolean));
+      const coiIds = new Set(art.conflicts.map((c) => c.userId));
+      const alreadyOnRound = new Set([
+        ...inv.round.invitations.map((i) => i.reviewerId),
+        ...inv.round.assignments.map((a) => a.reviewerId),
+      ]);
+
+      const eligible = targets.filter(
+        (t) =>
+          t.id !== art.submitterId &&
+          !authorEmails.has((t.email || '').toLowerCase()) &&
+          !coiIds.has(t.id) &&
+          !alreadyOnRound.has(t.id),
+      );
+      if (eligible.length === 0) {
+        failed.push({ trackingCode: art.trackingCode, reason: 'No conflict-free target reviewer available' });
+        continue;
+      }
+
+      eligible.sort((a, b) => (loadMap.get(a.id) || 0) - (loadMap.get(b.id) || 0));
+      const chosen = eligible[0];
+      const nextDue = parsedDue || inv.dueDate;
+
+      await this.prisma.$transaction(async (tx) => {
+        await tx.reviewerInvitation.delete({ where: { id: inv.id } });
+        await tx.reviewerInvitation.create({
+          data: {
+            roundId: inv.roundId,
+            reviewerId: chosen.id,
+            dueDate: nextDue,
+            status: InvitationStatus.PENDING,
+            assignmentRole: inv.assignmentRole || 'PRIMARY',
+            canSeeAiResults: inv.canSeeAiResults,
+            canSeePriorHumanReviews: inv.canSeePriorHumanReviews,
+            assignmentNote: inv.assignmentNote || 'Reassigned via dashboard',
+          },
+        });
+        await tx.notification.create({
+          data: {
+            userId: chosen.id,
+            title: `Review Invitation: ${art.trackingCode}`,
+            titleFa: `دعوت به داوری مقاله ${art.trackingCode}`,
+            body: `You have been invited to review "${art.title}".`,
+            bodyFa: `شما به داوری مقاله «${art.titleFa || art.title}» دعوت شده‌اید.`,
+            link: '/reviewer',
+          },
+        });
+      });
+
+      loadMap.set(chosen.id, (loadMap.get(chosen.id) || 0) + 1);
+      perTarget.set(chosen.id, (perTarget.get(chosen.id) || 0) + 1);
+      movedCount += 1;
+    }
+
+    await this.prisma.batchJob.create({
+      data: {
+        tenantId,
+        createdById: actorId,
+        type: 'BULK_ASSIGNMENT',
+        title: `بازتخصیص دعوت‌نامه‌های در انتظار (${movedCount} جابه‌جایی)`,
+        status: failed.length === 0 ? 'COMPLETED' : movedCount > 0 ? 'PARTIAL_FAILED' : 'FAILED',
+        totalItems: pendingInvs.length,
+        processedItems: pendingInvs.length,
+        succeededItems: movedCount,
+        failedItems: failed.length,
+        itemsJson: { fromReviewerId: fromId, movedCount, failed } as any,
+        finishedAt: new Date(),
+      },
+    });
+
+    return {
+      movedCount,
+      failedCount: failed.length,
+      failed,
+      distribution: targets.map((t) => ({
+        reviewerId: t.id,
+        name: `${t.firstNameFa || t.firstName || ''} ${t.lastNameFa || t.lastName || ''}`.trim() || t.email,
+        email: t.email,
+        added: perTarget.get(t.id) || 0,
+      })),
+    };
+  }
 }

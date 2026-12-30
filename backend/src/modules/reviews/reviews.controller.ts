@@ -213,4 +213,49 @@ export class ReviewsController {
   getPerformance(@TenantId() tenantId: string) {
     return this.reviews.getReviewerPerformanceStats(tenantId!);
   }
+
+  @Get('pending-summary')
+  @RequirePermissions('review:invite')
+  getPendingSummary(@TenantId() tenantId: string) {
+    return this.reviews.getPendingInvitationsSummary(tenantId!);
+  }
+
+  @Post('invitations/bulk-due-date')
+  @RequirePermissions('review:invite')
+  bulkUpdateDueDate(
+    @TenantId() tenantId: string,
+    @Body()
+    dto: {
+      newDueDate: string;
+      fromDueDate?: string;
+      reviewerId?: string;
+      includeActiveAssignments?: boolean;
+    },
+  ) {
+    return this.reviews.bulkUpdateDueDate(tenantId!, dto);
+  }
+
+  @Post('invitations/revoke')
+  @RequirePermissions('review:invite')
+  revokePendingInvitations(
+    @TenantId() tenantId: string,
+    @Body() dto: { invitationIds?: string[]; reviewerId?: string },
+  ) {
+    return this.reviews.revokePendingInvitations(tenantId!, dto);
+  }
+
+  @Post('invitations/reassign')
+  @RequirePermissions('review:invite')
+  reassignPendingInvitations(
+    @TenantId() tenantId: string,
+    @CurrentUser('userId') userId: string,
+    @Body()
+    dto: {
+      fromReviewerId: string;
+      toReviewerIds: string[];
+      newDueDate?: string;
+    },
+  ) {
+    return this.reviews.reassignPendingInvitations(tenantId!, userId, dto);
+  }
 }
