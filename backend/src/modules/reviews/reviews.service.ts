@@ -1211,6 +1211,12 @@ export class ReviewsService {
                   review: true,
                 },
               },
+              invitations: {
+                where: { status: InvitationStatus.PENDING },
+                include: {
+                  reviewer: { select: { id: true, firstName: true, lastName: true, firstNameFa: true, lastNameFa: true } },
+                },
+              },
             },
           },
         },

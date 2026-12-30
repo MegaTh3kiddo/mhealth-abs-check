@@ -210,6 +210,42 @@ function ArticlesListContent() {
               );
             },
           } as DataColumn<any>,
+          {
+            key: 'reviewers',
+            header: fa ? 'داوران' : 'Reviewers',
+            sortable: false,
+            render: (a: any) => {
+              const revs: any[] = a.reviewerSummary || [];
+              if (!revs.length) return <span className="text-xs text-muted-foreground">—</span>;
+              return (
+                <div className="flex max-w-xs flex-wrap gap-1">
+                  {revs.map((rv: any) => {
+                    const label = fa ? rv.nameFa || rv.name : rv.name || rv.nameFa;
+                    const suffix =
+                      rv.state === 'COMPLETED'
+                        ? fa ? '✓' : '✓'
+                        : rv.state === 'ACTIVE'
+                          ? fa ? 'فعال' : 'active'
+                          : fa ? 'در انتظار' : 'pending';
+                    const cls =
+                      rv.state === 'COMPLETED'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200'
+                        : rv.state === 'ACTIVE'
+                          ? 'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-200'
+                          : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200';
+                    return (
+                      <span
+                        key={`${rv.id}-${rv.state}`}
+                        className={`inline-flex whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-medium ${cls}`}
+                      >
+                        {label} ({suffix})
+                      </span>
+                    );
+                  })}
+                </div>
+              );
+            },
+          } as DataColumn<any>,
         ]
       : []),
     {

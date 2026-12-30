@@ -373,14 +373,38 @@ export class ArticlesService {
             orderBy: { roundNumber: 'desc' },
             take: 1,
             include: {
-              invitations: {
-                where: { reviewerId: user.userId },
-                select: { id: true, status: true, declineNote: true, dueDate: true },
-              },
-              assignments: {
-                where: { reviewerId: user.userId, isReplaced: false },
-                select: { id: true, completedAt: true, dueDate: true, review: { select: { id: true, normalizedScore: true, rawScore: true } } },
-              },
+              invitations: canViewAll
+                ? {
+                    where: { status: { in: ['PENDING', 'ACCEPTED', 'DECLINED'] } },
+                    select: {
+                      id: true,
+                      reviewerId: true,
+                      status: true,
+                      declineNote: true,
+                      dueDate: true,
+                      reviewer: { select: { id: true, firstName: true, lastName: true, firstNameFa: true, lastNameFa: true } },
+                    },
+                  }
+                : {
+                    where: { reviewerId: user.userId },
+                    select: { id: true, status: true, declineNote: true, dueDate: true },
+                  },
+              assignments: canViewAll
+                ? {
+                    where: { isReplaced: false },
+                    select: {
+                      id: true,
+                      reviewerId: true,
+                      completedAt: true,
+                      dueDate: true,
+                      reviewer: { select: { id: true, firstName: true, lastName: true, firstNameFa: true, lastNameFa: true } },
+                      review: { select: { id: true, normalizedScore: true, rawScore: true } },
+                    },
+                  }
+                : {
+                    where: { reviewerId: user.userId, isReplaced: false },
+                    select: { id: true, completedAt: true, dueDate: true, review: { select: { id: true, normalizedScore: true, rawScore: true } } },
+                  },
             },
           },
         },
@@ -391,8 +415,12 @@ export class ArticlesService {
 
     const enriched = items.map((a: any) => {
       const rnd = a.reviewRounds?.[0];
-      const inv = rnd?.invitations?.[0] || null;
-      const asg = rnd?.assignments?.[0] || null;
+      const inv = canViewAll
+        ? (rnd?.invitations || []).find((i: any) => i.reviewerId === user.userId) || null
+        : rnd?.invitations?.[0] || null;
+      const asg = canViewAll
+        ? (rnd?.assignments || []).find((x: any) => x.reviewerId === user.userId) || null
+        : rnd?.assignments?.[0] || null;
       let myReviewState: string | null = null;
       if (asg?.review || asg?.completedAt) myReviewState = 'REVIEW_COMPLETED';
       else if (asg || inv?.status === 'ACCEPTED') myReviewState = 'ACCEPTED_FOR_REVIEW';
@@ -403,10 +431,40 @@ export class ArticlesService {
         a.submitterId !== user.userId &&
         a.assignedEditorId !== user.userId &&
         tenant?.reviewMode === ReviewMode.DOUBLE_BLIND;
+
+      let reviewerSummary: Array<{ id: string; name: string; nameFa: string; state: string; dueDate: any }> = [];
+      if (canViewAll && rnd) {
+        const seen = new Set<string>();
+        for (const x of rnd.assignments || []) {
+          const r = x.reviewer;
+          if (!r) continue;
+          seen.add(r.id);
+          reviewerSummary.push({
+            id: r.id,
+            name: `${r.firstName || ''} ${r.lastName || ''}`.trim(),
+            nameFa: `${r.firstNameFa || r.firstName || ''} ${r.lastNameFa || r.lastName || ''}`.trim(),
+            state: x.review || x.completedAt ? 'COMPLETED' : 'ACTIVE',
+            dueDate: x.dueDate,
+          });
+        }
+        for (const i of rnd.invitations || []) {
+          const r = i.reviewer;
+          if (!r || seen.has(r.id) || i.status !== 'PENDING') continue;
+          reviewerSummary.push({
+            id: r.id,
+            name: `${r.firstName || ''} ${r.lastName || ''}`.trim(),
+            nameFa: `${r.firstNameFa || r.firstName || ''} ${r.lastNameFa || r.lastName || ''}`.trim(),
+            state: 'PENDING',
+            dueDate: i.dueDate,
+          });
+        }
+      }
+
       return {
         ...a,
         submitter: isDoubleBlindReviewer ? null : a.submitter,
         authors: isDoubleBlindReviewer ? [] : a.authors,
+        reviewerSummary,
         myReviewState,
         myDeclineNote: inv?.declineNote || null,
         reviewRounds: undefined,

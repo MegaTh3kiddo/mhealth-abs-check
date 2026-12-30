@@ -476,6 +476,7 @@ export default function AssignmentsPage() {
           <CardContent className="divide-y divide-border/70 p-0">
             {filteredArticles.map((a) => {
               const assignments = a.reviewRounds?.[0]?.assignments || [];
+              const pendingInvitations = a.reviewRounds?.[0]?.invitations || [];
               const checked = selectedArticles.includes(a.id);
               return (
                 <div
@@ -529,14 +530,22 @@ export default function AssignmentsPage() {
                     </div>
                   </div>
 
-                  {assignments.length > 0 && (
+                  {(assignments.length > 0 || pendingInvitations.length > 0) && (
                     <div className="flex flex-wrap gap-1.5 ps-6">
                       {assignments.map((asg: any) => (
                         <Badge key={asg.id} tone={asg.review ? 'success' : 'info'}>
                           {fa
                             ? `${asg.reviewer?.firstNameFa || asg.reviewer?.firstName || ''} ${asg.reviewer?.lastNameFa || asg.reviewer?.lastName || ''}`.trim()
                             : `${asg.reviewer?.firstName || ''} ${asg.reviewer?.lastName || ''}`.trim()}{' '}
-                          ({formatDate(asg.dueDate, lang)})
+                          ({asg.review ? (fa ? 'داوری‌شده' : 'done') : formatDateOnly(asg.dueDate, lang)})
+                        </Badge>
+                      ))}
+                      {pendingInvitations.map((inv: any) => (
+                        <Badge key={inv.id} tone="warning">
+                          {fa
+                            ? `${inv.reviewer?.firstNameFa || inv.reviewer?.firstName || ''} ${inv.reviewer?.lastNameFa || inv.reviewer?.lastName || ''}`.trim()
+                            : `${inv.reviewer?.firstName || ''} ${inv.reviewer?.lastName || ''}`.trim()}{' '}
+                          ({fa ? `در انتظار — ${formatDateOnly(inv.dueDate, 'fa')}` : `pending — ${formatDateOnly(inv.dueDate, 'en')}`})
                         </Badge>
                       ))}
                     </div>
