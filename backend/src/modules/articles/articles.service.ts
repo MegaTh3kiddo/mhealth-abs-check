@@ -324,7 +324,7 @@ export class ArticlesService {
     },
   ) {
     const page = Math.max(1, query.page || 1);
-    const limit = Math.min(100, Math.max(1, query.limit || 20));
+    const limit = Math.min(1000, Math.max(1, query.limit || 20));
     const canViewAll = hasTenantPermission(user, tenantId, 'article:view_all');
     const tenant = !canViewAll
       ? await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { reviewMode: true } })

@@ -200,8 +200,8 @@ function ArticlesListContent() {
       render: (a) => {
         const isDup = dupTitleSet.has(String(a.title || a.titleFa || '').trim().toLowerCase());
         return (
-          <div className="flex max-w-md items-center gap-1.5">
-            <Link href={`/articles/${a.id}`} dir="auto" className="truncate font-medium text-foreground hover:text-primary">
+          <div className="flex max-w-md min-w-0 flex-wrap items-start gap-1.5">
+            <Link href={`/articles/${a.id}`} dir="auto" className="line-clamp-2 break-words leading-snug font-medium text-foreground hover:text-primary">
               {fa ? a.titleFa || a.title : a.title}
             </Link>
             {isDup && (

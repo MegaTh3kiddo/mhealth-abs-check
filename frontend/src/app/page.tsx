@@ -132,14 +132,25 @@ export default function DashboardPage() {
     [data, lang],
   );
 
-  const studyTypeData = useMemo(
-    () =>
-      (data?.studyTypeBreakdown || []).map((item: any) => ({
-        name: item.studyType,
-        value: item.count,
-      })),
-    [data],
-  );
+  const studyTypeData = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of data?.studyTypeBreakdown || []) {
+      const raw = String(item.studyType || 'Unknown').trim();
+      const short = fa ? raw.split('(')[0].trim() : raw;
+      const lower = short.toLowerCase();
+      let label = short;
+      if (lower.includes('systematic')) label = fa ? 'مروری نظام‌مند' : 'Systematic Review';
+      else if (lower.includes('scoping')) label = fa ? 'مرور حوزه‌ای' : 'Scoping Review';
+      else if (lower.includes('meta')) label = fa ? 'فراتحلیل' : 'Meta-Analysis';
+      else if (lower.includes('observational') || lower.includes('مشاهده')) label = fa ? 'اصیل مشاهده‌ای' : 'Observational';
+      else if (lower.includes('interventional') || lower.includes('مداخله')) label = fa ? 'اصیل مداخله‌ای' : 'Interventional';
+      else if (lower.includes('interim') || lower.includes('preliminary') || lower.includes('اتمام')) label = fa ? 'گزارش مقدماتی' : 'Interim Report';
+      map.set(label, (map.get(label) || 0) + (Number(item.count) || 0));
+    }
+    return Array.from(map.entries())
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value);
+  }, [data, fa]);
 
   const workloadData = data?.reviewerWorkload || [];
 
@@ -760,10 +771,10 @@ export default function DashboardPage() {
                   <CardHeader>
                     <CardTitle>{fa ? 'نوع مطالعه' : 'Study Types'}</CardTitle>
                   </CardHeader>
-                  <CardContent className="flex h-72 flex-col justify-between">
+                  <CardContent className="flex flex-col gap-3">
                     {studyTypeData.length ? (
                       <>
-                        <div dir="ltr" className="min-h-0 flex-1">
+                        <div dir="ltr" className="h-48 w-full">
                           <ResponsiveContainer width="100%" height="100%">
                             <PieChart>
                               <Pie
@@ -773,8 +784,8 @@ export default function DashboardPage() {
                                 cx="50%"
                                 cy="50%"
                                 innerRadius={42}
-                                outerRadius={68}
-                                paddingAngle={3}
+                                outerRadius={72}
+                                paddingAngle={2}
                                 isAnimationActive={false}
                               >
                                 {studyTypeData.map((_: any, idx: number) => (
@@ -792,18 +803,26 @@ export default function DashboardPage() {
                             </PieChart>
                           </ResponsiveContainer>
                         </div>
-                        <ul className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-2 text-[11px] text-muted-foreground">
-                          {studyTypeData.map((item: any, idx: number) => (
-                            <li key={idx} className="inline-flex items-center gap-1">
-                              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }} />
-                              <span className="max-w-[120px] truncate">{item.name}</span>
-                              <span className="font-semibold tabular-nums text-foreground">({item.value})</span>
-                            </li>
-                          ))}
+                        <ul className="space-y-1.5 text-xs text-muted-foreground">
+                          {studyTypeData.map((item: any, idx: number) => {
+                            const total = studyTypeData.reduce((s, x) => s + x.value, 0) || 1;
+                            const pct = Math.round((item.value / total) * 100);
+                            return (
+                              <li key={idx} className="flex items-center justify-between gap-2">
+                                <span className="inline-flex min-w-0 items-center gap-1.5">
+                                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }} />
+                                  <span className="truncate text-foreground">{item.name}</span>
+                                </span>
+                                <span className="shrink-0 font-semibold tabular-nums text-foreground">
+                                  {item.value} ({pct}%)
+                                </span>
+                              </li>
+                            );
+                          })}
                         </ul>
                       </>
                     ) : (
-                      <EmptyState title={t.common.noData} className="h-full border-0 bg-transparent" />
+                      <EmptyState title={t.common.noData} className="h-48 border-0 bg-transparent" />
                     )}
                   </CardContent>
                 </Card>
@@ -966,7 +985,7 @@ export default function DashboardPage() {
                       >
                         <div className="min-w-0">
                           <span className="ds-code font-medium text-primary">{a.round?.article?.trackingCode}</span>{' '}
-                          <span className="truncate text-foreground">{fa ? a.round?.article?.titleFa || a.round?.article?.title : a.round?.article?.title}</span>
+                          <span dir="auto" className="line-clamp-2 break-words text-foreground">{fa ? a.round?.article?.titleFa || a.round?.article?.title : a.round?.article?.title}</span>
                         </div>
                         <Badge tone="success">{fa ? `تکمیل (${a.review?.normalizedScore ?? '—'})` : `Done (${a.review?.normalizedScore ?? '—'})`}</Badge>
                       </Link>
@@ -979,7 +998,7 @@ export default function DashboardPage() {
                       >
                         <div className="min-w-0">
                           <span className="ds-code font-medium text-primary">{a.round?.article?.trackingCode}</span>{' '}
-                          <span className="truncate text-foreground">{fa ? a.round?.article?.titleFa || a.round?.article?.title : a.round?.article?.title}</span>
+                          <span dir="auto" className="line-clamp-2 break-words text-foreground">{fa ? a.round?.article?.titleFa || a.round?.article?.title : a.round?.article?.title}</span>
                         </div>
                         <Badge tone="info">{fa ? 'فعال' : 'Active'}</Badge>
                       </Link>
@@ -992,7 +1011,7 @@ export default function DashboardPage() {
                       >
                         <div className="min-w-0">
                           <span className="ds-code font-medium text-primary">{inv.round?.article?.trackingCode}</span>{' '}
-                          <span className="truncate text-foreground">{fa ? inv.round?.article?.titleFa || inv.round?.article?.title : inv.round?.article?.title}</span>
+                          <span dir="auto" className="line-clamp-2 break-words text-foreground">{fa ? inv.round?.article?.titleFa || inv.round?.article?.title : inv.round?.article?.title}</span>
                         </div>
                         <Badge tone="warning">{fa ? 'در انتظار' : 'Pending'}</Badge>
                       </Link>

@@ -569,7 +569,7 @@ export default function AssignmentsPage() {
                           >
                             {a.trackingCode}
                           </Link>
-                          <span className="truncate text-sm font-medium text-foreground">{fa ? a.titleFa || a.title : a.title}</span>
+                          <span dir="auto" className="line-clamp-2 break-words text-sm font-medium leading-snug text-foreground">{fa ? a.titleFa || a.title : a.title}</span>
                           {duplicateTitles.has(String(a.title || a.titleFa || '').trim().toLowerCase()) && (
                             <span className="shrink-0 rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700">
                               {fa ? 'تکراری؟' : 'Dup?'}

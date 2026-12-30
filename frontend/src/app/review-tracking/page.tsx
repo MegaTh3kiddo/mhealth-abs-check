@@ -12,6 +12,7 @@ import {
   Sliders,
   Users,
 } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   Badge,
   Button,
@@ -45,7 +46,7 @@ export default function ReviewTrackingPage() {
     if (!activeTenantId) return;
     setLoading(true);
     Promise.all([
-      apiFetch<any>('/articles?limit=100', { tenantId: activeTenantId }).catch(() => ({ items: [] })),
+      apiFetch<any>('/articles?limit=1000', { tenantId: activeTenantId }).catch(() => ({ items: [] })),
       apiFetch<any[]>('/reviews/decision-center', { tenantId: activeTenantId }).catch(() => []),
     ])
       .then(([artRes, decRes]) => {
@@ -170,6 +171,46 @@ export default function ReviewTrackingPage() {
         />
       </div>
 
+      {!loading && trackedRows.length > 0 && (
+        <Card>
+          <CardContent className="p-4">
+            <div className="mb-2 text-xs font-semibold text-foreground">
+              {fa ? `نمودار وضعیت مراحل داوری (کل: ${trackedRows.length} مقاله)` : `Review Pipeline Breakdown (Total: ${trackedRows.length})`}
+            </div>
+            <div dir="ltr" className="h-44 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={[
+                    { name: fa ? 'منتظر داور' : 'Waiting', count: stats.waitingAssign, fill: '#94a3b8' },
+                    { name: fa ? 'در حال داوری' : 'In Review', count: stats.inReview, fill: '#0ea5e9' },
+                    { name: fa ? 'اختلاف رأی' : 'Discrepancy', count: stats.discrepancy, fill: '#f59e0b' },
+                    { name: fa ? 'آماده تصمیم' : 'Ready', count: stats.readyDecision, fill: '#10b981' },
+                  ]}
+                  margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: 'hsl(var(--surface))',
+                      borderColor: 'hsl(var(--border))',
+                      borderRadius: '8px',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Bar dataKey="count" radius={[6, 6, 0, 0]} isAnimationActive={false}>
+                    {['#94a3b8', '#0ea5e9', '#f59e0b', '#10b981'].map((color, idx) => (
+                      <Cell key={idx} fill={color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs
           items={[
@@ -222,7 +263,7 @@ export default function ReviewTrackingPage() {
                       )}
                     </div>
 
-                    <div className="text-sm font-semibold text-foreground truncate">
+                    <div dir="auto" className="text-sm font-semibold text-foreground line-clamp-2 break-words leading-snug">
                       {fa ? row.titleFa || row.title : row.title}
                     </div>
 
