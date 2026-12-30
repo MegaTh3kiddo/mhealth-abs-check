@@ -685,7 +685,7 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              {/* Analytical Charts: Status Bar + Study Type (top row 6+6), Full-Row Reviewer Workload below (12) */}
+              {/* Analytical Charts: Status Bar + Study Type (top row 6+6), Full-Row Reviewer Workload below */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
                 <Card className="lg:col-span-6">
                   <CardHeader>
@@ -724,72 +724,7 @@ export default function DashboardPage() {
                   </CardContent>
                 </Card>
 
-                <Card className="lg:col-span-12 lg:order-3">
-                  <CardHeader>
-                    <CardTitle>{fa ? 'بار کاری داوران در برابر ظرفیت' : 'Reviewer Workload vs Capacity'}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="flex flex-col gap-3">
-                    {(data?.reviewerProgress || []).length ? (
-                      (() => {
-                        const rows = [...(data.reviewerProgress || [])]
-                          .sort((a: any, b: any) => b.total - a.total)
-                          .map((r: any) => ({
-                            name: r.name,
-                            completed: r.completed || 0,
-                            active: r.active || 0,
-                            pending: r.pending || 0,
-                            capacity: r.capacity || 22,
-                          }));
-                        return (
-                          <>
-                            <div dir="ltr" className="w-full overflow-x-auto">
-                              <div style={{ minWidth: Math.max(640, rows.length * 66), height: 320 }}>
-                                <ResponsiveContainer width="100%" height="100%">
-                                  <BarChart data={rows} margin={{ top: 10, right: 16, left: -10, bottom: 72 }}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--chart-grid))" vertical={false} />
-                                    <XAxis
-                                      dataKey="name"
-                                      interval={0}
-                                      angle={-28}
-                                      textAnchor="end"
-                                      height={82}
-                                      tick={{ fontSize: 11, fill: 'hsl(var(--foreground))' }}
-                                      axisLine={false}
-                                      tickLine={false}
-                                    />
-                                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
-                                    <Tooltip
-                                      contentStyle={{
-                                        backgroundColor: 'hsl(var(--surface))',
-                                        borderColor: 'hsl(var(--border))',
-                                        borderRadius: '8px',
-                                        fontSize: '12px',
-                                      }}
-                                    />
-                                    <Bar name={fa ? 'تکمیل‌شده' : 'Done'} dataKey="completed" stackId="load" fill="#10b981" maxBarSize={24} isAnimationActive={false} />
-                                    <Bar name={fa ? 'فعال' : 'Active'} dataKey="active" stackId="load" fill="#0ea5e9" maxBarSize={24} isAnimationActive={false} />
-                                    <Bar name={fa ? 'در انتظار' : 'Pending'} dataKey="pending" stackId="load" fill="#f59e0b" radius={[3, 3, 0, 0]} maxBarSize={24} isAnimationActive={false} />
-                                    <Bar name={fa ? 'سقف ظرفیت' : 'Capacity'} dataKey="capacity" fill="#cbd5e1" radius={[3, 3, 0, 0]} maxBarSize={16} isAnimationActive={false} />
-                                  </BarChart>
-                                </ResponsiveContainer>
-                              </div>
-                            </div>
-                            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
-                              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />{fa ? 'تکمیل‌شده' : 'Done'}</span>
-                              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-sky-500" />{fa ? 'فعال (پذیرفته‌شده)' : 'Active'}</span>
-                              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />{fa ? 'دعوت در انتظار' : 'Pending'}</span>
-                              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-slate-300" />{fa ? 'سقف ظرفیت' : 'Capacity'}</span>
-                            </div>
-                          </>
-                        );
-                      })()
-                    ) : (
-                      <EmptyState title={t.common.noData} className="h-48 border-0 bg-transparent" />
-                    )}
-                  </CardContent>
-                </Card>
-
-                <Card className="lg:col-span-6 lg:order-2">
+                <Card className="lg:col-span-6">
                   <CardHeader>
                     <CardTitle>{fa ? 'نوع مطالعه' : 'Study Types'}</CardTitle>
                   </CardHeader>
@@ -849,6 +784,160 @@ export default function DashboardPage() {
                   </CardContent>
                 </Card>
               </div>
+
+              {/* Full-Row Reviewer Workload vs Capacity Chart (HTML/CSS columns for crisp horizontal Persian labels) */}
+              <section aria-label={fa ? 'بار کاری داوران در برابر ظرفیت' : 'Reviewer Workload vs Capacity'} className="w-full min-w-0">
+                <Card className="w-full">
+                  <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <CardTitle>{fa ? 'بار کاری داوران در برابر ظرفیت' : 'Reviewer Workload vs Capacity'}</CardTitle>
+                      {(data?.reviewerProgress || []).length > 0 && (() => {
+                        const list = data.reviewerProgress || [];
+                        const totalLoad = list.reduce((s: number, r: any) => s + (r.completed || 0) + (r.active || 0) + (r.pending || 0), 0);
+                        const totalCap = list.reduce((s: number, r: any) => s + (r.capacity || 22), 0);
+                        const overCount = list.filter((r: any) => ((r.completed || 0) + (r.active || 0) + (r.pending || 0)) > (r.capacity || 22)).length;
+                        return (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {fa
+                              ? `مجموع تخصیص: ${totalLoad} از ظرفیت کل ${totalCap} (${list.length} داور)${overCount > 0 ? ` • ${overCount} داور بالای سقف ظرفیت` : ''}`
+                              : `Total load: ${totalLoad} / ${totalCap} (${list.length} reviewers)${overCount > 0 ? ` • ${overCount} over capacity` : ''}`}
+                          </p>
+                        );
+                      })()}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />{fa ? 'تکمیل‌شده' : 'Done'}</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-sky-500" />{fa ? 'فعال' : 'Active'}</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />{fa ? 'در انتظار' : 'Pending'}</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="inline-block w-3.5 border-t-2 border-dashed border-slate-600 dark:border-slate-300" />{fa ? 'سقف ظرفیت' : 'Capacity'}</span>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="w-full min-w-0">
+                    {(data?.reviewerProgress || []).length ? (
+                      (() => {
+                        const rows = [...(data.reviewerProgress || [])]
+                          .map((r: any) => {
+                            const completed = r.completed || 0;
+                            const active = r.active || 0;
+                            const pending = r.pending || 0;
+                            const total = completed + active + pending;
+                            const capacity = r.capacity || 22;
+                            return { id: r.id, name: r.name, completed, active, pending, total, capacity };
+                          })
+                          .sort((a, b) => b.total - a.total || b.capacity - a.capacity);
+                        const rawMax = Math.max(
+                          10,
+                          ...rows.map((r) => Math.max(r.total, r.capacity))
+                        );
+                        const step = rawMax <= 20 ? 5 : rawMax <= 50 ? 10 : Math.ceil(rawMax / 5 / 5) * 5;
+                        const chartMax = Math.ceil(rawMax / step) * step;
+                        const ticks = [chartMax, Math.round(chartMax * 0.75), Math.round(chartMax * 0.5), Math.round(chartMax * 0.25), 0];
+                        return (
+                          <div className="w-full overflow-x-auto pb-2 pt-2">
+                            <div className="flex min-w-max gap-3 sm:min-w-full">
+                              {/* Y-axis labels */}
+                              <div className="flex h-64 w-8 shrink-0 flex-col justify-between pb-0.5 text-end text-[11px] tabular-nums text-muted-foreground">
+                                {ticks.map((tk) => (
+                                  <span key={tk} className="leading-none">{tk}</span>
+                                ))}
+                              </div>
+
+                              {/* Plot area + bottom name labels */}
+                              <div className="relative flex flex-1 flex-col min-w-0">
+                                <div className="relative h-64 w-full border-b border-border">
+                                  {/* Horizontal gridlines */}
+                                  <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
+                                    {ticks.map((tk) => (
+                                      <div key={tk} className="w-full border-t border-dashed border-border/60 first:border-t-0" />
+                                    ))}
+                                  </div>
+
+                                  {/* Columns */}
+                                  <div className="relative z-10 flex h-full w-full items-end justify-around gap-2 px-1">
+                                    {rows.map((r) => {
+                                      const over = r.total > r.capacity;
+                                      const capPct = Math.min(100, (r.capacity / chartMax) * 100);
+                                      const donePct = (r.completed / chartMax) * 100;
+                                      const actPct = (r.active / chartMax) * 100;
+                                      const pendPct = (r.pending / chartMax) * 100;
+                                      const barTopPct = Math.min(100, donePct + actPct + pendPct);
+                                      const tip = `${r.name}\n${fa ? 'تکمیل‌شده' : 'Done'}: ${r.completed}\n${fa ? 'فعال' : 'Active'}: ${r.active}\n${fa ? 'در انتظار' : 'Pending'}: ${r.pending}\n${fa ? 'کل / ظرفیت' : 'Total / Cap'}: ${r.total} / ${r.capacity}`;
+                                      return (
+                                        <button
+                                          key={r.id}
+                                          type="button"
+                                          onClick={() => void openReviewerProfile(r.id)}
+                                          title={tip}
+                                          className="group relative flex h-full min-w-[54px] max-w-[92px] flex-1 flex-col items-center justify-end focus:outline-none"
+                                        >
+                                          {/* Capacity dashed marker across column */}
+                                          <div
+                                            className="pointer-events-none absolute inset-x-0.5 z-20 border-t-2 border-dashed border-slate-600/80 dark:border-slate-300/75"
+                                            style={{ bottom: `${capPct}%` }}
+                                          />
+                                          {/* Count label above bar */}
+                                          <span
+                                            className={`pointer-events-none absolute z-20 whitespace-nowrap rounded px-1 py-0.5 text-[10px] font-semibold tabular-nums transition-transform group-hover:scale-110 ${
+                                              over ? 'text-rose-600 dark:text-rose-400' : 'text-foreground'
+                                            }`}
+                                            style={{ bottom: `calc(${Math.min(92, barTopPct)}% + 4px)` }}
+                                          >
+                                            {r.total}/{r.capacity}
+                                          </span>
+                                          {/* Stacked bar */}
+                                          <div className="flex w-7 sm:w-9 flex-col-reverse overflow-hidden rounded-t-md bg-surface-muted/40 transition-opacity group-hover:opacity-90" style={{ height: `${Math.max(r.total > 0 ? 2 : 0, barTopPct)}%` }}>
+                                            {r.completed > 0 && (
+                                              <div
+                                                className="w-full bg-emerald-500"
+                                                style={{ height: `${(r.completed / Math.max(1, r.total)) * 100}%` }}
+                                              />
+                                            )}
+                                            {r.active > 0 && (
+                                              <div
+                                                className="w-full bg-sky-500"
+                                                style={{ height: `${(r.active / Math.max(1, r.total)) * 100}%` }}
+                                              />
+                                            )}
+                                            {r.pending > 0 && (
+                                              <div
+                                                className="w-full bg-amber-400"
+                                                style={{ height: `${(r.pending / Math.max(1, r.total)) * 100}%` }}
+                                              />
+                                            )}
+                                          </div>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+
+                                {/* Horizontal bottom reviewer names (crisp, non-rotated, clickable) */}
+                                <div className="flex w-full items-start justify-around gap-2 px-1 pt-2.5">
+                                  {rows.map((r) => (
+                                    <button
+                                      key={r.id}
+                                      type="button"
+                                      onClick={() => void openReviewerProfile(r.id)}
+                                      title={r.name}
+                                      className="min-w-[54px] max-w-[92px] flex-1 text-center text-[11px] font-medium leading-snug text-foreground hover:text-primary transition-colors"
+                                    >
+                                      <span dir="auto" className="line-clamp-2 break-words">
+                                        {r.name}
+                                      </span>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()
+                    ) : (
+                      <EmptyState title={t.common.noData} className="h-48 border-0 bg-transparent" />
+                    )}
+                  </CardContent>
+                </Card>
+              </section>
             </>
           )}
 
