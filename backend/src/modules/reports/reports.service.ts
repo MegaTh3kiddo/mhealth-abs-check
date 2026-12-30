@@ -63,6 +63,7 @@ export class ReportsService {
         },
         select: {
           id: true,
+          email: true,
           firstName: true,
           lastName: true,
           firstNameFa: true,
@@ -70,13 +71,103 @@ export class ReportsService {
           reviewerProfile: { select: { maxConcurrent: true } },
           _count: {
             select: {
-              reviewAssignments: { where: { completedAt: null, isReplaced: false } },
+              reviewAssignments: { where: { completedAt: null, isReplaced: false, round: { article: { tenantId } } } },
             },
           },
         },
-        take: 8,
       }),
     ]);
+
+    const [
+      completedAssignments,
+      activeAssignments,
+      pendingInvitations,
+      nonDraftArticles,
+      reviewerStatsRows,
+    ] = await Promise.all([
+      this.prisma.reviewAssignment.count({
+        where: { completedAt: { not: null }, isReplaced: false, round: { article: { tenantId } } },
+      }),
+      this.prisma.reviewAssignment.count({
+        where: { completedAt: null, isReplaced: false, round: { article: { tenantId } } },
+      }),
+      this.prisma.reviewerInvitation.count({
+        where: { status: InvitationStatus.PENDING, round: { article: { tenantId } } },
+      }),
+      this.prisma.article.findMany({
+        where: { tenantId, status: { not: ArticleStatus.DRAFT } },
+        select: {
+          id: true,
+          reviewRounds: {
+            orderBy: { roundNumber: 'desc' },
+            take: 1,
+            select: {
+              assignments: { where: { isReplaced: false }, select: { completedAt: true } },
+              invitations: { where: { status: InvitationStatus.PENDING }, select: { id: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.user.findMany({
+        where: {
+          isActive: true,
+          userRoles: { some: { role: { code: 'REVIEWER' }, OR: [{ tenantId }, { tenantId: null }] } },
+        },
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+          firstNameFa: true,
+          lastNameFa: true,
+          reviewerProfile: { select: { maxConcurrent: true } },
+          reviewAssignments: {
+            where: { isReplaced: false, round: { article: { tenantId } } },
+            select: { completedAt: true },
+          },
+          reviewerInvitations: {
+            where: { status: InvitationStatus.PENDING, round: { article: { tenantId } } },
+            select: { id: true },
+          },
+        },
+      }),
+    ]);
+
+    let articlesCompleted = 0;
+    let articlesActive = 0;
+    let articlesPendingOnly = 0;
+    let articlesUnassigned = 0;
+    for (const a of nonDraftArticles) {
+      const rnd = a.reviewRounds[0];
+      const asgs = rnd?.assignments || [];
+      const invs = rnd?.invitations || [];
+      if (asgs.some((x) => x.completedAt)) articlesCompleted += 1;
+      else if (asgs.length > 0) articlesActive += 1;
+      else if (invs.length > 0) articlesPendingOnly += 1;
+      else articlesUnassigned += 1;
+    }
+
+    const totalTasks = completedAssignments + activeAssignments + pendingInvitations;
+    const totalNonDraft = nonDraftArticles.length;
+    const assignedArticles = articlesCompleted + articlesActive + articlesPendingOnly;
+
+    const reviewerProgress = reviewerStatsRows
+      .map((r) => {
+        const completed = r.reviewAssignments.filter((x) => x.completedAt).length;
+        const active = r.reviewAssignments.length - completed;
+        const pending = r.reviewerInvitations.length;
+        return {
+          id: r.id,
+          name: `${r.firstNameFa || r.firstName} ${r.lastNameFa || r.lastName}`.trim(),
+          email: r.email,
+          completed,
+          active,
+          pending,
+          total: completed + active + pending,
+          capacity: r.reviewerProfile?.maxConcurrent ?? 22,
+        };
+      })
+      .sort((a, b) => b.completed - a.completed || b.active - a.active || b.pending - a.pending);
 
     const decided = accepted + rejected;
     const acceptanceRate = decided > 0 ? Math.round((accepted / decided) * 1000) / 10 : 0;
@@ -110,8 +201,21 @@ export class ReportsService {
       reviewerWorkload: activeReviewers.map((r: any) => ({
         name: `${r.firstNameFa || r.firstName} ${r.lastNameFa || r.lastName}`.trim(),
         active: r._count?.reviewAssignments ?? 0,
-        capacity: r.reviewerProfile?.maxConcurrent ?? 4,
+        capacity: r.reviewerProfile?.maxConcurrent ?? 22,
       })),
+      reviewProgress: {
+        totalArticles: totalNonDraft,
+        articlesCompleted,
+        articlesActive,
+        articlesPendingOnly,
+        articlesUnassigned,
+        completedAssignments,
+        activeAssignments,
+        pendingInvitations,
+        coveragePct: totalNonDraft > 0 ? Math.round((assignedArticles / totalNonDraft) * 1000) / 10 : 0,
+        completionPct: totalTasks > 0 ? Math.round((completedAssignments / totalTasks) * 1000) / 10 : 0,
+      },
+      reviewerProgress,
     };
   }
 

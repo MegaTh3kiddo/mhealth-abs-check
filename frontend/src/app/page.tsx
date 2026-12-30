@@ -411,6 +411,121 @@ export default function DashboardPage() {
                 </Card>
               </section>
 
+              {data?.reviewProgress && (
+                <section aria-label={fa ? 'پیشرفت داوری' : 'Review Progress'} className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                  <Card className="lg:col-span-5">
+                    <CardHeader>
+                      <CardTitle>{fa ? 'پیشرفت کلی داوری مقالات' : 'Overall Review Progress'}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-muted-foreground">{fa ? 'درصد پوشش تخصیص مقالات' : 'Article Coverage'}</span>
+                          <span className="font-semibold tabular-nums text-foreground">
+                            {data.reviewProgress.coveragePct}% ({data.reviewProgress.totalArticles - data.reviewProgress.articlesUnassigned}/{data.reviewProgress.totalArticles})
+                          </span>
+                        </div>
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                          <div
+                            className="h-full rounded-full bg-sky-500 transition-all"
+                            style={{ width: `${Math.min(100, data.reviewProgress.coveragePct)}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-muted-foreground">{fa ? 'درصد تکمیل کل دعوت‌نامه‌ها و داوری‌ها' : 'Review Completion'}</span>
+                          <span className="font-semibold tabular-nums text-foreground">
+                            {data.reviewProgress.completionPct}% ({data.reviewProgress.completedAssignments}/{data.reviewProgress.completedAssignments + data.reviewProgress.activeAssignments + data.reviewProgress.pendingInvitations})
+                          </span>
+                        </div>
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                          <div
+                            className="h-full rounded-full bg-emerald-500 transition-all"
+                            style={{ width: `${Math.min(100, data.reviewProgress.completionPct)}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div dir="ltr" className="h-44">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart
+                            data={[
+                              { name: fa ? 'تکمیل‌شده' : 'Done', count: data.reviewProgress.completedAssignments, fill: '#10b981' },
+                              { name: fa ? 'فعال' : 'Active', count: data.reviewProgress.activeAssignments, fill: '#0ea5e9' },
+                              { name: fa ? 'در انتظار' : 'Pending', count: data.reviewProgress.pendingInvitations, fill: '#f59e0b' },
+                              { name: fa ? 'بدون داور' : 'Unassigned', count: data.reviewProgress.articlesUnassigned, fill: '#94a3b8' },
+                            ]}
+                            margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                            <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                            <YAxis tick={{ fontSize: 11 }} />
+                            <Tooltip
+                              contentStyle={{
+                                backgroundColor: 'hsl(var(--surface))',
+                                borderColor: 'hsl(var(--border))',
+                                borderRadius: '8px',
+                                fontSize: '12px',
+                              }}
+                            />
+                            <Bar dataKey="count" radius={[6, 6, 0, 0]} isAnimationActive={false}>
+                              {[
+                                '#10b981',
+                                '#0ea5e9',
+                                '#f59e0b',
+                                '#94a3b8',
+                              ].map((color, idx) => (
+                                <Cell key={idx} fill={color} />
+                              ))}
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="lg:col-span-7">
+                    <CardHeader className="flex flex-row items-center justify-between gap-2">
+                      <CardTitle>{fa ? `پیشرفت داوری به تفکیک داور (${(data.reviewerProgress || []).length})` : `Progress by Reviewer (${(data.reviewerProgress || []).length})`}</CardTitle>
+                      <Link href="/assignments" className="text-xs font-medium text-primary hover:underline">
+                        {fa ? 'مدیریت تخصیص ←' : 'Manage →'}
+                      </Link>
+                    </CardHeader>
+                    <CardContent className="max-h-80 space-y-2.5 overflow-y-auto">
+                      {(data.reviewerProgress || []).map((rv: any) => {
+                        const pct = rv.total > 0 ? Math.round((rv.completed / rv.total) * 100) : 0;
+                        return (
+                          <div key={rv.id} className="space-y-1 rounded-md border border-border/60 bg-surface-muted/20 px-3 py-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <span className="font-medium text-foreground">{rv.name}</span>
+                              <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
+                                <Badge tone="success">{fa ? `تکمیل: ${rv.completed}` : `Done: ${rv.completed}`}</Badge>
+                                <Badge tone="info">{fa ? `فعال: ${rv.active}` : `Active: ${rv.active}`}</Badge>
+                                <Badge tone="warning">{fa ? `انتظار: ${rv.pending}` : `Pending: ${rv.pending}`}</Badge>
+                                <span className="text-[11px] font-semibold text-muted-foreground">{pct}%</span>
+                              </div>
+                            </div>
+                            <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface-muted">
+                              {rv.completed > 0 && (
+                                <div className="h-full bg-emerald-500" style={{ width: `${(rv.completed / Math.max(1, rv.total)) * 100}%` }} />
+                              )}
+                              {rv.active > 0 && (
+                                <div className="h-full bg-sky-500" style={{ width: `${(rv.active / Math.max(1, rv.total)) * 100}%` }} />
+                              )}
+                              {rv.pending > 0 && (
+                                <div className="h-full bg-amber-400" style={{ width: `${(rv.pending / Math.max(1, rv.total)) * 100}%` }} />
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </CardContent>
+                  </Card>
+                </section>
+              )}
+
               {/* Operational Command Center: Action Required + Recent Queue */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
                 <div className="space-y-4 lg:col-span-5">
