@@ -728,41 +728,64 @@ export default function DashboardPage() {
                   <CardHeader>
                     <CardTitle>{fa ? 'بار کاری داوران در برابر ظرفیت' : 'Reviewer Workload vs Capacity'}</CardTitle>
                   </CardHeader>
-                  <CardContent className="flex h-72 flex-col justify-between">
-                    {workloadData.length ? (
-                      <>
-                        <div dir="ltr" className="min-h-0 flex-1">
-                          <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={workloadData} margin={{ top: 8, right: 8, left: -16, bottom: 4 }}>
-                              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--chart-grid))" vertical={false} />
-                              <XAxis dataKey="name" tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
-                              <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
-                              <Tooltip
-                                contentStyle={{
-                                  backgroundColor: 'hsl(var(--surface))',
-                                  borderColor: 'hsl(var(--border))',
-                                  borderRadius: '8px',
-                                  fontSize: '12px',
-                                }}
-                              />
-                              <Bar name={fa ? 'داوری فعال' : 'Active'} dataKey="active" fill="hsl(var(--chart-1))" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
-                              <Bar name={fa ? 'سقف ظرفیت' : 'Capacity'} dataKey="capacity" fill="hsl(var(--chart-2))" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
-                            </BarChart>
-                          </ResponsiveContainer>
-                        </div>
-                        <div className="flex items-center justify-center gap-5 pt-2 text-[11px] text-muted-foreground">
-                          <span className="inline-flex items-center gap-1.5">
-                            <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: 'hsl(var(--chart-1))' }} />
-                            {fa ? 'داوری فعال' : 'Active'}
-                          </span>
-                          <span className="inline-flex items-center gap-1.5">
-                            <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: 'hsl(var(--chart-2))' }} />
-                            {fa ? 'سقف ظرفیت' : 'Capacity'}
-                          </span>
-                        </div>
-                      </>
+                  <CardContent className="flex flex-col gap-2">
+                    {(data?.reviewerProgress || []).length ? (
+                      (() => {
+                        const rows = [...(data.reviewerProgress || [])]
+                          .filter((r: any) => r.total > 0 || r.capacity > 0)
+                          .sort((a: any, b: any) => b.total - a.total)
+                          .slice(0, 12)
+                          .map((r: any) => ({
+                            name: String(r.name || '').length > 16 ? String(r.name).slice(0, 16) + '…' : r.name,
+                            fullName: r.name,
+                            completed: r.completed || 0,
+                            active: r.active || 0,
+                            pending: r.pending || 0,
+                            capacity: r.capacity || 22,
+                          }));
+                        const chartH = Math.max(220, rows.length * 26);
+                        return (
+                          <>
+                            <div dir="ltr" style={{ height: chartH }} className="w-full">
+                              <ResponsiveContainer width="100%" height="100%">
+                                <BarChart layout="vertical" data={rows} margin={{ top: 4, right: 12, left: 4, bottom: 4 }}>
+                                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--chart-grid))" horizontal={false} />
+                                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
+                                  <YAxis
+                                    type="category"
+                                    dataKey="name"
+                                    width={108}
+                                    tick={{ fontSize: 10, fill: 'hsl(var(--foreground))' }}
+                                    axisLine={false}
+                                    tickLine={false}
+                                  />
+                                  <Tooltip
+                                    labelFormatter={(_label, payload) => payload?.[0]?.payload?.fullName || _label}
+                                    contentStyle={{
+                                      backgroundColor: 'hsl(var(--surface))',
+                                      borderColor: 'hsl(var(--border))',
+                                      borderRadius: '8px',
+                                      fontSize: '12px',
+                                    }}
+                                  />
+                                  <Bar name={fa ? 'تکمیل‌شده' : 'Done'} dataKey="completed" stackId="load" fill="#10b981" barSize={10} isAnimationActive={false} />
+                                  <Bar name={fa ? 'فعال' : 'Active'} dataKey="active" stackId="load" fill="#0ea5e9" barSize={10} isAnimationActive={false} />
+                                  <Bar name={fa ? 'در انتظار' : 'Pending'} dataKey="pending" stackId="load" fill="#f59e0b" radius={[0, 3, 3, 0]} barSize={10} isAnimationActive={false} />
+                                  <Bar name={fa ? 'سقف ظرفیت' : 'Capacity'} dataKey="capacity" fill="#cbd5e1" radius={[0, 3, 3, 0]} barSize={6} isAnimationActive={false} />
+                                </BarChart>
+                              </ResponsiveContainer>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-1 text-[11px] text-muted-foreground">
+                              <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />{fa ? 'تکمیل' : 'Done'}</span>
+                              <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-sky-500" />{fa ? 'فعال' : 'Active'}</span>
+                              <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />{fa ? 'در انتظار' : 'Pending'}</span>
+                              <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-slate-300" />{fa ? 'سقف' : 'Cap'}</span>
+                            </div>
+                          </>
+                        );
+                      })()
                     ) : (
-                      <EmptyState title={t.common.noData} className="h-full border-0 bg-transparent" />
+                      <EmptyState title={t.common.noData} className="h-48 border-0 bg-transparent" />
                     )}
                   </CardContent>
                 </Card>
