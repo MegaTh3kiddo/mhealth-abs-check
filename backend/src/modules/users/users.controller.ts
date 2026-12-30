@@ -92,6 +92,16 @@ export class UsersController {
     return this.users.setUserActive(id, dto.isActive, actor);
   }
 
+  @Post(':id/reset-password')
+  @RequirePermissions('users:manage')
+  adminResetPassword(
+    @Param('id') id: string,
+    @Body('password') password: string | undefined,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.users.adminResetPassword(id, password, actor);
+  }
+
   @Get('reviewers')
   @UseGuards(TenantGuard)
   @RequirePermissions('review:invite')

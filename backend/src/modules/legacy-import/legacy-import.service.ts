@@ -89,6 +89,22 @@ export const MHEALTH_FORMS = [
       { order: 6, label: 'Keywords (Max 5)', labelFa: 'کلید واژه (۵)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 5 },
     ],
   },
+  {
+    name: 'MHealth Interim / Preliminary Report Checklist (Max 100)',
+    nameFa: 'چک‌لیست داوری مطالعات هنوز به اتمام نرسیده / گزارش مقدماتی (سقف ۱۰۰)',
+    studyType: 'interim_report',
+    maxScore: 100,
+    scaleMax: 100,
+    isDefault: false,
+    questions: [
+      { order: 1, label: 'Title matches guidelines & states preliminary study type (Max 5)', labelFa: 'عنوان و بیان مقدماتی بودن مطالعه (۵)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 5 },
+      { order: 2, label: 'Background, rationale & importance of topic (Max 15)', labelFa: 'مقدمه، اهمیت موضوع و ضرورت اجرا (۱۵)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 15 },
+      { order: 3, label: 'Study design & methodology clarity (Max 25)', labelFa: 'شفافیت روش اجرا، جامعه و طراحی مطالعه (۲۵)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 25 },
+      { order: 4, label: 'Current progress & preliminary findings (Max 25)', labelFa: 'پیشرفت فعلی و یافته‌های مقدماتی (۲۵)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 25 },
+      { order: 5, label: 'Expected impact, next steps & feasibility (Max 20)', labelFa: 'پیامدهای مورد انتظار، گام‌های بعدی و امکان‌سنجی (۲۰)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 20 },
+      { order: 6, label: 'Keywords (Max 10)', labelFa: 'کلید واژه (۱۰)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 10 },
+    ],
+  },
 ];
 
 @Injectable()

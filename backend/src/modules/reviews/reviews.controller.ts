@@ -244,6 +244,24 @@ export class ReviewsController {
     return this.reviews.revokePendingInvitations(tenantId!, dto);
   }
 
+  @Post('invitations/:invitationId/revoke-one')
+  @RequirePermissions('review:invite')
+  revokeOneInvitation(
+    @TenantId() tenantId: string,
+    @Param('invitationId') invitationId: string,
+  ) {
+    return this.reviews.revokePendingInvitations(tenantId!, { invitationIds: [invitationId] });
+  }
+
+  @Post('invitations/accept-all')
+  @RequirePermissions('review:invite')
+  autoAcceptPendingInvitations(
+    @TenantId() tenantId: string,
+    @Body() dto: { reviewerId?: string },
+  ) {
+    return this.reviews.autoAcceptPendingInvitations(tenantId!, dto?.reviewerId);
+  }
+
   @Post('invitations/reassign')
   @RequirePermissions('review:invite')
   reassignPendingInvitations(

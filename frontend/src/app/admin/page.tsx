@@ -570,24 +570,49 @@ function AdminPageContent() {
                         onCheckedChange={(v) => setUserEditForm({ ...userEditForm, isActive: v })}
                         label={fa ? 'حساب کاربری فعال باشد' : 'Account Active'}
                       />
-                      <Button
-                        loading={savingUser}
-                        onClick={async () => {
-                          setSavingUser(true);
-                          try {
-                            await apiFetch(`/users/${inspectUser.id}`, { method: 'PATCH', body: JSON.stringify(userEditForm) });
-                            notify(fa ? 'اطلاعات کاربر بروزرسانی شد' : 'User profile updated');
-                            await loadAll();
-                            await openUserInspector(inspectUser);
-                          } catch (e: any) {
-                            setErr(e.message);
-                          } finally {
-                            setSavingUser(false);
-                          }
-                        }}
-                      >
-                        {fa ? 'ذخیره تغییرات کاربر' : 'Save User Changes'}
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          variant="outline"
+                          onClick={async () => {
+                            try {
+                              const res = await apiFetch<any>(`/users/${inspectUser.id}/reset-password`, {
+                                method: 'POST',
+                                body: JSON.stringify({}),
+                              });
+                              if (res?.generatedPassword && navigator?.clipboard?.writeText) {
+                                navigator.clipboard.writeText(res.generatedPassword).catch(() => {});
+                              }
+                              notify(
+                                fa
+                                  ? `رمز جدید برای ${res.email} ساخته و کپی شد: ${res.generatedPassword}`
+                                  : `New password generated & copied for ${res.email}: ${res.generatedPassword}`,
+                              );
+                            } catch (e: any) {
+                              setErr(e.message || 'Reset password failed');
+                            }
+                          }}
+                        >
+                          {fa ? 'بازنشانی رمز عبور' : 'Reset Password'}
+                        </Button>
+                        <Button
+                          loading={savingUser}
+                          onClick={async () => {
+                            setSavingUser(true);
+                            try {
+                              await apiFetch(`/users/${inspectUser.id}`, { method: 'PATCH', body: JSON.stringify(userEditForm) });
+                              notify(fa ? 'اطلاعات کاربر بروزرسانی شد' : 'User profile updated');
+                              await loadAll();
+                              await openUserInspector(inspectUser);
+                            } catch (e: any) {
+                              setErr(e.message);
+                            } finally {
+                              setSavingUser(false);
+                            }
+                          }}
+                        >
+                          {fa ? 'ذخیره تغییرات کاربر' : 'Save User Changes'}
+                        </Button>
+                      </div>
                     </div>
 
                     {/* Roles Management */}

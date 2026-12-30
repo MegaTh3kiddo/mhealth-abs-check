@@ -39,6 +39,7 @@ export default function AssignmentsPage() {
   const [selectedReviewers, setSelectedReviewers] = useState<string[]>([]);
   const [articleSearch, setArticleSearch] = useState('');
   const [studyTypeFilter, setStudyTypeFilter] = useState('');
+  const [assignCountFilter, setAssignCountFilter] = useState('');
   const [reviewerSearch, setReviewerSearch] = useState('');
   const [dueDate, setDueDate] = useState(() => new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10));
   const [reviewersPerArticle, setReviewersPerArticle] = useState(2);
@@ -116,10 +117,29 @@ export default function AssignmentsPage() {
     return Array.from(set).sort();
   }, [matrix.articles]);
 
+  const duplicateTitles = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const a of matrix.articles) {
+      const k = String(a.title || a.titleFa || '').trim().toLowerCase();
+      if (!k) continue;
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    const dups = new Set<string>();
+    for (const [k, cnt] of counts.entries()) {
+      if (cnt > 1) dups.add(k);
+    }
+    return dups;
+  }, [matrix.articles]);
+
   const filteredArticles = useMemo(() => {
     const q = articleSearch.trim().toLowerCase();
     return matrix.articles.filter((a) => {
       if (studyTypeFilter && a.articleType !== studyTypeFilter) return false;
+      const revCount = (a.reviewRounds?.[0]?.assignments?.length || 0) + (a.reviewRounds?.[0]?.invitations?.length || 0);
+      if (assignCountFilter === '0' && revCount !== 0) return false;
+      if (assignCountFilter === '1' && revCount !== 1) return false;
+      if (assignCountFilter === '2+' && revCount < 2) return false;
+      if (assignCountFilter === 'dup' && !duplicateTitles.has(String(a.title || a.titleFa || '').trim().toLowerCase())) return false;
       if (!q) return true;
       const authorStr = (a.authors || []).map((au: any) => `${au.firstName} ${au.lastName} ${au.email}`).join(' ').toLowerCase();
       return (
@@ -129,7 +149,7 @@ export default function AssignmentsPage() {
         authorStr.includes(q)
       );
     });
-  }, [matrix.articles, articleSearch, studyTypeFilter]);
+  }, [matrix.articles, articleSearch, studyTypeFilter, assignCountFilter, duplicateTitles]);
 
   const filteredReviewers = useMemo(() => {
     const q = reviewerSearch.trim().toLowerCase();
@@ -260,6 +280,43 @@ export default function AssignmentsPage() {
     } finally {
       setSavingReassign(false);
     }
+  };
+
+  const handleRevokeOneInvitation = async (invitationId: string) => {
+    try {
+      await apiFetch(`/reviews/invitations/${invitationId}/revoke-one`, { method: 'POST' });
+      toast({ tone: 'success', title: fa ? 'دعوت‌نامه حذف شد' : 'Invitation revoked' });
+      await load();
+    } catch (e: any) {
+      toast({ tone: 'error', title: e.message || 'Failed to revoke invitation' });
+    }
+  };
+
+  const handleAutoAcceptForReviewer = async (reviewerId: string, name: string) => {
+    try {
+      const res = await apiFetch<any>('/reviews/invitations/accept-all', {
+        method: 'POST',
+        body: JSON.stringify({ reviewerId }),
+      });
+      toast({
+        tone: 'success',
+        title: fa
+          ? `${res.acceptedCount} دعوت‌نامه برای «${name}» مستقیماً فعال شد`
+          : `Activated ${res.acceptedCount} assignments for ${name}`,
+      });
+      await load();
+    } catch (e: any) {
+      toast({ tone: 'error', title: e.message || 'Failed to auto-accept' });
+    }
+  };
+
+  const handleCopyReminderMessage = (r: { name: string; email: string; pendingCount: number; earliestDueDate: string }) => {
+    const jalaliDue = formatDateOnly(r.earliestDueDate, 'fa');
+    const msg = `سلام ${r.name} عزیز\nوقت بخیر؛ تعداد ${r.pendingCount} چکیده مقاله در سامانه داوری کنگره سلامت همراه برای شما ارسال شده است.\nلطفاً حداکثر تا تاریخ ${jalaliDue} با ورود به سامانه نسبت به پذیرش و داوری آن‌ها اقدام فرمایید:\nhttps://davar.nestorlabs.ir/login\nایمیل ورود: ${r.email}\nبا سپاس از همکاری ارزشمند شما`;
+    if (navigator?.clipboard?.writeText) {
+      navigator.clipboard.writeText(msg).catch(() => {});
+    }
+    toast({ tone: 'success', title: fa ? `پیام آماده برای «${r.name}» کپی شد` : `Message copied for ${r.name}` });
   };
 
   const handleConfirmRevoke = async () => {
@@ -453,6 +510,17 @@ export default function AssignmentsPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <select
+                value={assignCountFilter}
+                onChange={(e) => setAssignCountFilter(e.target.value)}
+                className="h-control-sm rounded-md border border-border bg-surface px-2.5 text-xs text-foreground"
+              >
+                <option value="">{fa ? 'همه وضعیت‌های تخصیص' : 'All assignment states'}</option>
+                <option value="0">{fa ? 'بدون داور (۰)' : 'Unassigned (0)'}</option>
+                <option value="1">{fa ? '۱ داور (نیاز به دوم)' : '1 reviewer'}</option>
+                <option value="2+">{fa ? 'کامل (۲+ داور)' : '2+ reviewers'}</option>
+                <option value="dup">{fa ? 'مشکوک به تکراری' : 'Duplicate title?'}</option>
+              </select>
+              <select
                 value={studyTypeFilter}
                 onChange={(e) => setStudyTypeFilter(e.target.value)}
                 className="h-control-sm rounded-md border border-border bg-surface px-2.5 text-xs text-foreground"
@@ -502,6 +570,11 @@ export default function AssignmentsPage() {
                             {a.trackingCode}
                           </Link>
                           <span className="truncate text-sm font-medium text-foreground">{fa ? a.titleFa || a.title : a.title}</span>
+                          {duplicateTitles.has(String(a.title || a.titleFa || '').trim().toLowerCase()) && (
+                            <span className="shrink-0 rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700">
+                              {fa ? 'تکراری؟' : 'Dup?'}
+                            </span>
+                          )}
                         </div>
                         <div className="mt-0.5 text-xs text-muted-foreground">{a.articleType || '—'}</div>
                         {a.authors?.length > 0 && (
@@ -542,10 +615,20 @@ export default function AssignmentsPage() {
                       ))}
                       {pendingInvitations.map((inv: any) => (
                         <Badge key={inv.id} tone="warning">
-                          {fa
-                            ? `${inv.reviewer?.firstNameFa || inv.reviewer?.firstName || ''} ${inv.reviewer?.lastNameFa || inv.reviewer?.lastName || ''}`.trim()
-                            : `${inv.reviewer?.firstName || ''} ${inv.reviewer?.lastName || ''}`.trim()}{' '}
-                          ({fa ? `در انتظار — ${formatDateOnly(inv.dueDate, 'fa')}` : `pending — ${formatDateOnly(inv.dueDate, 'en')}`})
+                          <span>
+                            {fa
+                              ? `${inv.reviewer?.firstNameFa || inv.reviewer?.firstName || ''} ${inv.reviewer?.lastNameFa || inv.reviewer?.lastName || ''}`.trim()
+                              : `${inv.reviewer?.firstName || ''} ${inv.reviewer?.lastName || ''}`.trim()}{' '}
+                            ({fa ? `در انتظار — ${formatDateOnly(inv.dueDate, 'fa')}` : `pending — ${formatDateOnly(inv.dueDate, 'en')}`})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleRevokeOneInvitation(inv.id)}
+                            className="ms-1.5 inline-flex h-3.5 w-3.5 items-center justify-center rounded-full hover:bg-amber-200/80"
+                            title={fa ? 'لغو فقط همین دعوت‌نامه' : 'Revoke this invitation'}
+                          >
+                            ×
+                          </button>
                         </Badge>
                       ))}
                     </div>
@@ -799,10 +882,28 @@ export default function AssignmentsPage() {
                       <Badge tone="warning">{r.pendingCount}</Badge>
                     </td>
                     <td className="px-4 py-2.5 text-center tabular-nums text-muted-foreground">
-                      {formatDateOnly(r.earliestDueDate, lang)}
+                      {r.earliestDueDate < new Date().toISOString().slice(0, 10) ? (
+                        <Badge tone="danger">{fa ? `تأخیر — ${formatDateOnly(r.earliestDueDate, 'fa')}` : `Overdue (${r.earliestDueDate})`}</Badge>
+                      ) : (
+                        formatDateOnly(r.earliestDueDate, lang)
+                      )}
                     </td>
                     <td className="px-4 py-2.5 text-end">
-                      <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleCopyReminderMessage(r)}
+                        >
+                          {fa ? 'کپی پیام' : 'Copy Msg'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void handleAutoAcceptForReviewer(r.reviewerId, r.name)}
+                        >
+                          {fa ? 'تخصیص مستقیم' : 'Auto-Accept'}
+                        </Button>
                         <Button
                           size="sm"
                           variant="outline"
@@ -812,14 +913,14 @@ export default function AssignmentsPage() {
                             setReassignDueDate('');
                           }}
                         >
-                          {fa ? 'بازتخصیص بین دیگران' : 'Reassign'}
+                          {fa ? 'بازتخصیص' : 'Reassign'}
                         </Button>
                         <Button
                           size="sm"
                           variant="outline"
                           onClick={() => setRevokeTarget({ reviewerId: r.reviewerId, name: r.name, pendingCount: r.pendingCount })}
                         >
-                          {fa ? 'لغو همه' : 'Revoke All'}
+                          {fa ? 'لغو همه' : 'Revoke'}
                         </Button>
                       </div>
                     </td>

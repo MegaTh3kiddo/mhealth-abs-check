@@ -324,6 +324,38 @@ export class UsersService {
     });
   }
 
+  async adminResetPassword(userId: string, customPassword: string | undefined, actor?: AuthUser) {
+    const existing = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { userRoles: { include: { role: true } } },
+    });
+    if (!existing) throw new NotFoundException('User not found');
+
+    const targetIsSuperAdmin = existing.userRoles.some((ur) => ur.role.code === 'SUPER_ADMIN');
+    if (targetIsSuperAdmin && !actor?.isSuperAdmin) {
+      throw new ForbiddenException('Only Super Admin can reset a Super Admin password');
+    }
+
+    const raw = (customPassword || '').trim();
+    const generatedPassword = raw && raw.length >= 8 ? raw : crypto.randomBytes(12).toString('base64url').slice(0, 14);
+    const passwordHash = await hashSecret(generatedPassword);
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+    });
+    await this.prisma.session.updateMany({
+      where: { userId, isRevoked: false },
+      data: { isRevoked: true },
+    });
+
+    return {
+      id: existing.id,
+      email: existing.email,
+      generatedPassword,
+    };
+  }
+
   async listReviewers(tenantId: string, search?: string) {
     return this.prisma.user.findMany({
       where: {

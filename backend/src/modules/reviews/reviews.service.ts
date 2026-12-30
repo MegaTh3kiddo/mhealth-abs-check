@@ -1472,6 +1472,42 @@ export class ReviewsService {
     return { revokedCount: res.count };
   }
 
+  async autoAcceptPendingInvitations(tenantId: string, reviewerId?: string) {
+    const pending = await this.prisma.reviewerInvitation.findMany({
+      where: {
+        status: InvitationStatus.PENDING,
+        round: { article: { tenantId } },
+        ...(reviewerId ? { reviewerId } : {}),
+      },
+    });
+
+    let acceptedCount = 0;
+    for (const inv of pending) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.reviewerInvitation.update({
+          where: { id: inv.id },
+          data: { status: InvitationStatus.ACCEPTED, respondedAt: new Date() },
+        });
+        await tx.reviewAssignment.upsert({
+          where: { roundId_reviewerId: { roundId: inv.roundId, reviewerId: inv.reviewerId } },
+          update: { isReplaced: false, dueDate: inv.dueDate },
+          create: {
+            roundId: inv.roundId,
+            reviewerId: inv.reviewerId,
+            dueDate: inv.dueDate,
+            assignmentRole: inv.assignmentRole || 'PRIMARY',
+            canSeeAiResults: inv.canSeeAiResults,
+            canSeePriorHumanReviews: inv.canSeePriorHumanReviews,
+            assignmentNote: inv.assignmentNote || 'Direct assignment (auto-accepted)',
+          },
+        });
+      });
+      acceptedCount += 1;
+    }
+
+    return { acceptedCount };
+  }
+
   async reassignPendingInvitations(
     tenantId: string,
     actorId: string,

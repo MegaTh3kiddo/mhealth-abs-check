@@ -169,6 +169,17 @@ function ArticlesListContent() {
     ? data.items.filter((a) => a.myReviewState === myStateFilter)
     : data.items;
 
+  const dupTitleSet = new Set<string>();
+  const titleCounts = new Map<string, number>();
+  for (const it of data.items) {
+    const key = String(it.title || it.titleFa || '').trim().toLowerCase();
+    if (!key) continue;
+    titleCounts.set(key, (titleCounts.get(key) || 0) + 1);
+  }
+  for (const [k, cnt] of titleCounts.entries()) {
+    if (cnt > 1) dupTitleSet.add(k);
+  }
+
   const columns: DataColumn<any>[] = [
     {
       key: 'trackingCode',
@@ -186,11 +197,21 @@ function ArticlesListContent() {
       header: t.common.title,
       sortable: true,
       sortValue: (a) => a.titleFa || a.title || '',
-      render: (a) => (
-        <Link href={`/articles/${a.id}`} dir="auto" className="block max-w-md truncate font-medium text-foreground hover:text-primary">
-          {fa ? a.titleFa || a.title : a.title}
-        </Link>
-      ),
+      render: (a) => {
+        const isDup = dupTitleSet.has(String(a.title || a.titleFa || '').trim().toLowerCase());
+        return (
+          <div className="flex max-w-md items-center gap-1.5">
+            <Link href={`/articles/${a.id}`} dir="auto" className="truncate font-medium text-foreground hover:text-primary">
+              {fa ? a.titleFa || a.title : a.title}
+            </Link>
+            {isDup && (
+              <span className="shrink-0 rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700">
+                {fa ? 'تکراری؟' : 'Dup?'}
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     ...(!isReviewerOnly
       ? [
