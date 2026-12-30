@@ -685,9 +685,9 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              {/* Analytical Charts: Horizontal Status Bar + Reviewer Workload + Study Type */}
+              {/* Analytical Charts: Status Bar + Study Type (top row 6+6), Full-Row Reviewer Workload below (12) */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                <Card className="lg:col-span-4">
+                <Card className="lg:col-span-6">
                   <CardHeader>
                     <CardTitle>{t.dashboard.statusChart}</CardTitle>
                   </CardHeader>
@@ -724,62 +724,61 @@ export default function DashboardPage() {
                   </CardContent>
                 </Card>
 
-                <Card className="lg:col-span-4">
+                <Card className="lg:col-span-12 lg:order-3">
                   <CardHeader>
                     <CardTitle>{fa ? 'بار کاری داوران در برابر ظرفیت' : 'Reviewer Workload vs Capacity'}</CardTitle>
                   </CardHeader>
-                  <CardContent className="flex flex-col gap-2">
+                  <CardContent className="flex flex-col gap-3">
                     {(data?.reviewerProgress || []).length ? (
                       (() => {
                         const rows = [...(data.reviewerProgress || [])]
-                          .filter((r: any) => r.total > 0 || r.capacity > 0)
                           .sort((a: any, b: any) => b.total - a.total)
-                          .slice(0, 12)
                           .map((r: any) => ({
-                            name: String(r.name || '').length > 16 ? String(r.name).slice(0, 16) + '…' : r.name,
-                            fullName: r.name,
+                            name: r.name,
                             completed: r.completed || 0,
                             active: r.active || 0,
                             pending: r.pending || 0,
                             capacity: r.capacity || 22,
                           }));
-                        const chartH = Math.max(220, rows.length * 26);
                         return (
                           <>
-                            <div dir="ltr" style={{ height: chartH }} className="w-full">
-                              <ResponsiveContainer width="100%" height="100%">
-                                <BarChart layout="vertical" data={rows} margin={{ top: 4, right: 12, left: 4, bottom: 4 }}>
-                                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--chart-grid))" horizontal={false} />
-                                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
-                                  <YAxis
-                                    type="category"
-                                    dataKey="name"
-                                    width={108}
-                                    tick={{ fontSize: 10, fill: 'hsl(var(--foreground))' }}
-                                    axisLine={false}
-                                    tickLine={false}
-                                  />
-                                  <Tooltip
-                                    labelFormatter={(_label, payload) => payload?.[0]?.payload?.fullName || _label}
-                                    contentStyle={{
-                                      backgroundColor: 'hsl(var(--surface))',
-                                      borderColor: 'hsl(var(--border))',
-                                      borderRadius: '8px',
-                                      fontSize: '12px',
-                                    }}
-                                  />
-                                  <Bar name={fa ? 'تکمیل‌شده' : 'Done'} dataKey="completed" stackId="load" fill="#10b981" barSize={10} isAnimationActive={false} />
-                                  <Bar name={fa ? 'فعال' : 'Active'} dataKey="active" stackId="load" fill="#0ea5e9" barSize={10} isAnimationActive={false} />
-                                  <Bar name={fa ? 'در انتظار' : 'Pending'} dataKey="pending" stackId="load" fill="#f59e0b" radius={[0, 3, 3, 0]} barSize={10} isAnimationActive={false} />
-                                  <Bar name={fa ? 'سقف ظرفیت' : 'Capacity'} dataKey="capacity" fill="#cbd5e1" radius={[0, 3, 3, 0]} barSize={6} isAnimationActive={false} />
-                                </BarChart>
-                              </ResponsiveContainer>
+                            <div dir="ltr" className="w-full overflow-x-auto">
+                              <div style={{ minWidth: Math.max(640, rows.length * 66), height: 320 }}>
+                                <ResponsiveContainer width="100%" height="100%">
+                                  <BarChart data={rows} margin={{ top: 10, right: 16, left: -10, bottom: 72 }}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--chart-grid))" vertical={false} />
+                                    <XAxis
+                                      dataKey="name"
+                                      interval={0}
+                                      angle={-28}
+                                      textAnchor="end"
+                                      height={82}
+                                      tick={{ fontSize: 11, fill: 'hsl(var(--foreground))' }}
+                                      axisLine={false}
+                                      tickLine={false}
+                                    />
+                                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
+                                    <Tooltip
+                                      contentStyle={{
+                                        backgroundColor: 'hsl(var(--surface))',
+                                        borderColor: 'hsl(var(--border))',
+                                        borderRadius: '8px',
+                                        fontSize: '12px',
+                                      }}
+                                    />
+                                    <Bar name={fa ? 'تکمیل‌شده' : 'Done'} dataKey="completed" stackId="load" fill="#10b981" maxBarSize={24} isAnimationActive={false} />
+                                    <Bar name={fa ? 'فعال' : 'Active'} dataKey="active" stackId="load" fill="#0ea5e9" maxBarSize={24} isAnimationActive={false} />
+                                    <Bar name={fa ? 'در انتظار' : 'Pending'} dataKey="pending" stackId="load" fill="#f59e0b" radius={[3, 3, 0, 0]} maxBarSize={24} isAnimationActive={false} />
+                                    <Bar name={fa ? 'سقف ظرفیت' : 'Capacity'} dataKey="capacity" fill="#cbd5e1" radius={[3, 3, 0, 0]} maxBarSize={16} isAnimationActive={false} />
+                                  </BarChart>
+                                </ResponsiveContainer>
+                              </div>
                             </div>
-                            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-1 text-[11px] text-muted-foreground">
-                              <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />{fa ? 'تکمیل' : 'Done'}</span>
-                              <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-sky-500" />{fa ? 'فعال' : 'Active'}</span>
-                              <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />{fa ? 'در انتظار' : 'Pending'}</span>
-                              <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-slate-300" />{fa ? 'سقف' : 'Cap'}</span>
+                            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
+                              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />{fa ? 'تکمیل‌شده' : 'Done'}</span>
+                              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-sky-500" />{fa ? 'فعال (پذیرفته‌شده)' : 'Active'}</span>
+                              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />{fa ? 'دعوت در انتظار' : 'Pending'}</span>
+                              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-slate-300" />{fa ? 'سقف ظرفیت' : 'Capacity'}</span>
                             </div>
                           </>
                         );
@@ -790,7 +789,7 @@ export default function DashboardPage() {
                   </CardContent>
                 </Card>
 
-                <Card className="lg:col-span-4">
+                <Card className="lg:col-span-6 lg:order-2">
                   <CardHeader>
                     <CardTitle>{fa ? 'نوع مطالعه' : 'Study Types'}</CardTitle>
                   </CardHeader>

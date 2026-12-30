@@ -26,8 +26,8 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <header className={cn('mb-6 flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between', className)}>
-      <div className="min-w-0 space-y-1">
+    <header className={cn('mb-6 flex w-full min-w-0 flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-end lg:justify-between', className)}>
+      <div className="min-w-0 flex-1 space-y-1">
         {breadcrumbs && breadcrumbs.length > 0 && (
           <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
             {breadcrumbs.map((b, idx) => (
@@ -50,12 +50,12 @@ export function PageHeader({
           </nav>
         )}
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="ds-title text-foreground">{title}</h1>
+          <h1 dir="auto" className="ds-title break-words text-foreground">{title}</h1>
           {status}
         </div>
-        {description && <p className="max-w-3xl text-xs text-muted-foreground">{description}</p>}
+        {description && <p dir="auto" className="max-w-3xl break-words text-xs text-muted-foreground">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 max-w-full">{actions}</div>}
     </header>
   );
 }
