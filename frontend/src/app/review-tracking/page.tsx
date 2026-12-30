@@ -41,6 +41,10 @@ export default function ReviewTrackingPage() {
   const [decisionRows, setDecisionRows] = useState<any[]>([]);
   const [tab, setTab] = useState('all');
   const [search, setSearch] = useState('');
+  const [studyFilter, setStudyFilter] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [minScore, setMinScore] = useState('');
+  const [maxScore, setMaxScore] = useState('');
 
   useEffect(() => {
     if (!activeTenantId) return;
@@ -94,6 +98,56 @@ export default function ReviewTrackingPage() {
     });
   }, [articles, decisionMap, lang]);
 
+  const normalizeStudyLabel = (rawVal: string) => {
+    const raw = String(rawVal || 'نامشخص').trim();
+    const short = fa ? raw.split('(')[0].trim() : raw;
+    const lower = short.toLowerCase();
+    if (lower.includes('systematic')) return fa ? 'مروری نظام‌مند' : 'Systematic Review';
+    if (lower.includes('scoping')) return fa ? 'مرور حوزه‌ای' : 'Scoping Review';
+    if (lower.includes('meta')) return fa ? 'فراتحلیل' : 'Meta-Analysis';
+    if (lower.includes('observational') || lower.includes('مشاهده')) return fa ? 'اصیل مشاهده‌ای' : 'Observational';
+    if (lower.includes('interventional') || lower.includes('مداخله')) return fa ? 'اصیل مداخله‌ای' : 'Interventional';
+    if (lower.includes('interim') || lower.includes('preliminary') || lower.includes('اتمام')) return fa ? 'گزارش مقدماتی' : 'Interim Report';
+    return short;
+  };
+
+  const studyTypes = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of trackedRows) {
+      set.add(normalizeStudyLabel(r.articleType));
+    }
+    return Array.from(set).sort();
+  }, [trackedRows, fa]);
+
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of trackedRows) {
+      const cName = fa ? r.category?.nameFa || r.category?.name : r.category?.name || r.category?.nameFa;
+      if (cName) set.add(cName);
+    }
+    return Array.from(set).sort();
+  }, [trackedRows, fa]);
+
+  const studyBreakdown = useMemo(() => {
+    const map = new Map<string, { label: string; total: number; unassigned: number; pending: number; active: number; completed: number; discrepancy: number }>();
+    for (const r of trackedRows) {
+      const label = normalizeStudyLabel(r.articleType);
+      const cur = map.get(label) || { label, total: 0, unassigned: 0, pending: 0, active: 0, completed: 0, discrepancy: 0 };
+      cur.total += 1;
+      const revSummary: any[] = r.reviewerSummary || [];
+      const hasCompleted = r.reviews.length > 0 || revSummary.some((x) => x.state === 'COMPLETED');
+      const hasActive = revSummary.some((x) => x.state === 'ACTIVE');
+      const hasPending = revSummary.some((x) => x.state === 'PENDING') || r.invitations.some((i: any) => i.status === 'PENDING');
+      if (hasCompleted) cur.completed += 1;
+      else if (hasActive) cur.active += 1;
+      else if (hasPending) cur.pending += 1;
+      else cur.unassigned += 1;
+      if (r.hasDiscrepancy) cur.discrepancy += 1;
+      map.set(label, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.total - a.total);
+  }, [trackedRows, fa]);
+
   const stats = useMemo(() => {
     const waitingAssign = trackedRows.filter((r) =>
       ['SUBMITTED', 'TECHNICAL_CHECK', 'INITIAL_SCREENING', 'AWAITING_EDITOR_ASSIGNMENT', 'AWAITING_REVIEWER_ASSIGNMENT'].includes(r.status)
@@ -111,14 +165,30 @@ export default function ReviewTrackingPage() {
       if (tab === 'in_review' && !['REVIEWER_INVITATION', 'UNDER_REVIEW'].includes(r.status)) return false;
       if (tab === 'discrepancy' && !r.hasDiscrepancy) return false;
       if (tab === 'ready' && !['REVIEW_COMPLETED', 'AWAITING_DECISION'].includes(r.status)) return false;
+      if (tab === 'unassigned') {
+        const revSummary: any[] = r.reviewerSummary || [];
+        if (revSummary.length > 0 || r.reviews.length > 0 || r.invitations.some((i: any) => i.status === 'PENDING')) return false;
+      }
+      if (studyFilter && normalizeStudyLabel(r.articleType) !== studyFilter) return false;
+      if (categoryFilter) {
+        const cName = fa ? r.category?.nameFa || r.category?.name : r.category?.name || r.category?.nameFa;
+        if (cName !== categoryFilter) return false;
+      }
+      const effectiveScore = typeof r.avgScore === 'number' ? r.avgScore : r.aiScore;
+      if (minScore !== '' && (typeof effectiveScore !== 'number' || effectiveScore < Number(minScore))) return false;
+      if (maxScore !== '' && (typeof effectiveScore !== 'number' || effectiveScore > Number(maxScore))) return false;
       if (!q) return true;
+      const authorText = (r.authors || []).map((a: any) => `${a.firstName} ${a.lastName} ${a.email}`).join(' ').toLowerCase();
+      const revText = (r.reviewerSummary || []).map((rv: any) => `${rv.name} ${rv.nameFa}`).join(' ').toLowerCase();
       return (
         (r.trackingCode || '').toLowerCase().includes(q) ||
         (r.title || '').toLowerCase().includes(q) ||
-        (r.titleFa || '').toLowerCase().includes(q)
+        (r.titleFa || '').toLowerCase().includes(q) ||
+        authorText.includes(q) ||
+        revText.includes(q)
       );
     });
-  }, [trackedRows, tab, search]);
+  }, [trackedRows, tab, search, studyFilter, categoryFilter, minScore, maxScore, fa]);
 
   return (
     <PageContainer className="space-y-5">
@@ -172,63 +242,195 @@ export default function ReviewTrackingPage() {
       </div>
 
       {!loading && trackedRows.length > 0 && (
-        <Card>
-          <CardContent className="p-4">
-            <div className="mb-2 text-xs font-semibold text-foreground">
-              {fa ? `نمودار وضعیت مراحل داوری (کل: ${trackedRows.length} مقاله)` : `Review Pipeline Breakdown (Total: ${trackedRows.length})`}
-            </div>
-            <div dir="ltr" className="h-44 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={[
-                    { name: fa ? 'منتظر داور' : 'Waiting', count: stats.waitingAssign, fill: '#94a3b8' },
-                    { name: fa ? 'در حال داوری' : 'In Review', count: stats.inReview, fill: '#0ea5e9' },
-                    { name: fa ? 'اختلاف رأی' : 'Discrepancy', count: stats.discrepancy, fill: '#f59e0b' },
-                    { name: fa ? 'آماده تصمیم' : 'Ready', count: stats.readyDecision, fill: '#10b981' },
-                  ]}
-                  margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: 'hsl(var(--surface))',
-                      borderColor: 'hsl(var(--border))',
-                      borderRadius: '8px',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Bar dataKey="count" radius={[6, 6, 0, 0]} isAnimationActive={false}>
-                    {['#94a3b8', '#0ea5e9', '#f59e0b', '#10b981'].map((color, idx) => (
-                      <Cell key={idx} fill={color} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <Card className="lg:col-span-5">
+            <CardContent className="p-4">
+              <div className="mb-2 flex items-center justify-between text-xs">
+                <span className="font-semibold text-foreground">
+                  {fa ? `نمودار وضعیت مراحل داوری (کل: ${trackedRows.length} مقاله)` : `Review Pipeline (Total: ${trackedRows.length})`}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {fa ? 'کلیک روی ستون = فیلتر' : 'Click bar to filter'}
+                </span>
+              </div>
+              <div dir="ltr" className="h-52 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={[
+                      { key: 'waiting', name: fa ? 'منتظر داور' : 'Waiting', count: stats.waitingAssign, fill: '#94a3b8' },
+                      { key: 'in_review', name: fa ? 'در حال داوری' : 'In Review', count: stats.inReview, fill: '#0ea5e9' },
+                      { key: 'discrepancy', name: fa ? 'اختلاف رأی' : 'Discrepancy', count: stats.discrepancy, fill: '#f59e0b' },
+                      { key: 'ready', name: fa ? 'آماده تصمیم' : 'Ready', count: stats.readyDecision, fill: '#10b981' },
+                    ]}
+                    margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                    <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: 'hsl(var(--surface))',
+                        borderColor: 'hsl(var(--border))',
+                        borderRadius: '8px',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Bar
+                      dataKey="count"
+                      radius={[6, 6, 0, 0]}
+                      isAnimationActive={false}
+                      className="cursor-pointer"
+                      onClick={(barData: any) => {
+                        if (barData?.key) setTab(tab === barData.key ? 'all' : barData.key);
+                      }}
+                    >
+                      {['#94a3b8', '#0ea5e9', '#f59e0b', '#10b981'].map((color, idx) => (
+                        <Cell key={idx} fill={color} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="lg:col-span-7">
+            <CardContent className="p-4">
+              <div className="mb-2 flex items-center justify-between text-xs">
+                <span className="font-semibold text-foreground">
+                  {fa ? 'پیشرفت داوری به تفکیک نوع مطالعه' : 'Progress by Study Type'}
+                </span>
+                {studyFilter && (
+                  <button type="button" onClick={() => setStudyFilter('')} className="text-[11px] text-primary hover:underline">
+                    {fa ? 'حذف فیلتر' : 'Clear filter'}
+                  </button>
+                )}
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="border-b border-border text-muted-foreground">
+                    <tr>
+                      <th className="py-2 text-start">{fa ? 'نوع مطالعه' : 'Study Type'}</th>
+                      <th className="py-2 text-center">{fa ? 'کل' : 'Total'}</th>
+                      <th className="py-2 text-center">{fa ? 'بدون داور' : 'None'}</th>
+                      <th className="py-2 text-center">{fa ? 'انتظار' : 'Pending'}</th>
+                      <th className="py-2 text-center">{fa ? 'فعال' : 'Active'}</th>
+                      <th className="py-2 text-center">{fa ? 'تکمیل' : 'Done'}</th>
+                      <th className="py-2 text-center">{fa ? 'درصد تکمیل' : '%'}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {studyBreakdown.map((sb) => {
+                      const pct = sb.total > 0 ? Math.round((sb.completed / sb.total) * 100) : 0;
+                      const active = studyFilter === sb.label;
+                      return (
+                        <tr
+                          key={sb.label}
+                          onClick={() => setStudyFilter(active ? '' : sb.label)}
+                          className={`cursor-pointer transition-colors ${active ? 'bg-primary-soft/40' : 'hover:bg-surface-muted/40'}`}
+                        >
+                          <td className="py-2 font-medium text-foreground">{sb.label}</td>
+                          <td className="py-2 text-center tabular-nums font-semibold">{sb.total}</td>
+                          <td className="py-2 text-center tabular-nums text-muted-foreground">{sb.unassigned}</td>
+                          <td className="py-2 text-center tabular-nums text-amber-700">{sb.pending}</td>
+                          <td className="py-2 text-center tabular-nums text-sky-700">{sb.active}</td>
+                          <td className="py-2 text-center tabular-nums text-emerald-700">{sb.completed}</td>
+                          <td className="py-2 text-center tabular-nums">
+                            <Badge tone={pct >= 80 ? 'success' : pct > 0 ? 'info' : 'neutral'}>{pct}%</Badge>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Tabs
-          items={[
-            { key: 'all', label: `${fa ? 'همه' : 'All'} (${trackedRows.length})` },
-            { key: 'waiting', label: `${fa ? 'منتظر داور' : 'Waiting'} (${stats.waitingAssign})` },
-            { key: 'in_review', label: `${fa ? 'در حال داوری' : 'In Review'} (${stats.inReview})` },
-            { key: 'discrepancy', label: `${fa ? 'اختلاف رأی' : 'Discrepancy'} (${stats.discrepancy})` },
-            { key: 'ready', label: `${fa ? 'آماده تصمیم' : 'Ready'} (${stats.readyDecision})` },
-          ]}
-          activeKey={tab}
-          onChange={setTab}
-        />
-        <SearchInput
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={fa ? 'جستجو کد رهگیری یا عنوان...' : 'Search tracking ID or title...'}
-          className="sm:w-72"
-        />
+      <div className="space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <Tabs
+            items={[
+              { key: 'all', label: `${fa ? 'همه' : 'All'} (${trackedRows.length})` },
+              { key: 'unassigned', label: fa ? 'بدون داور' : 'Unassigned' },
+              { key: 'waiting', label: `${fa ? 'منتظر داور' : 'Waiting'} (${stats.waitingAssign})` },
+              { key: 'in_review', label: `${fa ? 'در حال داوری' : 'In Review'} (${stats.inReview})` },
+              { key: 'discrepancy', label: `${fa ? 'اختلاف رأی' : 'Discrepancy'} (${stats.discrepancy})` },
+              { key: 'ready', label: `${fa ? 'آماده تصمیم' : 'Ready'} (${stats.readyDecision})` },
+            ]}
+            activeKey={tab}
+            onChange={setTab}
+          />
+          <SearchInput
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={fa ? 'جستجو کد، عنوان، نویسنده یا داور...' : 'Search code, title, author, reviewer...'}
+            className="sm:w-72"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          <select
+            value={studyFilter}
+            onChange={(e) => setStudyFilter(e.target.value)}
+            className="h-control-sm rounded-md border border-border bg-surface px-2.5 text-xs text-foreground"
+          >
+            <option value="">{fa ? 'همه انواع مطالعه' : 'All study types'}</option>
+            {studyTypes.map((st) => (
+              <option key={st} value={st}>{st}</option>
+            ))}
+          </select>
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="h-control-sm rounded-md border border-border bg-surface px-2.5 text-xs text-foreground"
+          >
+            <option value="">{fa ? 'همه محورها' : 'All tracks'}</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+          <input
+            type="number"
+            min={0}
+            max={100}
+            value={minScore}
+            onChange={(e) => setMinScore(e.target.value)}
+            placeholder={fa ? 'حداقل نمره (۰–۱۰۰)' : 'Min score'}
+            className="h-control-sm rounded-md border border-border bg-surface px-2.5 text-xs text-foreground"
+          />
+          <input
+            type="number"
+            min={0}
+            max={100}
+            value={maxScore}
+            onChange={(e) => setMaxScore(e.target.value)}
+            placeholder={fa ? 'حداکثر نمره (۰–۱۰۰)' : 'Max score'}
+            className="h-control-sm rounded-md border border-border bg-surface px-2.5 text-xs text-foreground"
+          />
+          <div className="flex items-center justify-between rounded-md border border-border/70 bg-surface-muted/40 px-3 text-xs">
+            <span className="text-muted-foreground">{fa ? 'نتیجه:' : 'Matches:'}</span>
+            <span className="font-semibold tabular-nums text-foreground">{filtered.length}</span>
+            {(studyFilter || categoryFilter || minScore || maxScore || search || tab !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStudyFilter('');
+                  setCategoryFilter('');
+                  setMinScore('');
+                  setMaxScore('');
+                  setSearch('');
+                  setTab('all');
+                }}
+                className="text-primary hover:underline"
+              >
+                {fa ? 'پاک‌کردن' : 'Reset'}
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
       {loading ? (

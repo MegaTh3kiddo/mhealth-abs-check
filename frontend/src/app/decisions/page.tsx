@@ -48,6 +48,8 @@ export default function DecisionCenterPage() {
   const [studyFilter, setStudyFilter] = useState('');
   const [decisionFilter, setDecisionFilter] = useState('');
   const [minScore, setMinScore] = useState('');
+  const [maxScore, setMaxScore] = useState('');
+  const [minDisagreement, setMinDisagreement] = useState('');
   const [sortBy, setSortBy] = useState<'normalized' | 'raw' | 'disagreement'>('normalized');
   const [bulkDecision, setBulkDecision] = useState('ACCEPT_ORAL');
   const [bulkRationale, setBulkRationale] = useState('');
@@ -80,13 +82,41 @@ export default function DecisionCenterPage() {
     return rows
       .filter((r) => !studyFilter || r.studyType === studyFilter)
       .filter((r) => !decisionFilter || r.committeeDecision === decisionFilter)
-      .filter((r) => !minScore || r.normalizedScoreAvg >= Number(minScore))
+      .filter((r) => minScore === '' || (r.normalizedScoreAvg ?? 0) >= Number(minScore))
+      .filter((r) => maxScore === '' || (r.normalizedScoreAvg ?? 0) <= Number(maxScore))
+      .filter((r) => minDisagreement === '' || (r.stats?.disagreement || 0) >= Number(minDisagreement))
       .sort((a, b) => {
         if (sortBy === 'raw') return b.rawScoreAvg - a.rawScoreAvg;
         if (sortBy === 'disagreement') return (b.stats?.disagreement || 0) - (a.stats?.disagreement || 0);
         return b.normalizedScoreAvg - a.normalizedScoreAvg;
       });
-  }, [rows, studyFilter, decisionFilter, minScore, sortBy]);
+  }, [rows, studyFilter, decisionFilter, minScore, maxScore, minDisagreement, sortBy]);
+
+  const exportFilteredCsv = () => {
+    const header = ['TrackingCode', 'Title', 'StudyType', 'NormalizedAvg', 'RawAvg', 'Disagreement', 'Decision'];
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = [
+      header.join(','),
+      ...filtered.map((r) =>
+        [
+          esc(r.trackingCode),
+          esc(fa ? r.titleFa || r.title : r.title),
+          esc(r.studyType),
+          esc(r.normalizedScoreAvg ?? ''),
+          esc(r.rawScoreAvg ?? ''),
+          esc(r.stats?.disagreement ?? 0),
+          esc(r.committeeDecision),
+        ].join(','),
+      ),
+    ];
+    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `decisions-filtered-${filtered.length}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const summary = useMemo(() => {
     const pending = rows.filter((r) => r.committeeDecision === 'PENDING_COMMITTEE').length;
@@ -243,6 +273,10 @@ export default function DecisionCenterPage() {
         actions={
           hasPermission('reports:view') ? (
             <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="outline" onClick={exportFilteredCsv}>
+                <Download className="h-3.5 w-3.5" />
+                {fa ? `خروجی فیلترشده (${filtered.length})` : `Export Filtered (${filtered.length})`}
+              </Button>
               <Button size="sm" variant="outline" onClick={() => void exportFile('xlsx')}>
                 <Download className="h-3.5 w-3.5" />
                 {fa ? 'خروجی Excel' : 'Export Excel'}
@@ -335,12 +369,24 @@ export default function DecisionCenterPage() {
         }}
         emptyTitle={fa ? 'مقاله‌ای یافت نشد' : 'No matching records'}
         toolbar={
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-6">
             <Input
               type="number"
               placeholder={fa ? 'حداقل نمره نرمال...' : 'Min Normalized Score'}
               value={minScore}
               onChange={(e) => setMinScore(e.target.value)}
+            />
+            <Input
+              type="number"
+              placeholder={fa ? 'حداکثر نمره نرمال...' : 'Max Normalized Score'}
+              value={maxScore}
+              onChange={(e) => setMaxScore(e.target.value)}
+            />
+            <Input
+              type="number"
+              placeholder={fa ? 'حداقل اختلاف امتیاز...' : 'Min Disagreement'}
+              value={minDisagreement}
+              onChange={(e) => setMinDisagreement(e.target.value)}
             />
             <Select value={studyFilter} onChange={(e) => setStudyFilter(e.target.value)}>
               <option value="">{fa ? 'همه انواع مطالعه' : 'All Study Types'}</option>
