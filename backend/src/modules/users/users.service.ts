@@ -205,7 +205,7 @@ export class UsersService {
             review: { select: { rawScore: true, normalizedScore: true, recommendation: true } },
           },
           orderBy: { createdAt: 'desc' },
-          take: 25,
+          take: 100,
         },
         reviewerInvitations: {
           select: {
@@ -219,7 +219,7 @@ export class UsersService {
             },
           },
           orderBy: { createdAt: 'desc' },
-          take: 25,
+          take: 100,
         },
       },
     });

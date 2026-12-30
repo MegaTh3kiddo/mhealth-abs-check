@@ -29,7 +29,9 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  Input,
   LoadingState,
+  Modal,
   PageContainer,
   PageHeader,
   SectionHeader,
@@ -54,6 +56,25 @@ export default function DashboardPage() {
   const [formsCount, setFormsCount] = useState<number | null>(null);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [revSort, setRevSort] = useState<'pending' | 'active' | 'completed' | 'total' | 'lowest_pct'>('pending');
+  const [revSearch, setRevSearch] = useState('');
+  const [selectedReviewerId, setSelectedReviewerId] = useState<string | null>(null);
+  const [reviewerDetail, setReviewerDetail] = useState<any>(null);
+  const [loadingReviewerDetail, setLoadingReviewerDetail] = useState(false);
+
+  const openReviewerProfile = async (reviewerId: string) => {
+    setSelectedReviewerId(reviewerId);
+    setReviewerDetail(null);
+    setLoadingReviewerDetail(true);
+    try {
+      const ov = await apiFetch<any>(`/users/${reviewerId}/overview`, { tenantId: activeTenantId });
+      setReviewerDetail(ov);
+    } catch {
+      setReviewerDetail(null);
+    } finally {
+      setLoadingReviewerDetail(false);
+    }
+  };
 
   useEffect(() => {
     if (!user?.id) return;
@@ -487,40 +508,79 @@ export default function DashboardPage() {
                   </Card>
 
                   <Card className="lg:col-span-7">
-                    <CardHeader className="flex flex-row items-center justify-between gap-2">
+                    <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                       <CardTitle>{fa ? `پیشرفت داوری به تفکیک داور (${(data.reviewerProgress || []).length})` : `Progress by Reviewer (${(data.reviewerProgress || []).length})`}</CardTitle>
-                      <Link href="/assignments" className="text-xs font-medium text-primary hover:underline">
-                        {fa ? 'مدیریت تخصیص ←' : 'Manage →'}
-                      </Link>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Input
+                          className="h-control-sm w-40 text-xs"
+                          value={revSearch}
+                          onChange={(e) => setRevSearch(e.target.value)}
+                          placeholder={fa ? 'جستجوی داور...' : 'Search reviewer...'}
+                        />
+                        <select
+                          value={revSort}
+                          onChange={(e) => setRevSort(e.target.value as any)}
+                          className="h-control-sm rounded-md border border-border bg-surface px-2 text-xs text-foreground"
+                        >
+                          <option value="pending">{fa ? 'بیشترین دعوت در انتظار' : 'Most Pending Invites'}</option>
+                          <option value="active">{fa ? 'بیشترین تکمیل‌نشده (فعال)' : 'Most Incomplete (Active)'}</option>
+                          <option value="completed">{fa ? 'بیشترین تکمیل‌شده' : 'Most Completed'}</option>
+                          <option value="total">{fa ? 'بیشترین کل بار کاری' : 'Highest Total Load'}</option>
+                          <option value="lowest_pct">{fa ? 'کمترین درصد پیشرفت' : 'Lowest Completion %'}</option>
+                        </select>
+                        <Link href="/assignments" className="text-xs font-medium text-primary hover:underline">
+                          {fa ? 'مدیریت ←' : 'Manage →'}
+                        </Link>
+                      </div>
                     </CardHeader>
                     <CardContent className="max-h-80 space-y-2.5 overflow-y-auto">
-                      {(data.reviewerProgress || []).map((rv: any) => {
-                        const pct = rv.total > 0 ? Math.round((rv.completed / rv.total) * 100) : 0;
-                        return (
-                          <div key={rv.id} className="space-y-1 rounded-md border border-border/60 bg-surface-muted/20 px-3 py-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                              <span className="font-medium text-foreground">{rv.name}</span>
-                              <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
-                                <Badge tone="success">{fa ? `تکمیل: ${rv.completed}` : `Done: ${rv.completed}`}</Badge>
-                                <Badge tone="info">{fa ? `فعال: ${rv.active}` : `Active: ${rv.active}`}</Badge>
-                                <Badge tone="warning">{fa ? `انتظار: ${rv.pending}` : `Pending: ${rv.pending}`}</Badge>
-                                <span className="text-[11px] font-semibold text-muted-foreground">{pct}%</span>
+                      {[...(data.reviewerProgress || [])]
+                        .filter((rv: any) => {
+                          const q = revSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (rv.name || '').toLowerCase().includes(q) || (rv.email || '').toLowerCase().includes(q);
+                        })
+                        .sort((a: any, b: any) => {
+                          if (revSort === 'pending') return b.pending - a.pending || b.active - a.active;
+                          if (revSort === 'active') return b.active - a.active || b.pending - a.pending;
+                          if (revSort === 'completed') return b.completed - a.completed || b.total - a.total;
+                          if (revSort === 'total') return b.total - a.total;
+                          const pctA = a.total > 0 ? a.completed / a.total : 1;
+                          const pctB = b.total > 0 ? b.completed / b.total : 1;
+                          return pctA - pctB || b.total - a.total;
+                        })
+                        .map((rv: any) => {
+                          const pct = rv.total > 0 ? Math.round((rv.completed / rv.total) * 100) : 0;
+                          return (
+                            <button
+                              key={rv.id}
+                              type="button"
+                              onClick={() => void openReviewerProfile(rv.id)}
+                              className="block w-full space-y-1 rounded-md border border-border/60 bg-surface-muted/20 px-3 py-2 text-start transition-colors hover:border-primary/50 hover:bg-surface-muted/50"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <span className="font-medium text-foreground underline-offset-2 hover:underline">{rv.name}</span>
+                                <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
+                                  <Badge tone="success">{fa ? `تکمیل: ${rv.completed}` : `Done: ${rv.completed}`}</Badge>
+                                  <Badge tone="info">{fa ? `فعال: ${rv.active}` : `Active: ${rv.active}`}</Badge>
+                                  <Badge tone="warning">{fa ? `انتظار: ${rv.pending}` : `Pending: ${rv.pending}`}</Badge>
+                                  <span className="text-[11px] font-semibold text-muted-foreground">{pct}%</span>
+                                </div>
                               </div>
-                            </div>
-                            <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface-muted">
-                              {rv.completed > 0 && (
-                                <div className="h-full bg-emerald-500" style={{ width: `${(rv.completed / Math.max(1, rv.total)) * 100}%` }} />
-                              )}
-                              {rv.active > 0 && (
-                                <div className="h-full bg-sky-500" style={{ width: `${(rv.active / Math.max(1, rv.total)) * 100}%` }} />
-                              )}
-                              {rv.pending > 0 && (
-                                <div className="h-full bg-amber-400" style={{ width: `${(rv.pending / Math.max(1, rv.total)) * 100}%` }} />
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
+                              <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface-muted">
+                                {rv.completed > 0 && (
+                                  <div className="h-full bg-emerald-500" style={{ width: `${(rv.completed / Math.max(1, rv.total)) * 100}%` }} />
+                                )}
+                                {rv.active > 0 && (
+                                  <div className="h-full bg-sky-500" style={{ width: `${(rv.active / Math.max(1, rv.total)) * 100}%` }} />
+                                )}
+                                {rv.pending > 0 && (
+                                  <div className="h-full bg-amber-400" style={{ width: `${(rv.pending / Math.max(1, rv.total)) * 100}%` }} />
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
                     </CardContent>
                   </Card>
                 </section>
@@ -838,6 +898,117 @@ export default function DashboardPage() {
           )}
         </>
       )}
+      <Modal
+        open={Boolean(selectedReviewerId)}
+        onClose={() => {
+          setSelectedReviewerId(null);
+          setReviewerDetail(null);
+        }}
+        title={
+          reviewerDetail
+            ? `${reviewerDetail.firstNameFa || reviewerDetail.firstName} ${reviewerDetail.lastNameFa || reviewerDetail.lastName}`
+            : fa
+              ? 'پروفایل و مقالات داور'
+              : 'Reviewer Profile & Articles'
+        }
+        size="lg"
+        footer={
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setSelectedReviewerId(null);
+              setReviewerDetail(null);
+            }}
+          >
+            {fa ? 'بستن' : 'Close'}
+          </Button>
+        }
+      >
+        {loadingReviewerDetail ? (
+          <LoadingState rows={4} />
+        ) : reviewerDetail ? (
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-1 gap-2 rounded-lg border border-border bg-surface-muted/40 p-3 sm:grid-cols-2">
+              <div><span className="text-muted-foreground">{fa ? 'ایمیل: ' : 'Email: '}</span><span className="font-mono" dir="ltr">{reviewerDetail.email}</span></div>
+              <div><span className="text-muted-foreground">{fa ? 'تخصص: ' : 'Discipline: '}</span><span>{reviewerDetail.discipline || '—'}</span></div>
+              <div><span className="text-muted-foreground">{fa ? 'دانشگاه: ' : 'University: '}</span><span>{reviewerDetail.university || '—'}</span></div>
+              <div><span className="text-muted-foreground">{fa ? 'سقف ظرفیت: ' : 'Capacity: '}</span><span className="font-semibold tabular-nums">{reviewerDetail.reviewerProfile?.maxConcurrent ?? 22}</span></div>
+              <div className="sm:col-span-2 flex flex-wrap gap-1.5">
+                {(reviewerDetail.userRoles || []).map((ur: any) => (
+                  <Badge key={ur.id} tone="info">{fa ? ur.role?.nameFa || ur.role?.code : ur.role?.code}</Badge>
+                ))}
+              </div>
+            </div>
+
+            {(() => {
+              const assigns: any[] = (reviewerDetail.reviewAssignments || []).filter((a: any) => !a.isReplaced);
+              const completed = assigns.filter((a: any) => a.completedAt || a.review);
+              const active = assigns.filter((a: any) => !a.completedAt && !a.review);
+              const pending: any[] = (reviewerDetail.reviewerInvitations || []).filter((inv: any) => inv.status === 'PENDING');
+              const total = completed.length + active.length + pending.length;
+              const pct = total > 0 ? Math.round((completed.length / total) * 100) : 0;
+              return (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone="success">{fa ? `تکمیل‌شده: ${completed.length}` : `Completed: ${completed.length}`}</Badge>
+                    <Badge tone="info">{fa ? `در حال داوری: ${active.length}` : `Active: ${active.length}`}</Badge>
+                    <Badge tone="warning">{fa ? `دعوت در انتظار: ${pending.length}` : `Pending: ${pending.length}`}</Badge>
+                    <span className="font-semibold tabular-nums text-foreground">{fa ? `پیشرفت: ${pct}%` : `Progress: ${pct}%`}</span>
+                  </div>
+
+                  <div className="max-h-72 space-y-1.5 overflow-y-auto rounded-md border border-border p-2">
+                    {completed.map((a: any) => (
+                      <Link
+                        key={`c-${a.id}`}
+                        href={`/articles/${a.round?.article?.id}`}
+                        className="flex items-center justify-between gap-2 rounded border border-emerald-200 bg-emerald-50/50 px-2.5 py-2 hover:bg-emerald-50"
+                      >
+                        <div className="min-w-0">
+                          <span className="ds-code font-medium text-primary">{a.round?.article?.trackingCode}</span>{' '}
+                          <span className="truncate text-foreground">{fa ? a.round?.article?.titleFa || a.round?.article?.title : a.round?.article?.title}</span>
+                        </div>
+                        <Badge tone="success">{fa ? `تکمیل (${a.review?.normalizedScore ?? '—'})` : `Done (${a.review?.normalizedScore ?? '—'})`}</Badge>
+                      </Link>
+                    ))}
+                    {active.map((a: any) => (
+                      <Link
+                        key={`a-${a.id}`}
+                        href={`/articles/${a.round?.article?.id}`}
+                        className="flex items-center justify-between gap-2 rounded border border-sky-200 bg-sky-50/50 px-2.5 py-2 hover:bg-sky-50"
+                      >
+                        <div className="min-w-0">
+                          <span className="ds-code font-medium text-primary">{a.round?.article?.trackingCode}</span>{' '}
+                          <span className="truncate text-foreground">{fa ? a.round?.article?.titleFa || a.round?.article?.title : a.round?.article?.title}</span>
+                        </div>
+                        <Badge tone="info">{fa ? 'فعال' : 'Active'}</Badge>
+                      </Link>
+                    ))}
+                    {pending.map((inv: any) => (
+                      <Link
+                        key={`p-${inv.id}`}
+                        href={`/articles/${inv.round?.article?.id}`}
+                        className="flex items-center justify-between gap-2 rounded border border-amber-200 bg-amber-50/50 px-2.5 py-2 hover:bg-amber-50"
+                      >
+                        <div className="min-w-0">
+                          <span className="ds-code font-medium text-primary">{inv.round?.article?.trackingCode}</span>{' '}
+                          <span className="truncate text-foreground">{fa ? inv.round?.article?.titleFa || inv.round?.article?.title : inv.round?.article?.title}</span>
+                        </div>
+                        <Badge tone="warning">{fa ? 'در انتظار' : 'Pending'}</Badge>
+                      </Link>
+                    ))}
+                    {total === 0 && (
+                      <div className="py-4 text-center text-muted-foreground">{fa ? 'هیچ مقاله‌ای به این داور تخصیص داده نشده است.' : 'No articles assigned.'}</div>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        ) : (
+          <EmptyState title={fa ? 'عدم دسترسی به اطلاعات پروفایل داور' : 'Unable to load reviewer profile'} />
+        )}
+      </Modal>
     </PageContainer>
   );
 }
