@@ -14,6 +14,7 @@ import {
   DeclareCoiDto,
   EditorialDecisionDto,
   InviteReviewerDto,
+  PairSecondReviewerDto,
   RespondInvitationDto,
   SaveReviewDraftDto,
   SendTieBreakerDto,
@@ -190,6 +191,22 @@ export class ReviewsController {
     @Body() dto: AutoAssignRandomDto,
   ) {
     return this.reviews.autoAssignRandomReviewers(tenantId!, userId, dto);
+  }
+
+  @Post('assignments/pair-second')
+  @RequirePermissions('review:invite')
+  pairSecondReviewer(
+    @TenantId() tenantId: string,
+    @CurrentUser('userId') userId: string,
+    @Body() dto: PairSecondReviewerDto,
+  ) {
+    return this.reviews.pairSecondReviewer(tenantId!, userId, dto);
+  }
+
+  @Get('reviewer-activity')
+  @RequirePermissions('review:invite')
+  getReviewerActivity(@TenantId() tenantId: string) {
+    return this.reviews.getReviewerActivityOverview(tenantId!);
   }
 
   @Post('assignments/tie-breaker')

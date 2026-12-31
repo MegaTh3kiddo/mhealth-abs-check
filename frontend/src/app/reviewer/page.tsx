@@ -182,6 +182,9 @@ export default function ReviewerWorkspacePage() {
     [forms, selectedFormId],
   );
 
+  const isReadOnlyReview = Boolean(activeAssignment?.review && activeAssignment.review.isLocked !== false);
+  const isReopenedReview = Boolean(activeAssignment?.review && activeAssignment.review.isLocked === false);
+
   const openAssignment = async (assignment: any) => {
     // Prevent autosave from firing with stale state from a previously opened assignment
     setWorkspaceReady(false);
@@ -199,7 +202,7 @@ export default function ReviewerWorkspacePage() {
     setConfidentialComments('');
     const [detail, draft] = await Promise.all([
       apiFetch<any>(`/articles/${assignment.round.article.id}`, { tenantId: activeTenantId }).catch(() => null),
-      assignment.review
+      assignment.review && assignment.review.isLocked !== false
         ? Promise.resolve(null)
         : apiFetch<any>(`/reviews/assignments/${assignment.id}/draft`, { tenantId: activeTenantId }).catch(() => null),
     ]);
@@ -210,7 +213,9 @@ export default function ReviewerWorkspacePage() {
       assignment.preferredChecklistDomain,
     );
     if (matched) setSelectedFormId(matched.id);
-    const source = assignment.review || draft;
+    const source = (assignment.review && assignment.review.isLocked !== false)
+      ? assignment.review
+      : (draft || assignment.review);
     if (source) {
       if (source.formId && forms.some((f) => f.id === source.formId)) setSelectedFormId(source.formId);
       setIsInScope(source.isInScope !== false);
@@ -234,7 +239,7 @@ export default function ReviewerWorkspacePage() {
         setScoreInputs(recoveredInputs);
         setNaMap(recoveredNa);
       }
-      if (!assignment.review && draft) {
+      if ((!assignment.review || assignment.review.isLocked === false) && draft) {
         toast({ tone: 'info', title: fa ? 'پیش‌نویس ذخیره‌شده بازیابی شد' : 'Recovered saved draft' });
       }
     }
@@ -289,7 +294,7 @@ export default function ReviewerWorkspacePage() {
     }));
 
   const saveDraftNow = async (silent = false) => {
-    if (!activeAssignment || !activeForm || activeAssignment.review) return;
+    if (!activeAssignment || !activeForm || isReadOnlyReview) return;
     setAutosaveState('saving');
     try {
       await apiFetch(`/reviews/assignments/${activeAssignment.id}/draft`, {
@@ -312,7 +317,7 @@ export default function ReviewerWorkspacePage() {
   };
 
   useEffect(() => {
-    if (!workspaceReady || !activeAssignment || !activeForm || activeAssignment.review) return;
+    if (!workspaceReady || !activeAssignment || !activeForm || isReadOnlyReview) return;
     setAutosaveState('saving');
     const timer = setTimeout(() => {
       void saveDraftNow(true);
@@ -601,7 +606,7 @@ export default function ReviewerWorkspacePage() {
           <div className="flex flex-wrap items-center gap-2">
             <Select
               className="sm:w-80"
-              disabled={Boolean(activeAssignment.review)}
+              disabled={isReadOnlyReview}
               value={selectedFormId}
               onChange={(e) => setSelectedFormId(e.target.value)}
             >
@@ -648,6 +653,13 @@ export default function ReviewerWorkspacePage() {
       </CardHeader>
 
       <CardContent className="flex-1 space-y-5 overflow-y-auto">
+        {isReopenedReview && (
+          <Alert tone="warning" title={fa ? 'این داوری توسط دبیر جهت اصلاح بازگشایی شده است' : 'Review Reopened for Editing'}>
+            {activeAssignment.review?.reopenedReason
+              ? (fa ? `دلیل بازگشایی: ${activeAssignment.review.reopenedReason} — پس از اصلاح، دکمه «ثبت مجدد و قفل نهایی» را بزنید.` : `Reason: ${activeAssignment.review.reopenedReason}`)
+              : (fa ? 'می‌توانید حوزه، نمرات و توضیحات را اصلاح کرده و مجدداً ثبت نمایید.' : 'You may edit and resubmit this review.')}
+          </Alert>
+        )}
         {/* Step 0: Congress Scope / Relevance Check */}
         <div className={`rounded-lg border p-3.5 space-y-3 ${isInScope ? 'border-border bg-surface-muted/30' : 'border-rose-400/70 bg-rose-50/70 dark:border-rose-800 dark:bg-rose-950/30'}`}>
           <div className="space-y-1">
@@ -663,7 +675,7 @@ export default function ReviewerWorkspacePage() {
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
               type="button"
-              disabled={Boolean(activeAssignment.review)}
+              disabled={isReadOnlyReview}
               onClick={() => setIsInScope(true)}
               className={`rounded-md border px-3 py-2 text-xs font-semibold transition-colors text-start ${
                 isInScope
@@ -675,7 +687,7 @@ export default function ReviewerWorkspacePage() {
             </button>
             <button
               type="button"
-              disabled={Boolean(activeAssignment.review)}
+              disabled={isReadOnlyReview}
               onClick={() => {
                 setIsInScope(false);
                 setRecommendation('REJECT');
@@ -700,7 +712,7 @@ export default function ReviewerWorkspacePage() {
                   <button
                     key={preset}
                     type="button"
-                    disabled={Boolean(activeAssignment.review)}
+                    disabled={isReadOnlyReview}
                     onClick={() => setOutOfScopeReason(preset)}
                     className="rounded-full border border-rose-300 bg-surface px-2.5 py-0.5 text-[11px] text-rose-800 hover:bg-rose-100 dark:border-rose-800 dark:text-rose-200"
                   >
@@ -711,7 +723,7 @@ export default function ReviewerWorkspacePage() {
               <FormField label={fa ? 'دلیل عدم ارتباط با محور کنگره (الزامی)' : 'Out-of-scope reason (required)'} required>
                 <Textarea
                   rows={3}
-                  disabled={Boolean(activeAssignment.review)}
+                  disabled={isReadOnlyReview}
                   value={outOfScopeReason}
                   onChange={(e) => setOutOfScopeReason(e.target.value)}
                   placeholder={fa ? 'به‌طور مشخص توضیح دهید چرا این مقاله با محور کنگره ارتباط ندارد...' : 'Explain why this paper is out of scope...'}
@@ -761,7 +773,7 @@ export default function ReviewerWorkspacePage() {
                         type="text"
                         inputMode="decimal"
                         dir="ltr"
-                        disabled={isNa || Boolean(activeAssignment.review)}
+                        disabled={isNa || isReadOnlyReview}
                         className="w-24 text-center tabular-nums"
                         value={isNa ? '' : (scoreInputs[q.id] ?? (typeof scores[q.id] === 'number' ? String(scores[q.id]) : ''))}
                         placeholder={`0–${qMax}`}
@@ -814,7 +826,7 @@ export default function ReviewerWorkspacePage() {
                       {!isRequired && (
                         <Button
                           size="xs"
-                          disabled={Boolean(activeAssignment.review)}
+                          disabled={isReadOnlyReview}
                           variant={isNa ? 'primary' : 'outline'}
                           onClick={() => setNaMap((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
                         >
@@ -843,10 +855,10 @@ export default function ReviewerWorkspacePage() {
             value={recommendation}
             onChange={setRecommendation}
             options={[
-              { value: 'ACCEPT', label: labelDecision('ACCEPT', lang), disabled: Boolean(activeAssignment.review) },
-              { value: 'MINOR_REVISION', label: labelDecision('MINOR_REVISION', lang), disabled: Boolean(activeAssignment.review) },
-              { value: 'MAJOR_REVISION', label: labelDecision('MAJOR_REVISION', lang), disabled: Boolean(activeAssignment.review) },
-              { value: 'REJECT', label: labelDecision('REJECT', lang), disabled: Boolean(activeAssignment.review) },
+              { value: 'ACCEPT', label: labelDecision('ACCEPT', lang), disabled: isReadOnlyReview },
+              { value: 'MINOR_REVISION', label: labelDecision('MINOR_REVISION', lang), disabled: isReadOnlyReview },
+              { value: 'MAJOR_REVISION', label: labelDecision('MAJOR_REVISION', lang), disabled: isReadOnlyReview },
+              { value: 'REJECT', label: labelDecision('REJECT', lang), disabled: isReadOnlyReview },
             ]}
           />
         </FormField>
@@ -864,7 +876,7 @@ export default function ReviewerWorkspacePage() {
         >
           <Textarea
             rows={4}
-            disabled={Boolean(activeAssignment.review)}
+            disabled={isReadOnlyReview}
             placeholder={fa ? 'نقاط قوت، نقاط ضعف و پیشنهادهای اصلاحی سازنده...' : 'Constructive feedback for authors...'}
             value={commentsForAuthor}
             onChange={(e) => setCommentsForAuthor(e.target.value)}
@@ -874,7 +886,7 @@ export default function ReviewerWorkspacePage() {
         <FormField label={fa ? 'نظرات محرمانه برای دبیر علمی' : 'Confidential Comments for Editor'}>
           <Textarea
             rows={3}
-            disabled={Boolean(activeAssignment.review)}
+            disabled={isReadOnlyReview}
             placeholder={fa ? 'این بخش فقط برای دبیر و کمیته علمی قابل مشاهده است...' : 'Visible only to editorial team...'}
             value={confidentialComments}
             onChange={(e) => setConfidentialComments(e.target.value)}
@@ -1064,8 +1076,8 @@ export default function ReviewerWorkspacePage() {
           })()}
 
           {(() => {
-            const activeAssigns = ws.assignments.filter((a) => !a.review);
-            const completedAssigns = ws.assignments.filter((a) => Boolean(a.review));
+            const activeAssigns = ws.assignments.filter((a) => !a.review || a.review.isLocked === false);
+            const completedAssigns = ws.assignments.filter((a) => Boolean(a.review && a.review.isLocked !== false));
             const shownAssigns = assignmentTab === 'active' ? activeAssigns : completedAssigns;
             return (
           <Card>
@@ -1113,7 +1125,7 @@ export default function ReviewerWorkspacePage() {
                       )}
                     </div>
                   </div>
-                  {a.review ? (
+                  {a.review && a.review.isLocked !== false ? (
                     <div className="flex items-center gap-2">
                       {a.review.isInScope === false ? (
                         <Badge tone="danger" dot>
@@ -1129,6 +1141,16 @@ export default function ReviewerWorkspacePage() {
                       <Button size="xs" variant="outline" onClick={() => void openAssignment(a)}>
                         <Eye className="h-3.5 w-3.5" />
                         {fa ? 'مشاهده' : 'View'}
+                      </Button>
+                    </div>
+                  ) : a.review && a.review.isLocked === false ? (
+                    <div className="flex items-center gap-2">
+                      <Badge tone="warning" dot>
+                        {fa ? 'بازگشایی‌شده جهت اصلاح' : 'Reopened'}
+                      </Badge>
+                      <Button size="sm" onClick={() => void openAssignment(a)}>
+                        <UserCheck className="h-3.5 w-3.5" />
+                        {fa ? 'اصلاح و ثبت مجدد' : 'Edit & Resubmit'}
                       </Button>
                     </div>
                   ) : (
@@ -1215,7 +1237,7 @@ export default function ReviewerWorkspacePage() {
             </div>
 
             <div className="flex items-center gap-2">
-              {activeAssignment.review ? (
+              {isReadOnlyReview ? (
                 <Badge tone="success" dot>
                   <Lock className="h-3 w-3" />
                   {fa ? 'ثبت و قفل‌شده (فقط خواندنی)' : 'Submitted & Locked'}
@@ -1270,7 +1292,7 @@ export default function ReviewerWorkspacePage() {
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     {isInScope
-                      ? (fa ? 'ثبت نهایی داوری' : 'Submit Review')
+                      ? (isReopenedReview ? (fa ? 'ثبت مجدد و قفل نهایی' : 'Resubmit & Lock') : (fa ? 'ثبت نهایی داوری' : 'Submit Review'))
                       : (fa ? 'ثبت رد (عدم ارتباط)' : 'Submit Out-of-Scope Rejection')}
                   </Button>
                 </>

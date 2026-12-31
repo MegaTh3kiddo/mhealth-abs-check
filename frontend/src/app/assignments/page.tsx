@@ -39,7 +39,10 @@ export default function AssignmentsPage() {
   const [selectedReviewers, setSelectedReviewers] = useState<string[]>([]);
   const [articleSearch, setArticleSearch] = useState('');
   const [studyTypeFilter, setStudyTypeFilter] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
   const [assignCountFilter, setAssignCountFilter] = useState('');
+  const [matchDomain, setMatchDomain] = useState(true);
+  const [pairingSecond, setPairingSecond] = useState(false);
   const [reviewerSearch, setReviewerSearch] = useState('');
   const [dueDate, setDueDate] = useState(() => new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10));
   const [reviewersPerArticle, setReviewersPerArticle] = useState(2);
@@ -117,6 +120,15 @@ export default function AssignmentsPage() {
     return Array.from(set).sort();
   }, [matrix.articles]);
 
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    for (const a of matrix.articles) {
+      const cName = fa ? a.category?.nameFa || a.category?.name : a.category?.name || a.category?.nameFa;
+      if (cName) set.add(cName);
+    }
+    return Array.from(set).sort();
+  }, [matrix.articles, fa]);
+
   const duplicateTitles = useMemo(() => {
     const counts = new Map<string, number>();
     for (const a of matrix.articles) {
@@ -135,10 +147,19 @@ export default function AssignmentsPage() {
     const q = articleSearch.trim().toLowerCase();
     return matrix.articles.filter((a) => {
       if (studyTypeFilter && a.articleType !== studyTypeFilter) return false;
-      const revCount = (a.reviewRounds?.[0]?.assignments?.length || 0) + (a.reviewRounds?.[0]?.invitations?.length || 0);
+      if (categoryFilter) {
+        const cName = fa ? a.category?.nameFa || a.category?.name : a.category?.name || a.category?.nameFa;
+        if (cName !== categoryFilter) return false;
+      }
+      const asgs = a.reviewRounds?.[0]?.assignments || [];
+      const invs = a.reviewRounds?.[0]?.invitations || [];
+      const revCount = asgs.length + invs.length;
+      const doneCount = asgs.filter((x: any) => Boolean(x.review)).length;
       if (assignCountFilter === '0' && revCount !== 0) return false;
       if (assignCountFilter === '1' && revCount !== 1) return false;
+      if (assignCountFilter === 'completed_1' && !(doneCount === 1 && revCount === 1)) return false;
       if (assignCountFilter === '2+' && revCount < 2) return false;
+      if (assignCountFilter === 'out_of_scope' && !a.isOutOfScope) return false;
       if (assignCountFilter === 'dup' && !duplicateTitles.has(String(a.title || a.titleFa || '').trim().toLowerCase())) return false;
       if (!q) return true;
       const authorStr = (a.authors || []).map((au: any) => `${au.firstName} ${au.lastName} ${au.email}`).join(' ').toLowerCase();
@@ -149,7 +170,7 @@ export default function AssignmentsPage() {
         authorStr.includes(q)
       );
     });
-  }, [matrix.articles, articleSearch, studyTypeFilter, assignCountFilter, duplicateTitles]);
+  }, [matrix.articles, articleSearch, studyTypeFilter, categoryFilter, assignCountFilter, duplicateTitles, fa]);
 
   const filteredReviewers = useMemo(() => {
     const q = reviewerSearch.trim().toLowerCase();
@@ -375,20 +396,54 @@ export default function AssignmentsPage() {
           reviewerIds: selectedReviewers,
           reviewersPerArticle,
           onlyUnassigned: true,
+          matchDomain,
           dueDate: new Date(dueDate).toISOString(),
         }),
       });
       toast({
         tone: res.failedCount > 0 && res.assignedCount === 0 ? 'error' : 'success',
         title: fa
-          ? `توزیع تصادفی انجام شد: ${res.assignedCount} تخصیص بدون تعارض منافع${res.failedCount > 0 ? ` (${res.failedCount} مورد ناموفق/تعارض منافع)` : ''}`
-          : `Randomly assigned ${res.assignedCount} (${res.failedCount} failed/COI)`,
+          ? `توزیع ${matchDomain ? 'هوشمند ' : 'تصادفی '}انجام شد: ${res.assignedCount} تخصیص بدون تعارض منافع${res.failedCount > 0 ? ` (${res.failedCount} مورد ناموفق/تعارض منافع)` : ''}`
+          : `Assigned ${res.assignedCount} (${res.failedCount} failed/COI)`,
       });
       setSelectedArticles([]);
       setSelectedReviewers([]);
       await load();
     } catch (e: any) {
       toast({ tone: 'error', title: e.message || 'Random assignment failed' });
+    }
+  };
+
+  const handlePairSecondReviewer = async () => {
+    if (!selectedReviewers.length) {
+      toast({ tone: 'error', title: fa ? 'حداقل یک داور را برای داوری دوم انتخاب کنید' : 'Select at least one reviewer' });
+      return;
+    }
+    setPairingSecond(true);
+    try {
+      const res = await apiFetch<any>('/reviews/assignments/pair-second', {
+        method: 'POST',
+        body: JSON.stringify({
+          articleIds: selectedArticles.length > 0 ? selectedArticles : undefined,
+          reviewerIds: selectedReviewers,
+          onlyCompletedOne: true,
+          matchDomain,
+          dueDate: new Date(dueDate).toISOString(),
+        }),
+      });
+      toast({
+        tone: res.failedCount > 0 && res.assignedCount === 0 ? 'error' : 'success',
+        title: fa
+          ? `${res.assignedCount} مقاله تک‌داوری به داور دوم ارسال شد${res.skippedCount ? ` (${res.skippedCount} مورد واجد شرایط نبود)` : ''}${res.failedCount ? ` • ${res.failedCount} ناموفق` : ''}`
+          : `Paired ${res.assignedCount} single-review articles (${res.failedCount} failed)`,
+      });
+      setSelectedArticles([]);
+      setSelectedReviewers([]);
+      await load();
+    } catch (e: any) {
+      toast({ tone: 'error', title: e.message || 'Pairing failed' });
+    } finally {
+      setPairingSecond(false);
     }
   };
 
@@ -464,6 +519,15 @@ export default function AssignmentsPage() {
             : 'Select manuscripts and reviewers to dispatch invitations with balanced workload.'
         }
         actions={
+          hasPermission('users:manage') ? (
+            <Link href="/admin?tab=oversight">
+              <Button size="sm" variant="outline">
+                {fa ? 'گزارش داوران غیرفعال و نمرات' : 'Reviewer & Score Oversight'}
+              </Button>
+            </Link>
+          ) : undefined
+        }
+        actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-muted-foreground">{fa ? 'مهلت داوری:' : 'Due Date:'}</span>
             <Input type="date" className="h-control-sm w-40" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
@@ -517,8 +581,20 @@ export default function AssignmentsPage() {
                 <option value="">{fa ? 'همه وضعیت‌های تخصیص' : 'All assignment states'}</option>
                 <option value="0">{fa ? 'بدون داور (۰)' : 'Unassigned (0)'}</option>
                 <option value="1">{fa ? '۱ داور (نیاز به دوم)' : '1 reviewer'}</option>
+                <option value="completed_1">{fa ? 'تک‌داوری ثبت‌شده (آماده داور دوم)' : '1 completed (ready to pair)'}</option>
                 <option value="2+">{fa ? 'کامل (۲+ داور)' : '2+ reviewers'}</option>
+                <option value="out_of_scope">{fa ? 'اعلام‌شده خارج از محور' : 'Out of scope'}</option>
                 <option value="dup">{fa ? 'مشکوک به تکراری' : 'Duplicate title?'}</option>
+              </select>
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="h-control-sm rounded-md border border-border bg-surface px-2.5 text-xs text-foreground"
+              >
+                <option value="">{fa ? 'همه محورها' : 'All tracks'}</option>
+                {categories.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
               </select>
               <select
                 value={studyTypeFilter}
@@ -575,8 +651,19 @@ export default function AssignmentsPage() {
                               {fa ? 'تکراری؟' : 'Dup?'}
                             </span>
                           )}
+                          {a.isOutOfScope && (
+                            <span
+                              title={a.outOfScopeReason || ''}
+                              className="shrink-0 rounded border border-rose-300 bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-800"
+                            >
+                              {fa ? 'خارج از محور' : 'Out of Scope'}
+                            </span>
+                          )}
                         </div>
-                        <div className="mt-0.5 text-xs text-muted-foreground">{a.articleType || '—'}</div>
+                        <div className="mt-0.5 text-xs text-muted-foreground">
+                          {a.articleType || '—'}
+                          {(a.category?.nameFa || a.category?.name) ? ` • ${fa ? a.category.nameFa || a.category.name : a.category.name}` : ''}
+                        </div>
                         {a.authors?.length > 0 && (
                           <div className="mt-0.5 text-[11px] text-muted-foreground/85" dir="auto">
                             {fa ? 'نویسندگان: ' : 'Authors: '}
@@ -957,6 +1044,13 @@ export default function AssignmentsPage() {
         {fa && dueDate && (
           <Badge tone="info" className="text-[11px]">{formatDateOnly(dueDate, 'fa')}</Badge>
         )}
+        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-foreground">
+          <input type="checkbox" checked={matchDomain} onChange={(e) => setMatchDomain(e.target.checked)} />
+          <span>{fa ? 'تطبیق هوشمند محور/تخصص' : 'Smart domain match'}</span>
+        </label>
+        <Button size="sm" variant="outline" disabled={!selectedReviewers.length || pairingSecond} onClick={() => void handlePairSecondReviewer()}>
+          {pairingSecond ? (fa ? 'در حال ارسال...' : 'Pairing...') : (fa ? 'تک‌داوری ← داور دوم' : 'Pair 2nd Reviewer')}
+        </Button>
         <Button size="sm" variant="outline" disabled={!selectedArticles.length || !selectedReviewers.length} onClick={() => void handleAutoRandomAssign()}>
           {fa ? 'توزیع تصادفی (ضد تعارض منافع)' : 'Random Balanced (COI-safe)'}
         </Button>

@@ -112,6 +112,15 @@ export class AutoAssignRandomDto {
   @ApiProperty() @IsArray() reviewerIds: string[];
   @ApiPropertyOptional({ default: 1 }) @IsOptional() @IsNumber() reviewersPerArticle?: number;
   @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() onlyUnassigned?: boolean;
+  @ApiPropertyOptional({ default: false }) @IsOptional() @IsBoolean() matchDomain?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsDateString() dueDate?: string;
+}
+
+export class PairSecondReviewerDto {
+  @ApiPropertyOptional() @IsOptional() @IsArray() articleIds?: string[];
+  @ApiProperty() @IsArray() reviewerIds: string[];
+  @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() onlyCompletedOne?: boolean;
+  @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() matchDomain?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsDateString() dueDate?: string;
 }
 

@@ -10,10 +10,11 @@ import { apiFetch, getApiBaseUrl, getStoredTokens } from '@/lib/api';
 import { formatDate } from '@/lib/date';
 import { useAuth } from '@/lib/auth-context';
 import { ExcelImportWizard } from '@/components/ExcelImportWizard';
+import { AdminOversightPanel } from '@/components/AdminOversightPanel';
 import { Alert, Badge, Button, Card, CardContent, CardHeader, FloatingActionBar, FormField, Input, Modal, PageContainer,
   PageHeader, SearchInput, Select, StatusBadge, Switch, Tabs, Textarea } from '@/components/ui';
 
-type TabKey = 'users' | 'rbac' | 'tenants' | 'forms' | 'automations' | 'templates' | 'reports' | 'system';
+type TabKey = 'users' | 'oversight' | 'rbac' | 'tenants' | 'forms' | 'automations' | 'templates' | 'reports' | 'system';
 
 const REMINDER_EVENTS = [
   { key: 'INVITATION_PENDING', labelFa: 'یادآور دعوت‌نامه داوری معوق', labelEn: 'Pending Reviewer Invitation', defaultDays: 2 },
@@ -22,7 +23,7 @@ const REMINDER_EVENTS = [
   { key: 'DECISION_PENDING', labelFa: 'تأخیر در ثبت تصمیم نهایی دبیر', labelEn: 'Editorial Decision Pending', defaultDays: 3 },
 ];
 
-const VALID_TABS: TabKey[] = ['users', 'rbac', 'tenants', 'forms', 'automations', 'templates', 'reports', 'system'];
+const VALID_TABS: TabKey[] = ['users', 'oversight', 'rbac', 'tenants', 'forms', 'automations', 'templates', 'reports', 'system'];
 
 function AdminPageContent() {
   const { activeTenantId, tenants, hasPermission, refreshMe, lang } = useAuth();
@@ -221,6 +222,7 @@ function AdminPageContent() {
 
   const tabs: Array<{ key: TabKey; label: string }> = [
     { key: 'users', label: lang === 'fa' ? 'کاربران و نقش‌ها' : 'Users & Roles' },
+    { key: 'oversight', label: lang === 'fa' ? 'گزارش داوران و نمرات' : 'Reviewer & Score Oversight' },
     { key: 'rbac', label: lang === 'fa' ? 'سطوح دسترسی (RBAC)' : 'RBAC & Permissions' },
     { key: 'tenants', label: lang === 'fa' ? 'دوره‌ها و محورها' : 'Conferences & Categories' },
     { key: 'forms', label: lang === 'fa' ? 'فرم‌های داوری و ورود اکسل' : 'Review Forms & MHealth Import' },
@@ -249,6 +251,7 @@ function AdminPageContent() {
 
       <div className="rounded-lg border border-border bg-surface-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
         {tab === 'users' && (fa ? 'در این بخش می‌توانید حساب پژوهشگران، داوران و دبیران را ایجاد کرده و نقش هر کاربر را مدیریت کنید.' : 'Create researcher, reviewer, and editor accounts and manage their role assignments.')}
+        {tab === 'oversight' && (fa ? 'گزارش کامل عناوین و وضعیت مقالات برای هر داور (همراه با آخرین ورود، پیش‌نویس‌های رهاشده و پیام یادآور) و جدول نمرات ثبت‌شده هر مقاله.' : 'Per-reviewer article tracking (with last login, stale drafts & reminder messages) and per-article submitted scores.')}
         {tab === 'rbac' && (fa ? 'ماتریس کنترل دسترسی مبتنی بر نقش (RBAC): مجوزهای دقیق هر نقش را برای مشاهده، داوری، تخصیص و تصمیم‌گیری علمی تنظیم کنید.' : 'Role-Based Access Control matrix: configure granular permissions per role.')}
         {tab === 'tenants' && (fa ? 'مدیریت دوره‌های همایش و محورهای علمی: حالت داوری (دوسوکور/تک‌سوکور)، مهلت پیش‌فرض داوری و محورهای موضوعی را پیکربندی کنید.' : 'Configure conference editions, blind review mode, default review deadlines, and scientific tracks.')}
         {tab === 'forms' && (fa ? 'فرم‌های رسمی داوری علمی و ورود گروهی مقالات از اکسل: معیارها و سقف امتیازهای ارزیابی را تنظیم یا دسته‌ای وارد کنید.' : 'Configure official peer-review scoring forms and batch-import manuscripts from Excel.')}
@@ -760,6 +763,14 @@ function AdminPageContent() {
             )}
           </Modal>
         </div>
+      )}
+
+      {tab === 'oversight' && activeTenantId && (
+        <AdminOversightPanel
+          tenantId={activeTenantId}
+          lang={lang}
+          onNotify={notify}
+        />
       )}
 
       {tab === 'rbac' && (

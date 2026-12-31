@@ -21,6 +21,7 @@ import {
   ErrorState,
   KeyValueList,
   LoadingState,
+  Modal,
   PageContainer,
   PageHeader,
   Select,
@@ -45,6 +46,9 @@ export default function ArticleDetailPage() {
   const [rationale, setRationale] = useState('');
   const [revResponse, setRevResponse] = useState('');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [reopenTarget, setReopenTarget] = useState<any | null>(null);
+  const [reopenReason, setReopenReason] = useState('');
+  const [reopening, setReopening] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
@@ -358,7 +362,24 @@ export default function ArticleDetailPage() {
                       </Badge>
                     )}
                   </div>
-                  <StatusBadge status={r.recommendation} label={labelDecision(r.recommendation, lang)} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={r.recommendation} label={labelDecision(r.recommendation, lang)} />
+                    {r.isLocked === false && (
+                      <Badge tone="warning">{fa ? 'بازگشایی‌شده' : 'Reopened'}</Badge>
+                    )}
+                    {hasPermission('article:decide') && r.isLocked !== false && (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        onClick={() => {
+                          setReopenTarget(r);
+                          setReopenReason('');
+                        }}
+                      >
+                        {fa ? 'بازگشایی جهت اصلاح' : 'Reopen Review'}
+                      </Button>
+                    )}
+                  </div>
                 </CardHeader>
                 <CardContent className="space-y-2 text-sm">
                   {r.isInScope === false && r.outOfScopeReason && (
@@ -541,6 +562,55 @@ export default function ArticleDetailPage() {
           </CardContent>
         </Card>
       )}
+      <Modal
+        open={Boolean(reopenTarget)}
+        onClose={() => setReopenTarget(null)}
+        title={fa ? 'بازگشایی داوری جهت ویرایش توسط داور' : 'Reopen Review for Editing'}
+      >
+        <div className="space-y-4 text-xs">
+          <p className="text-muted-foreground">
+            {fa
+              ? 'با بازگشایی این داوری، داور اعلان دریافت می‌کند و می‌تواند چک‌لیست، حوزه یا نمرات را اصلاح و مجدداً ثبت و قفل کند.'
+              : 'The reviewer will be notified and allowed to edit and resubmit this evaluation.'}
+          </p>
+          <Textarea
+            rows={3}
+            value={reopenReason}
+            onChange={(e) => setReopenReason(e.target.value)}
+            placeholder={fa ? 'دلیل بازگشایی (مثلاً: انتخاب اشتباه چک‌لیست یا اصلاح برچسب عدم ارتباط)...' : 'Reason for reopening...'}
+          />
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="outline" onClick={() => setReopenTarget(null)}>
+              {fa ? 'انصراف' : 'Cancel'}
+            </Button>
+            <Button
+              size="sm"
+              loading={reopening}
+              disabled={!reopenReason.trim()}
+              onClick={async () => {
+                if (!reopenTarget) return;
+                setReopening(true);
+                try {
+                  await apiFetch(`/reviews/${reopenTarget.id}/reopen`, {
+                    method: 'POST',
+                    body: JSON.stringify({ reason: reopenReason.trim() }),
+                  });
+                  toast({ tone: 'success', title: fa ? 'داوری بازگشایی شد و به داور اطلاع داده شد' : 'Review reopened' });
+                  setReopenTarget(null);
+                  setReopenReason('');
+                  await load();
+                } catch (e: any) {
+                  toast({ tone: 'error', title: e.message || 'Failed to reopen review' });
+                } finally {
+                  setReopening(false);
+                }
+              }}
+            >
+              {fa ? 'تایید و بازگشایی' : 'Confirm Reopen'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </PageContainer>
   );
 }

@@ -444,9 +444,11 @@ export class ReviewsService {
     if (assignment.reviewerId !== reviewerId) {
       throw new ForbiddenException('Not your review assignment');
     }
-    if (assignment.review) {
+    const existingReview = assignment.review;
+    if (existingReview && existingReview.isLocked !== false) {
       throw new BadRequestException('Review already submitted for this assignment');
     }
+    const isResubmitAfterReopen = Boolean(existingReview && existingReview.isLocked === false);
 
     const form = await this.prisma.reviewForm.findFirst({
       where: { id: dto.formId, tenantId },
@@ -490,36 +492,80 @@ export class ReviewsService {
       : (commentsForAuthor || 'پذیرفته‌شده بدون توضیح اصلاحی.');
 
     const review = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.review.create({
-        data: {
-          assignmentId,
-          roundId: assignment.roundId,
-          reviewerId,
-          formId: form.id,
-          recommendation: finalRecommendation as any,
-          isInScope,
-          outOfScopeReason: isInScope ? null : outOfScopeReason,
-          weightedScore: scoreSummary?.weightedScore ?? null,
-          rawScore: scoreSummary?.rawScore ?? null,
-          maxPossibleScore: scoreSummary?.maxPossibleScore ?? null,
-          percentageScore: scoreSummary?.percentageScore ?? null,
-          normalizedScore: scoreSummary?.normalizedScore ?? null,
-          isLocked: true,
-          commentsForAuthor: finalAuthorComments,
-          confidentialComments: dto.confidentialComments,
-          answers: isInScope
-            ? {
-                create: normalizedAnswers.map((a) => ({
-                  questionId: a.questionId,
-                  textValue: a.textValue,
-                  numericValue: a.numericValue,
-                  isNotApplicable: a.isNotApplicable,
-                })),
-              }
-            : undefined,
-        },
-        include: { answers: true },
-      });
+      let saved;
+      if (isResubmitAfterReopen && existingReview) {
+        await tx.reviewAnswer.deleteMany({ where: { reviewId: existingReview.id } });
+        saved = await tx.review.update({
+          where: { id: existingReview.id },
+          data: {
+            formId: form.id,
+            recommendation: finalRecommendation as any,
+            isInScope,
+            outOfScopeReason: isInScope ? null : outOfScopeReason,
+            weightedScore: scoreSummary?.weightedScore ?? null,
+            rawScore: scoreSummary?.rawScore ?? null,
+            maxPossibleScore: scoreSummary?.maxPossibleScore ?? null,
+            percentageScore: scoreSummary?.percentageScore ?? null,
+            normalizedScore: scoreSummary?.normalizedScore ?? null,
+            isLocked: true,
+            commentsForAuthor: finalAuthorComments,
+            confidentialComments: dto.confidentialComments,
+            submittedAt: new Date(),
+            answers: isInScope
+              ? {
+                  create: normalizedAnswers.map((a) => ({
+                    questionId: a.questionId,
+                    textValue: a.textValue,
+                    numericValue: a.numericValue,
+                    isNotApplicable: a.isNotApplicable,
+                  })),
+                }
+              : undefined,
+          },
+          include: { answers: true },
+        });
+        await tx.auditLog.create({
+          data: {
+            tenantId,
+            userId: reviewerId,
+            action: 'REVIEW_RESUBMITTED_AFTER_REOPEN',
+            entityType: 'Review',
+            entityId: saved.id,
+            metadata: { articleId: assignment.round.articleId, isInScope, recommendation: finalRecommendation },
+          },
+        });
+      } else {
+        saved = await tx.review.create({
+          data: {
+            assignmentId,
+            roundId: assignment.roundId,
+            reviewerId,
+            formId: form.id,
+            recommendation: finalRecommendation as any,
+            isInScope,
+            outOfScopeReason: isInScope ? null : outOfScopeReason,
+            weightedScore: scoreSummary?.weightedScore ?? null,
+            rawScore: scoreSummary?.rawScore ?? null,
+            maxPossibleScore: scoreSummary?.maxPossibleScore ?? null,
+            percentageScore: scoreSummary?.percentageScore ?? null,
+            normalizedScore: scoreSummary?.normalizedScore ?? null,
+            isLocked: true,
+            commentsForAuthor: finalAuthorComments,
+            confidentialComments: dto.confidentialComments,
+            answers: isInScope
+              ? {
+                  create: normalizedAnswers.map((a) => ({
+                    questionId: a.questionId,
+                    textValue: a.textValue,
+                    numericValue: a.numericValue,
+                    isNotApplicable: a.isNotApplicable,
+                  })),
+                }
+              : undefined,
+          },
+          include: { answers: true },
+        });
+      }
 
       await tx.reviewDraft.deleteMany({ where: { assignmentId } });
 
@@ -551,9 +597,31 @@ export class ReviewsService {
             action: 'REVIEW_FLAGGED_OUT_OF_SCOPE',
             entityType: 'Article',
             entityId: assignment.round.articleId,
-            metadata: { reviewId: created.id, reason: outOfScopeReason },
+            metadata: { reviewId: saved.id, reason: outOfScopeReason },
           },
         });
+      } else if (isResubmitAfterReopen) {
+        const [otherOutRev, otherOutInv] = await Promise.all([
+          tx.review.count({ where: { round: { articleId: assignment.round.articleId }, isInScope: false } }),
+          tx.reviewerInvitation.count({ where: { round: { articleId: assignment.round.articleId }, isOutOfScope: true } }),
+        ]);
+        if (otherOutRev === 0 && otherOutInv === 0 && assignment.round.article.isOutOfScope) {
+          await tx.article.update({
+            where: { id: assignment.round.articleId },
+            data: {
+              isOutOfScope: false,
+              outOfScopeReason: null,
+              statusHistory: {
+                create: {
+                  fromStatus: assignment.round.article.status,
+                  toStatus: assignment.round.article.status,
+                  changedById: reviewerId,
+                  note: 'رفع برچسب عدم ارتباط با محور پس از بازگشایی و اصلاح داوری',
+                },
+              },
+            },
+          });
+        }
       }
 
       const pendingCount = await tx.reviewAssignment.count({
@@ -591,7 +659,7 @@ export class ReviewsService {
         }
       }
 
-      return created;
+      return saved;
     });
 
     return review;
@@ -830,6 +898,16 @@ export class ReviewsService {
         metadata: { reason },
       },
     });
+    await this.prisma.notification.create({
+      data: {
+        userId: review.reviewerId,
+        title: `Review Reopened: ${review.round.article.trackingCode}`,
+        titleFa: `بازگشایی داوری مقاله ${review.round.article.trackingCode} جهت اصلاح`,
+        body: reason,
+        bodyFa: `داوری شما برای مقاله ${review.round.article.trackingCode} توسط دبیر جهت ویرایش و ثبت مجدد بازگشایی شد. دلیل: ${reason}`,
+        link: '/reviewer',
+      },
+    });
     return updated;
   }
 
@@ -855,10 +933,14 @@ export class ReviewsService {
             assignments: {
               where: { isReplaced: false },
               include: {
-                reviewer: { select: { id: true, firstName: true, lastName: true, email: true } },
+                reviewer: { select: { id: true, firstName: true, lastName: true, firstNameFa: true, lastNameFa: true, email: true } },
               },
             },
-            reviews: true,
+            reviews: {
+              include: {
+                form: { select: { id: true, name: true, nameFa: true, studyType: true, maxScore: true } },
+              },
+            },
           },
         },
       },
@@ -914,12 +996,14 @@ export class ReviewsService {
         reviews: reviews.map((r) => {
           const asg = assignments.find((x) => x.reviewerId === r.reviewerId);
           const reviewerName = asg
-            ? `${asg.reviewer.firstName} ${asg.reviewer.lastName}`.trim()
+            ? `${asg.reviewer.firstNameFa || asg.reviewer.firstName} ${asg.reviewer.lastNameFa || asg.reviewer.lastName}`.trim()
             : null;
           return {
             id: r.id,
             reviewerId: r.reviewerId,
             reviewerName,
+            formName: r.form?.nameFa || r.form?.name || null,
+            formMaxScore: r.form?.maxScore ?? null,
             recommendation: r.recommendation,
             isInScope: r.isInScope,
             outOfScopeReason: r.outOfScopeReason,
@@ -1008,6 +1092,102 @@ export class ReviewsService {
     return { total: invited.length, invitedCount: succeededCount, skippedCoiCount, items: invited };
   }
 
+  private normalizeDomainText(val?: string | null): string {
+    return String(val || '')
+      .replace(/ي/g, 'ی')
+      .replace(/ك/g, 'ک')
+      .replace(/\u200c/g, ' ')
+      .toLowerCase()
+      .trim();
+  }
+
+  private scoreReviewerDomainFit(
+    article: {
+      title?: string | null;
+      titleFa?: string | null;
+      articleType?: string | null;
+      scientificTrack?: string | null;
+      category?: { name?: string | null; nameFa?: string | null } | null;
+      keywords?: Array<{ keyword?: { term?: string | null } | null }>;
+    },
+    reviewer: {
+      discipline?: string | null;
+      researchFields?: string[] | null;
+      reviewerProfile?: { expertiseKeywords?: string[] | null } | null;
+    },
+  ): number {
+    const revText = this.normalizeDomainText([
+      reviewer.discipline || '',
+      ...(reviewer.researchFields || []),
+      ...(reviewer.reviewerProfile?.expertiseKeywords || []),
+    ].join(' '));
+    if (!revText) return 0;
+
+    const artText = this.normalizeDomainText([
+      article.category?.nameFa || '',
+      article.category?.name || '',
+      article.scientificTrack || '',
+      article.articleType || '',
+      article.titleFa || '',
+      article.title || '',
+      ...(article.keywords || []).map((k) => k.keyword?.term || ''),
+    ].join(' '));
+    if (!artText) return 0;
+
+    // Exclude veterinary prefix so "دامپزشکی" never false-matches human "پزشکی"
+    const revForMatch = revText.replace(/دامپزشکی/g, 'veterinary');
+    const artForMatch = artText.replace(/دامپزشکی/g, 'veterinary');
+
+    let score = 0;
+
+    // Curated domain clusters matching actual MHealth tracks
+    const clusters: Array<{ artTerms: string[]; revTerms: string[]; weight: number }> = [
+      {
+        artTerms: ['هوش مصنوعی', 'فناوری', 'یادگیری ماشین', 'artificial intelligence', 'machine learning', 'deep learning', 'algorithm', 'neural', 'nlp', 'llm', 'مهندسی', 'اپلیکیشن', 'موبایل'],
+        revTerms: ['هوش مصنوعی', 'مهندسی', 'کامپیوتر', 'انفورماتیک', 'داده', 'آمار', 'ai', 'engineering', 'computer', 'informatics', 'biomedical', 'data'],
+        weight: 4,
+      },
+      {
+        artTerms: ['آموزش', 'توانمندسازی', 'یادگیری الکترونیکی', 'education', 'training', 'learning', 'provider'],
+        revTerms: ['آموزش', 'یادگیری الکترونیکی', 'education', 'e-learning', 'پزشکی'],
+        weight: 3,
+      },
+      {
+        artTerms: ['پیشگیری', 'مراقبت', 'بیمار', 'درمان', 'تغذیه', 'ورزش', 'prevention', 'care', 'patient', 'clinical'],
+        revTerms: ['پزشکی', 'بیماری', 'تغذیه', 'فیزیولوژی', 'ورزشی', 'اپیدمیولوژی', 'پرستاری', 'clinical', 'medicine', 'health'],
+        weight: 3,
+      },
+      {
+        artTerms: ['بحران', 'تاب آوری', 'crisis', 'resilience', 'emergency', 'disaster'],
+        revTerms: ['پزشکی', 'سلامت', 'مدیریت', 'اپیدمیولوژی', 'بیماری', 'public health', 'emergency'],
+        weight: 2,
+      },
+      {
+        artTerms: ['پژوهش', 'مرور نظام', 'فراتحلیل', 'systematic', 'meta', 'research', 'آمار'],
+        revTerms: ['آمار', 'اپیدمیولوژی', 'پژوهش', 'انفورماتیک', 'biostatistics', 'statistics', 'epidemiology', 'informatics'],
+        weight: 3,
+      },
+      {
+        artTerms: ['حکمرانی', 'سیاست', 'تحول نظام', 'governance', 'policy', 'transformation', 'کارآفرینی', 'تجاری'],
+        revTerms: ['مدیریت', 'سیاست', 'اقتصاد', 'آموزش پزشکی', 'انفورماتیک', 'policy', 'management'],
+        weight: 2,
+      },
+    ];
+    for (const c of clusters) {
+      if (c.artTerms.some((t) => artForMatch.includes(t)) && c.revTerms.some((t) => revForMatch.includes(t))) {
+        score += c.weight;
+      }
+    }
+
+    // Direct token overlap
+    const revTokens = Array.from(new Set(revForMatch.split(/[\s,،;؛\-|/()]+/).filter((t) => t.length >= 3)));
+    for (const tok of revTokens) {
+      if (artForMatch.includes(tok)) score += 2;
+    }
+
+    return score;
+  }
+
   async autoAssignRandomReviewers(
     tenantId: string,
     actorId: string,
@@ -1016,6 +1196,7 @@ export class ReviewsService {
       reviewerIds: string[];
       reviewersPerArticle?: number;
       onlyUnassigned?: boolean;
+      matchDomain?: boolean;
       dueDate?: string;
     },
   ) {
@@ -1023,6 +1204,7 @@ export class ReviewsService {
     if (reviewerPool.length === 0) throw new BadRequestException('Select at least one reviewer for random distribution');
     const perArticle = Math.max(1, Math.min(5, Number(dto.reviewersPerArticle || 1)));
     const onlyUnassigned = dto.onlyUnassigned !== false;
+    const matchDomain = Boolean(dto.matchDomain);
 
     const articles = await this.prisma.article.findMany({
       where: {
@@ -1031,6 +1213,8 @@ export class ReviewsService {
         ...(dto.articleIds && dto.articleIds.length > 0 ? { id: { in: dto.articleIds } } : {}),
       },
       include: {
+        category: { select: { name: true, nameFa: true } },
+        keywords: { include: { keyword: { select: { term: true } } } },
         authors: { select: { email: true } },
         reviewRounds: {
           orderBy: { roundNumber: 'desc' },
@@ -1062,10 +1246,13 @@ export class ReviewsService {
         lastName: true,
         firstNameFa: true,
         lastNameFa: true,
+        discipline: true,
+        researchFields: true,
+        reviewerProfile: { select: { expertiseKeywords: true } },
         _count: {
           select: {
-            reviewAssignments: { where: { completedAt: null, isReplaced: false } },
-            reviewerInvitations: { where: { status: InvitationStatus.PENDING } },
+            reviewAssignments: { where: { completedAt: null, isReplaced: false, round: { article: { tenantId } } } },
+            reviewerInvitations: { where: { status: InvitationStatus.PENDING, round: { article: { tenantId } } } },
           },
         },
       },
@@ -1125,9 +1312,17 @@ export class ReviewsService {
           break;
         }
 
-        // Pick randomly among the least-loaded eligible reviewers (balanced + random)
-        const minLoad = Math.min(...eligible.map((r) => loadMap.get(r.id) ?? 0));
-        const leastLoaded = eligible.filter((r) => (loadMap.get(r.id) ?? 0) === minLoad);
+        // Optional domain-fit tiering, then random pick among least-loaded eligible reviewers
+        let candidatePool = eligible;
+        if (matchDomain) {
+          const scored = eligible.map((r) => ({ r, fit: this.scoreReviewerDomainFit(art, r) }));
+          const maxFit = Math.max(...scored.map((x) => x.fit));
+          if (maxFit > 0) {
+            candidatePool = scored.filter((x) => x.fit === maxFit).map((x) => x.r);
+          }
+        }
+        const minLoad = Math.min(...candidatePool.map((r) => loadMap.get(r.id) ?? 0));
+        const leastLoaded = candidatePool.filter((r) => (loadMap.get(r.id) ?? 0) === minLoad);
         const chosen = leastLoaded[Math.floor(Math.random() * leastLoaded.length)];
 
         try {
@@ -1373,6 +1568,9 @@ export class ReviewsService {
           articleType: true,
           status: true,
           submitterId: true,
+          isOutOfScope: true,
+          outOfScopeReason: true,
+          category: { select: { id: true, name: true, nameFa: true } },
           authors: {
             orderBy: { order: 'asc' },
             select: { order: true, firstName: true, lastName: true, email: true, isCorresponding: true },
@@ -1843,5 +2041,325 @@ export class ReviewsService {
         added: perTarget.get(t.id) || 0,
       })),
     };
+  }
+
+  async pairSecondReviewer(
+    tenantId: string,
+    actorId: string,
+    dto: {
+      articleIds?: string[];
+      reviewerIds: string[];
+      onlyCompletedOne?: boolean;
+      matchDomain?: boolean;
+      dueDate?: string;
+    },
+  ) {
+    const reviewerPool = Array.from(new Set(dto.reviewerIds || [])).filter(Boolean);
+    if (reviewerPool.length === 0) throw new BadRequestException('Select at least one reviewer for second-reviewer pairing');
+    const onlyCompletedOne = dto.onlyCompletedOne !== false;
+    const matchDomain = dto.matchDomain !== false;
+
+    const articles = await this.prisma.article.findMany({
+      where: {
+        tenantId,
+        status: { not: ArticleStatus.DRAFT },
+        ...(dto.articleIds && dto.articleIds.length > 0 ? { id: { in: dto.articleIds } } : {}),
+      },
+      include: {
+        category: { select: { name: true, nameFa: true } },
+        keywords: { include: { keyword: { select: { term: true } } } },
+        authors: { select: { email: true } },
+        conflicts: { where: { declared: true }, select: { userId: true } },
+        reviewRounds: {
+          orderBy: { roundNumber: 'desc' },
+          take: 1,
+          include: {
+            assignments: {
+              where: { isReplaced: false },
+              include: { review: { select: { id: true } } },
+            },
+            invitations: {
+              where: { status: { in: [InvitationStatus.PENDING, InvitationStatus.ACCEPTED] } },
+              select: { reviewerId: true },
+            },
+          },
+        },
+      },
+    });
+
+    const reviewers = await this.prisma.user.findMany({
+      where: { id: { in: reviewerPool }, isActive: true },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        firstNameFa: true,
+        lastNameFa: true,
+        discipline: true,
+        researchFields: true,
+        reviewerProfile: { select: { expertiseKeywords: true } },
+        _count: {
+          select: {
+            reviewAssignments: { where: { completedAt: null, isReplaced: false, round: { article: { tenantId } } } },
+            reviewerInvitations: { where: { status: InvitationStatus.PENDING, round: { article: { tenantId } } } },
+          },
+        },
+      },
+    });
+    if (reviewers.length === 0) throw new BadRequestException('No valid reviewers found');
+
+    const loadMap = new Map<string, number>();
+    for (const r of reviewers) loadMap.set(r.id, r._count.reviewAssignments + r._count.reviewerInvitations);
+
+    let skippedCount = 0;
+    const items: Array<{ articleId: string; trackingCode: string; reviewerId?: string; reviewerName?: string; fitScore?: number; status: string; error?: string }> = [];
+
+    for (const art of articles) {
+      const rnd = art.reviewRounds[0];
+      const asgs = rnd?.assignments || [];
+      const invs = rnd?.invitations || [];
+      const uniqueReviewers = new Set([...asgs.map((a) => a.reviewerId), ...invs.map((i) => i.reviewerId)]);
+      const completedCount = asgs.filter((a) => a.review).length;
+
+      const qualifies = onlyCompletedOne
+        ? completedCount === 1 && uniqueReviewers.size === 1
+        : uniqueReviewers.size === 1;
+      if (!qualifies) {
+        skippedCount++;
+        continue;
+      }
+
+      const coiIds = new Set(art.conflicts.map((c) => c.userId));
+      const authorEmails = new Set(art.authors.map((a) => (a.email || '').trim().toLowerCase()).filter(Boolean));
+      const eligible = reviewers.filter(
+        (r) =>
+          !uniqueReviewers.has(r.id) &&
+          !coiIds.has(r.id) &&
+          r.id !== art.submitterId &&
+          !authorEmails.has((r.email || '').trim().toLowerCase()),
+      );
+      if (eligible.length === 0) {
+        items.push({ articleId: art.id, trackingCode: art.trackingCode, status: 'FAILED', error: 'No eligible conflict-free 2nd reviewer' });
+        continue;
+      }
+
+      let candidatePool = eligible;
+      let chosenFit = 0;
+      if (matchDomain) {
+        const scored = eligible.map((r) => ({ r, fit: this.scoreReviewerDomainFit(art, r) }));
+        const maxFit = Math.max(...scored.map((x) => x.fit));
+        chosenFit = maxFit;
+        if (maxFit > 0) candidatePool = scored.filter((x) => x.fit === maxFit).map((x) => x.r);
+      }
+
+      const minLoad = Math.min(...candidatePool.map((r) => loadMap.get(r.id) ?? 0));
+      const leastLoaded = candidatePool.filter((r) => (loadMap.get(r.id) ?? 0) === minLoad);
+      const chosen = leastLoaded[Math.floor(Math.random() * leastLoaded.length)];
+      const rName = `${chosen.firstNameFa || chosen.firstName || ''} ${chosen.lastNameFa || chosen.lastName || ''}`.trim() || chosen.email;
+
+      try {
+        await this.inviteReviewer(
+          tenantId,
+          art.id,
+          { reviewerId: chosen.id, dueDate: dto.dueDate, assignmentRole: 'PRIMARY' },
+          actorId,
+        );
+        loadMap.set(chosen.id, (loadMap.get(chosen.id) ?? 0) + 1);
+        items.push({ articleId: art.id, trackingCode: art.trackingCode, reviewerId: chosen.id, reviewerName: rName, fitScore: chosenFit, status: 'COMPLETED' });
+      } catch (err: any) {
+        items.push({ articleId: art.id, trackingCode: art.trackingCode, reviewerId: chosen.id, reviewerName: rName, status: 'FAILED', error: err?.message || 'Invite failed' });
+      }
+    }
+
+    const succeeded = items.filter((x) => x.status === 'COMPLETED').length;
+    const failed = items.length - succeeded;
+
+    await this.prisma.batchJob.create({
+      data: {
+        tenantId,
+        createdById: actorId,
+        type: 'BULK_ASSIGNMENT',
+        title: `ارسال مقالات تک‌داوری به داور دوم (${succeeded} تخصیص${matchDomain ? ' — تطبیق هوشمند' : ''})`,
+        status: failed === 0 ? 'COMPLETED' : succeeded > 0 ? 'PARTIAL_FAILED' : 'FAILED',
+        totalItems: items.length,
+        processedItems: items.length,
+        succeededItems: succeeded,
+        failedItems: failed,
+        itemsJson: items as any,
+        finishedAt: new Date(),
+      },
+    });
+
+    return { assignedCount: succeeded, failedCount: failed, skippedCount, items };
+  }
+
+  async getReviewerActivityOverview(tenantId: string) {
+    const now = new Date();
+    const staleThreshold = new Date(Date.now() - 3 * 86400000);
+
+    const [reviewers, drafts] = await Promise.all([
+      this.prisma.user.findMany({
+        where: {
+          isActive: true,
+          userRoles: { some: { role: { code: 'REVIEWER' }, OR: [{ tenantId }, { tenantId: null }] } },
+        },
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+          firstNameFa: true,
+          lastNameFa: true,
+          discipline: true,
+          university: true,
+          reviewerProfile: { select: { maxConcurrent: true, expertiseKeywords: true } },
+          loginHistories: {
+            where: { success: true },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { createdAt: true },
+          },
+          reviewAssignments: {
+            where: { isReplaced: false, round: { article: { tenantId } } },
+            include: {
+              review: {
+                include: { form: { select: { id: true, name: true, nameFa: true, studyType: true, maxScore: true } } },
+              },
+              round: {
+                select: {
+                  roundNumber: true,
+                  article: {
+                    select: { id: true, trackingCode: true, title: true, titleFa: true, articleType: true, status: true, isOutOfScope: true },
+                  },
+                },
+              },
+            },
+            orderBy: { dueDate: 'asc' },
+          },
+          reviewerInvitations: {
+            where: { status: { in: [InvitationStatus.PENDING, InvitationStatus.DECLINED] }, round: { article: { tenantId } } },
+            include: {
+              round: {
+                select: {
+                  article: { select: { id: true, trackingCode: true, title: true, titleFa: true, articleType: true, status: true } },
+                },
+              },
+            },
+            orderBy: { dueDate: 'asc' },
+          },
+        },
+      }),
+      this.prisma.reviewDraft.findMany({
+        select: { assignmentId: true, reviewerId: true, updatedAt: true },
+      }),
+    ]);
+
+    const draftByAssignment = new Map(drafts.map((d) => [d.assignmentId, d]));
+
+    return reviewers
+      .map((r) => {
+        const lastLoginAt = r.loginHistories[0]?.createdAt?.toISOString() || null;
+        const completedArticles: any[] = [];
+        const activeArticles: any[] = [];
+        const reopenedArticles: any[] = [];
+        let staleDraftsCount = 0;
+        let totalDraftsCount = 0;
+        let overdueActiveCount = 0;
+
+        for (const asg of r.reviewAssignments) {
+          const art = asg.round.article;
+          if (asg.review && asg.review.isLocked !== false) {
+            completedArticles.push({
+              reviewId: asg.review.id,
+              articleId: art.id,
+              trackingCode: art.trackingCode,
+              title: art.titleFa || art.title,
+              articleType: art.articleType,
+              articleStatus: art.status,
+              formName: asg.review.form?.nameFa || asg.review.form?.name || '-',
+              rawScore: asg.review.rawScore,
+              maxPossibleScore: asg.review.maxPossibleScore,
+              normalizedScore: asg.review.normalizedScore,
+              recommendation: asg.review.recommendation,
+              isInScope: asg.review.isInScope,
+              outOfScopeReason: asg.review.outOfScopeReason,
+              submittedAt: asg.review.submittedAt,
+            });
+          } else {
+            const draft = draftByAssignment.get(asg.id) || null;
+            const isStaleDraft = Boolean(draft && draft.updatedAt < staleThreshold);
+            if (draft) totalDraftsCount++;
+            if (isStaleDraft) staleDraftsCount++;
+            const isOverdue = Boolean(asg.dueDate && asg.dueDate < now);
+            if (isOverdue) overdueActiveCount++;
+            const entry = {
+              assignmentId: asg.id,
+              articleId: art.id,
+              trackingCode: art.trackingCode,
+              title: art.titleFa || art.title,
+              articleType: art.articleType,
+              dueDate: asg.dueDate,
+              isOverdue,
+              isReopened: Boolean(asg.review && asg.review.isLocked === false),
+              reopenedReason: asg.review?.reopenedReason || null,
+              hasDraft: Boolean(draft),
+              draftUpdatedAt: draft?.updatedAt?.toISOString() || null,
+              isStaleDraft,
+            };
+            if (entry.isReopened) reopenedArticles.push(entry);
+            activeArticles.push(entry);
+          }
+        }
+
+        const pendingArticles = r.reviewerInvitations
+          .filter((i) => i.status === InvitationStatus.PENDING)
+          .map((i) => ({
+            invitationId: i.id,
+            articleId: i.round.article.id,
+            trackingCode: i.round.article.trackingCode,
+            title: i.round.article.titleFa || i.round.article.title,
+            dueDate: i.dueDate,
+            isOverdue: Boolean(i.dueDate && i.dueDate < now),
+          }));
+
+        const declinedOutOfScope = r.reviewerInvitations
+          .filter((i) => i.status === InvitationStatus.DECLINED && i.isOutOfScope)
+          .map((i) => ({
+            invitationId: i.id,
+            articleId: i.round.article.id,
+            trackingCode: i.round.article.trackingCode,
+            title: i.round.article.titleFa || i.round.article.title,
+            declineNote: i.declineNote,
+          }));
+
+        const overduePendingCount = pendingArticles.filter((p) => p.isOverdue).length;
+
+        return {
+          reviewerId: r.id,
+          name: `${r.firstNameFa || r.firstName} ${r.lastNameFa || r.lastName}`.trim() || r.email,
+          email: r.email,
+          discipline: r.discipline || '',
+          university: r.university || '',
+          expertiseKeywords: r.reviewerProfile?.expertiseKeywords || [],
+          maxConcurrent: r.reviewerProfile?.maxConcurrent ?? 22,
+          lastLoginAt,
+          neverLoggedIn: !lastLoginAt,
+          completedCount: completedArticles.length,
+          activeCount: activeArticles.length,
+          reopenedCount: reopenedArticles.length,
+          pendingCount: pendingArticles.length,
+          overdueActiveCount,
+          overduePendingCount,
+          totalDraftsCount,
+          staleDraftsCount,
+          declinedOutOfScopeCount: declinedOutOfScope.length,
+          completedArticles,
+          activeArticles,
+          pendingArticles,
+          declinedOutOfScope,
+        };
+      })
+      .sort((a, b) => b.completedCount - a.completedCount || b.activeCount - a.activeCount || b.pendingCount - a.pendingCount);
   }
 }
