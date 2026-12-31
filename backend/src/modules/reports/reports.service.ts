@@ -19,6 +19,9 @@ export class ReportsService {
       underReview,
       accepted,
       rejected,
+      outOfScopeArticles,
+      outOfScopeReviews,
+      outOfScopeInvitations,
       myArticles,
       myPendingInvitations,
       myPendingReviews,
@@ -33,6 +36,9 @@ export class ReportsService {
       this.prisma.article.count({ where: { tenantId, status: ArticleStatus.UNDER_REVIEW } }),
       this.prisma.article.count({ where: { tenantId, status: ArticleStatus.ACCEPTED } }),
       this.prisma.article.count({ where: { tenantId, status: ArticleStatus.REJECTED } }),
+      this.prisma.article.count({ where: { tenantId, isOutOfScope: true } }),
+      this.prisma.review.count({ where: { isInScope: false, round: { article: { tenantId } } } }),
+      this.prisma.reviewerInvitation.count({ where: { isOutOfScope: true, round: { article: { tenantId } } } }),
       this.prisma.article.count({ where: { tenantId, submitterId: userId } }),
       this.prisma.reviewerInvitation.count({
         where: { reviewerId: userId, status: InvitationStatus.PENDING, round: { article: { tenantId } } },
@@ -179,6 +185,9 @@ export class ReportsService {
         underReview,
         accepted,
         rejected,
+        outOfScopeArticles,
+        outOfScopeReviews,
+        outOfScopeInvitations,
         acceptanceRate,
         overdueReviews,
       },
@@ -251,6 +260,7 @@ export class ReportsService {
       const roundAssignments = a.reviewRounds[0]?.assignments || [];
       const submittedReviews = roundAssignments.map((asg) => asg.review).filter((r): r is NonNullable<typeof r> => Boolean(r));
       const humanScores = submittedReviews
+        .filter((r) => r.isInScope !== false)
         .map((r) => r.normalizedScore)
         .filter((s): s is number => typeof s === 'number' && !Number.isNaN(s));
       const humanAvg = humanScores.length
@@ -286,6 +296,8 @@ export class ReportsService {
         aiPercent,
         aiRawScore: latestAi ? `${latestAi.rawScore}/${latestAi.ceilingScore}` : '',
         scoreGap,
+        isOutOfScope: a.isOutOfScope,
+        outOfScopeReason: a.outOfScopeReason || '',
         authors: authorsText,
         submitterEmail: a.submitter.email,
         createdAt: a.createdAt.toISOString(),
@@ -312,6 +324,8 @@ export class ReportsService {
       'AiPercent',
       'AiRawScore',
       'ScoreGapPercent',
+      'OutOfScope',
+      'OutOfScopeReason',
       'DecisionRationale',
       'Authors',
       'SubmitterEmail',
@@ -334,6 +348,8 @@ export class ReportsService {
         r.aiPercent ?? '',
         r.aiRawScore,
         r.scoreGap ?? '',
+        r.isOutOfScope ? 'YES' : 'NO',
+        r.outOfScopeReason,
         r.decisionRationale,
         r.authors,
         r.submitterEmail,
@@ -366,6 +382,8 @@ export class ReportsService {
       { header: 'نمره AI (%)', key: 'aiPercent', width: 14 },
       { header: 'نمره خام AI', key: 'aiRawScore', width: 14 },
       { header: 'اختلاف AI و داور (%)', key: 'scoreGap', width: 18 },
+      { header: 'خارج از محور کنگره', key: 'outOfScope', width: 16 },
+      { header: 'دلیل عدم ارتباط با محور', key: 'outOfScopeReason', width: 32 },
       { header: 'دلیل تصمیم نهایی', key: 'decisionRationale', width: 36 },
       { header: 'نویسندگان', key: 'authors', width: 36 },
       { header: 'ایمیل ارسال‌کننده', key: 'submitterEmail', width: 26 },
@@ -390,6 +408,8 @@ export class ReportsService {
         aiPercent: r.aiPercent ?? '',
         aiRawScore: sanitizeSpreadsheetCell(r.aiRawScore || '-'),
         scoreGap: r.scoreGap ?? '',
+        outOfScope: r.isOutOfScope ? 'بله' : 'خیر',
+        outOfScopeReason: sanitizeSpreadsheetCell(r.outOfScopeReason || '-'),
         decisionRationale: sanitizeSpreadsheetCell(r.decisionRationale || '-'),
         authors: sanitizeSpreadsheetCell(r.authors),
         submitterEmail: sanitizeSpreadsheetCell(r.submitterEmail),

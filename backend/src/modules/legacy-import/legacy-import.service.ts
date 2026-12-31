@@ -74,15 +74,15 @@ export const MHEALTH_FORMS = [
     ],
   },
   {
-    name: 'MHealth Scoping Review Checklist (Max 71)',
-    nameFa: 'چک‌لیست داوری مقالات مروری حوزه‌ای / اسکوپینگ (سقف ۷۱)',
+    name: 'MHealth Scoping Review Checklist (Max 70)',
+    nameFa: 'چک‌لیست داوری مقالات مروری حوزه‌ای / اسکوپینگ (سقف ۷۰)',
     studyType: 'scoping_review',
-    maxScore: 71,
-    scaleMax: 71,
+    maxScore: 70,
+    scaleMax: 70,
     isDefault: false,
     questions: [
       { order: 1, label: 'Title & study type (Max 3)', labelFa: 'تطابق عنوان با راهنمای ارسال مقاله (۳)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 3 },
-      { order: 2, label: 'Introduction (Max 7)', labelFa: 'مقدمه (۷)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 7 },
+      { order: 2, label: 'Introduction (Max 6)', labelFa: 'مقدمه (۶)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 6 },
       { order: 3, label: 'Methods (Max 30)', labelFa: 'متد کامل مطالعه اسکوپینگ (۳۰)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 30 },
       { order: 4, label: 'Results PCC & Evidence Sources (Max 6)', labelFa: 'نتایج: P, Concept, Context, Evidence sources (۶)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 6 },
       { order: 5, label: 'Discussion & Recommendations (Max 20)', labelFa: 'نتیجه‌گیری و بحث (۲۰)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 20 },
@@ -90,19 +90,19 @@ export const MHEALTH_FORMS = [
     ],
   },
   {
-    name: 'MHealth Interim / Preliminary Report Checklist (Max 100)',
-    nameFa: 'چک‌لیست داوری مطالعات هنوز به اتمام نرسیده / گزارش مقدماتی (سقف ۱۰۰)',
+    name: 'MHealth Interim / Preliminary Report Checklist (Max 85)',
+    nameFa: 'چک‌لیست داوری مطالعات هنوز به اتمام نرسیده / گزارش مقدماتی (سقف ۸۵)',
     studyType: 'interim_report',
-    maxScore: 100,
-    scaleMax: 100,
+    maxScore: 85,
+    scaleMax: 85,
     isDefault: false,
     questions: [
       { order: 1, label: 'Title matches guidelines & states preliminary study type (Max 5)', labelFa: 'عنوان و بیان مقدماتی بودن مطالعه (۵)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 5 },
-      { order: 2, label: 'Background, rationale & importance of topic (Max 15)', labelFa: 'مقدمه، اهمیت موضوع و ضرورت اجرا (۱۵)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 15 },
+      { order: 2, label: 'Background, rationale & importance of topic (Max 10)', labelFa: 'مقدمه، اهمیت موضوع و ضرورت اجرا (۱۰)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 10 },
       { order: 3, label: 'Study design & methodology clarity (Max 25)', labelFa: 'شفافیت روش اجرا، جامعه و طراحی مطالعه (۲۵)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 25 },
-      { order: 4, label: 'Current progress & preliminary findings (Max 25)', labelFa: 'پیشرفت فعلی و یافته‌های مقدماتی (۲۵)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 25 },
+      { order: 4, label: 'Current progress & preliminary findings (Max 20)', labelFa: 'پیشرفت فعلی و یافته‌های مقدماتی (۲۰)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 20 },
       { order: 5, label: 'Expected impact, next steps & feasibility (Max 20)', labelFa: 'پیامدهای مورد انتظار، گام‌های بعدی و امکان‌سنجی (۲۰)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 20 },
-      { order: 6, label: 'Keywords (Max 10)', labelFa: 'کلید واژه (۱۰)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 10 },
+      { order: 6, label: 'Keywords (Max 5)', labelFa: 'کلید واژه (۵)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 5 },
     ],
   },
 ];
@@ -115,14 +115,30 @@ export class LegacyImportService {
     const results: Array<{ name: string; status: string }> = [];
     for (const formDef of MHEALTH_FORMS) {
       const existing = await this.prisma.reviewForm.findFirst({
-        where: { tenantId, name: formDef.name },
+        where: { tenantId, OR: [{ studyType: formDef.studyType }, { name: formDef.name }] },
+        include: { questions: true },
       });
       if (existing) {
         await this.prisma.reviewForm.update({
           where: { id: existing.id },
-          data: { studyType: formDef.studyType, maxScore: formDef.maxScore, scaleMax: formDef.scaleMax },
+          data: {
+            name: formDef.name,
+            nameFa: formDef.nameFa,
+            studyType: formDef.studyType,
+            maxScore: formDef.maxScore,
+            scaleMax: formDef.scaleMax,
+          },
         });
-        results.push({ name: formDef.name, status: 'updated_metadata' });
+        for (const qDef of formDef.questions) {
+          const exQ = existing.questions.find((q) => q.order === qDef.order);
+          if (exQ) {
+            await this.prisma.reviewQuestion.update({
+              where: { id: exQ.id },
+              data: { label: qDef.label, labelFa: qDef.labelFa, maxScore: qDef.maxScore },
+            });
+          }
+        }
+        results.push({ name: formDef.name, status: 'updated_metadata_and_questions' });
         continue;
       }
       await this.prisma.reviewForm.create({

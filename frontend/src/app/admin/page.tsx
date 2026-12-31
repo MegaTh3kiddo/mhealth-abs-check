@@ -955,7 +955,7 @@ function AdminPageContent() {
                     await loadAll();
                   }}
                 >
-                  {fa ? 'همگام‌سازی چک‌لیست‌های رسمی (۱۰۰/۸۰/۷۵/۷۱)' : 'Sync Official MHealth Checklists (100/80/75/71)'}
+                  {fa ? 'همگام‌سازی چک‌لیست‌های رسمی (۱۰۰/۸۵/۸۰/۷۵/۷۰)' : 'Sync Official MHealth Checklists (100/85/80/75/70)'}
                 </Button>
                 <Button
                   size="sm"

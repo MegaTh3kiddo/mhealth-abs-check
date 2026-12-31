@@ -93,6 +93,9 @@ export default function AiDashboardPage() {
     if (t.includes('فراتحلیل') || t.includes('متاآنالیز') || t.includes('meta-analysis') || t.includes('meta analysis')) {
       return 'meta_analysis';
     }
+    if (t.includes('اتمام نرسیده') || t.includes('گزارش مقدماتی') || t.includes('گزارش پیشرفت') || t.includes('interim') || t.includes('preliminary')) {
+      return 'interim_report';
+    }
     if (t.includes('حوزه') || t.includes('scoping')) {
       return 'scoping_review';
     }
@@ -560,9 +563,10 @@ export default function AiDashboardPage() {
                 <Select className="h-control-sm w-52 text-xs" value={studyType} onChange={(e) => setStudyType(e.target.value)}>
                   <option value="auto">{fa ? 'تشخیص خودکار نوع مطالعه' : 'Auto-detect Study Type'}</option>
                   <option value="original">{fa ? 'اریجینال / اصیل (سقف ۱۰۰)' : 'Original (Max 100)'}</option>
+                  <option value="interim_report">{fa ? 'گزارش پیشرفت / مقدماتی (سقف ۸۵)' : 'Interim Report (Max 85)'}</option>
                   <option value="meta_analysis">{fa ? 'فراتحلیل (سقف ۸۰)' : 'Meta-Analysis (Max 80)'}</option>
                   <option value="systematic_review">{fa ? 'مروری سیستماتیک (سقف ۷۵)' : 'Systematic Review (Max 75)'}</option>
-                  <option value="scoping_review">{fa ? 'مروری حوزه‌ای (سقف ۷۱)' : 'Scoping Review (Max 71)'}</option>
+                  <option value="scoping_review">{fa ? 'مروری حوزه‌ای (سقف ۷۰)' : 'Scoping Review (Max 70)'}</option>
                 </Select>
                 <Button size="sm" disabled={!selectedId || busy} loading={busy} onClick={() => void runStreamingEvaluation()}>
                   <Sparkles className="h-3.5 w-3.5" />

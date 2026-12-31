@@ -43,16 +43,19 @@ function ArticlesListContent() {
   const searchParams = useSearchParams();
   const urlStatus = searchParams.get('status') || '';
   const urlSearch = searchParams.get('search') || '';
+  const urlOutOfScope = searchParams.get('outOfScope') === 'true';
   const fa = lang === 'fa';
   const { toast } = useToast();
 
   const [search, setSearch] = useState(urlSearch);
   const [status, setStatus] = useState(urlStatus);
+  const [outOfScopeOnly, setOutOfScopeOnly] = useState(urlOutOfScope);
 
   useEffect(() => {
     setStatus(urlStatus);
+    setOutOfScopeOnly(urlOutOfScope);
     setPage(1);
-  }, [urlStatus]);
+  }, [urlStatus, urlOutOfScope]);
 
   useEffect(() => {
     if (urlSearch) {
@@ -89,6 +92,7 @@ function ArticlesListContent() {
       const qs = new URLSearchParams({ page: String(page), limit: '15' });
       if (search) qs.set('search', search);
       if (status) qs.set('status', status);
+      if (outOfScopeOnly) qs.set('outOfScope', 'true');
       const res = await apiFetch<any>(`/articles?${qs.toString()}`, { tenantId: activeTenantId });
       setData(res);
     } catch (e: any) {
@@ -100,7 +104,7 @@ function ArticlesListContent() {
 
   useEffect(() => {
     void load();
-  }, [activeTenantId, search, status, page]);
+  }, [activeTenantId, search, status, outOfScopeOnly, page]);
 
   const openEdit = (a: any) => {
     setEditItem(a);
@@ -163,6 +167,7 @@ function ArticlesListContent() {
         { key: 'AWAITING_DECISION', label: labelStatus('AWAITING_DECISION', lang) },
         { key: 'ACCEPTED', label: labelStatus('ACCEPTED', lang) },
         { key: 'REJECTED', label: labelStatus('REJECTED', lang) },
+        { key: 'OUT_OF_SCOPE', label: fa ? 'خارج از محور کنگره' : 'Out of Scope' },
       ];
 
   const displayedItems = isReviewerOnly && myStateFilter
@@ -207,6 +212,14 @@ function ArticlesListContent() {
             {isDup && (
               <span className="shrink-0 rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700">
                 {fa ? 'تکراری؟' : 'Dup?'}
+              </span>
+            )}
+            {a.isOutOfScope && (
+              <span
+                title={a.outOfScopeReason || ''}
+                className="shrink-0 rounded border border-rose-300 bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200"
+              >
+                {fa ? 'خارج از محور' : 'Out of Scope'}
               </span>
             )}
           </div>
@@ -389,11 +402,23 @@ function ArticlesListContent() {
 
       <Tabs
         items={quickTabs}
-        activeKey={isReviewerOnly ? myStateFilter : (quickTabs.some((qt) => qt.key === status) ? status : '')}
+        activeKey={
+          isReviewerOnly
+            ? myStateFilter
+            : outOfScopeOnly
+              ? 'OUT_OF_SCOPE'
+              : (quickTabs.some((qt) => qt.key === status) ? status : '')
+        }
         onChange={(k) => {
           setPage(1);
           if (isReviewerOnly) setMyStateFilter(k);
-          else setStatus(k);
+          else if (k === 'OUT_OF_SCOPE') {
+            setStatus('');
+            setOutOfScopeOnly(true);
+          } else {
+            setOutOfScopeOnly(false);
+            setStatus(k);
+          }
         }}
       />
 

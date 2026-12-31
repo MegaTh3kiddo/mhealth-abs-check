@@ -47,6 +47,7 @@ export class InviteReviewerDto {
 export class RespondInvitationDto {
   @ApiProperty() @IsBoolean() accept: boolean;
   @ApiPropertyOptional() @IsOptional() @IsString() declineNote?: string;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isOutOfScope?: boolean;
 }
 
 export class DeclareCoiDto {
@@ -65,6 +66,8 @@ export class ReviewAnswerInputDto {
 export class SaveReviewDraftDto {
   @ApiProperty() @IsString() formId: string;
   @ApiPropertyOptional() @IsOptional() @IsString() recommendation?: string;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isInScope?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsString() outOfScopeReason?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() commentsForAuthor?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() confidentialComments?: string;
   @ApiProperty() @IsArray() answers: ReviewAnswerInputDto[];
@@ -85,6 +88,8 @@ export class BulkDecisionDto {
 export class SubmitReviewDto {
   @ApiProperty() @IsString() formId: string;
   @ApiProperty({ enum: ReviewRecommendation }) @IsEnum(ReviewRecommendation) recommendation: ReviewRecommendation;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isInScope?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsString() outOfScopeReason?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() commentsForAuthor?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() confidentialComments?: string;
   @ApiProperty({ type: [ReviewAnswerInputDto] })

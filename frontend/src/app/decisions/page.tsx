@@ -81,7 +81,10 @@ export default function DecisionCenterPage() {
   const filtered = useMemo(() => {
     return rows
       .filter((r) => !studyFilter || r.studyType === studyFilter)
-      .filter((r) => !decisionFilter || r.committeeDecision === decisionFilter)
+      .filter((r) =>
+        !decisionFilter ||
+        (decisionFilter === 'OUT_OF_SCOPE' ? r.isOutOfScope : r.committeeDecision === decisionFilter),
+      )
       .filter((r) => minScore === '' || (r.normalizedScoreAvg ?? 0) >= Number(minScore))
       .filter((r) => maxScore === '' || (r.normalizedScoreAvg ?? 0) <= Number(maxScore))
       .filter((r) => minDisagreement === '' || (r.stats?.disagreement || 0) >= Number(minDisagreement))
@@ -122,7 +125,8 @@ export default function DecisionCenterPage() {
     const pending = rows.filter((r) => r.committeeDecision === 'PENDING_COMMITTEE').length;
     const accepted = rows.filter((r) => r.committeeDecision.startsWith('ACCEPT')).length;
     const highDisagreement = rows.filter((r) => (r.stats?.disagreement || 0) >= 15).length;
-    return { total: rows.length, pending, accepted, highDisagreement };
+    const outOfScope = rows.filter((r) => r.isOutOfScope).length;
+    return { total: rows.length, pending, accepted, highDisagreement, outOfScope };
   }, [rows]);
 
   const columns: DataColumn<any>[] = [
@@ -144,9 +148,14 @@ export default function DecisionCenterPage() {
       sortable: true,
       sortValue: (r) => r.titleFa || r.title || '',
       render: (r) => (
-        <Link href={`/articles/${r.id}`} dir="auto" className="block max-w-[220px] truncate font-medium text-foreground hover:text-primary">
-          {r.titleFa || r.title}
-        </Link>
+        <div className="flex max-w-[240px] flex-wrap items-center gap-1.5">
+          <Link href={`/articles/${r.id}`} dir="auto" className="line-clamp-2 break-words font-medium text-foreground hover:text-primary">
+            {r.titleFa || r.title}
+          </Link>
+          {r.isOutOfScope && (
+            <Badge tone="danger">{fa ? 'خارج از محور' : 'Out of Scope'}</Badge>
+          )}
+        </div>
       ),
     },
     {
@@ -290,10 +299,16 @@ export default function DecisionCenterPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <StatCard label={fa ? 'کل مقالات' : 'Total Submissions'} value={summary.total} icon={<FileText className="h-4 w-4" />} />
         <StatCard label={fa ? 'در انتظار کمیته' : 'Pending Committee'} value={summary.pending} tone="warning" icon={<Scale className="h-4 w-4" />} />
         <StatCard label={fa ? 'پذیرفته‌شده' : 'Accepted'} value={summary.accepted} tone="success" icon={<CheckCircle2 className="h-4 w-4" />} />
+        <StatCard
+          label={fa ? 'خارج از محور کنگره' : 'Out of Scope'}
+          value={summary.outOfScope}
+          tone={summary.outOfScope > 0 ? 'danger' : 'default'}
+          icon={<AlertTriangle className="h-4 w-4" />}
+        />
         <StatCard
           label={fa ? 'اختلاف نمره بالا (≥۱۵)' : 'High Disagreement (≥15)'}
           value={summary.highDisagreement}
@@ -304,8 +319,8 @@ export default function DecisionCenterPage() {
 
       <Alert tone="info">
         {fa
-          ? 'تمایز شاخص‌ها: «میانگین خام» بر اساس سقف هر نوع مطالعه (۱۰۰/۸۰/۷۵/۷۱) است و «نمره نرمال» برای مقایسه هم‌تراز در مقیاس ۱۰۰ محاسبه می‌شود.'
-          : 'Raw averages reflect each study checklist ceiling (100/80/75/71); normalized scores align comparisons to 100.'}
+          ? 'تمایز شاخص‌ها: «میانگین خام» بر اساس سقف هر نوع مطالعه (۱۰۰/۸۵/۸۰/۷۵/۷۰) است و «نمره نرمال» برای مقایسه هم‌تراز در مقیاس ۱۰۰ محاسبه می‌شود.'
+          : 'Raw averages reflect each study checklist ceiling (100/85/80/75/70); normalized scores align comparisons to 100.'}
       </Alert>
 
       {filtered.length > 0 && (
@@ -394,9 +409,11 @@ export default function DecisionCenterPage() {
               <option value="Systematic Review">Systematic Review</option>
               <option value="Meta-Analysis">Meta-Analysis</option>
               <option value="Scoping Review">Scoping Review</option>
+              <option value="Interim Report">Interim Report</option>
             </Select>
             <Select value={decisionFilter} onChange={(e) => setDecisionFilter(e.target.value)}>
               <option value="">{fa ? 'همه تصمیم‌ها' : 'All Decisions'}</option>
+              <option value="OUT_OF_SCOPE">{fa ? 'خارج از محور کنگره' : 'Out of Scope'}</option>
               <option value="PENDING_COMMITTEE">{labelDecision('PENDING_COMMITTEE', lang)}</option>
               <option value="ACCEPT_ORAL">{labelDecision('ACCEPT_ORAL', lang)}</option>
               <option value="ACCEPT_POSTER">{labelDecision('ACCEPT_POSTER', lang)}</option>
@@ -499,6 +516,12 @@ export default function DecisionCenterPage() {
                 { label: fa ? 'اختلاف نظر' : 'Disagreement', value: <span className="tabular-nums">{activeRow.stats?.disagreement ?? 0}</span> },
               ]}
             />
+
+            {activeRow.isOutOfScope && (
+              <Alert tone="error" title={fa ? 'اعلام عدم ارتباط با محور کنگره' : 'Flagged Out of Conference Scope'}>
+                {activeRow.outOfScopeReason || (fa ? 'این مقاله به‌عنوان خارج از محور علمی کنگره ثبت شده است.' : 'Flagged as out of scope.')}
+              </Alert>
+            )}
 
             {(activeRow.stats?.disagreement ?? 0) >= 15 && (
               <Alert tone="warning" title={fa ? 'اختلاف نمره بالا بین داوران' : 'High Reviewer Disagreement'}>

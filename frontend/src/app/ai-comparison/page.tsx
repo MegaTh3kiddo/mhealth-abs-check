@@ -55,9 +55,11 @@ import {
 
 const STUDY_TYPE_LABELS: Record<string, string> = {
   original_research: 'پژوهش اصیل (۱۰۰)',
+  original: 'پژوهش اصیل (۱۰۰)',
+  interim_report: 'گزارش پیشرفت / مقدماتی (۸۵)',
   meta_analysis: 'فراتحلیل (۸۰)',
   systematic_review: 'مرور نظام‌مند (۷۵)',
-  scoping_review: 'مرور حوزه‌ای (۷۱)',
+  scoping_review: 'مرور حوزه‌ای (۷۰)',
   unspecified: 'نامشخص',
 };
 

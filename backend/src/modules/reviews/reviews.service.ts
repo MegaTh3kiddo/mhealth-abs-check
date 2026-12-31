@@ -199,14 +199,46 @@ export class ReviewsService {
     if (invitation.reviewerId !== reviewerId) throw new ForbiddenException('Not your invitation');
 
     const status = dto.accept ? InvitationStatus.ACCEPTED : InvitationStatus.DECLINED;
+    const isOutOfScope = !dto.accept && Boolean(dto.isOutOfScope);
     const updated = await this.prisma.reviewerInvitation.update({
       where: { id: invitationId },
       data: {
         status,
         respondedAt: new Date(),
         declineNote: dto.accept ? null : dto.declineNote,
+        isOutOfScope,
       },
     });
+
+    if (isOutOfScope) {
+      const art = invitation.round.article;
+      const reason = (dto.declineNote || 'عدم ارتباط مقاله با محور کنگره').trim();
+      await this.prisma.article.update({
+        where: { id: art.id },
+        data: {
+          isOutOfScope: true,
+          outOfScopeReason: reason,
+          statusHistory: {
+            create: {
+              fromStatus: art.status,
+              toStatus: art.status,
+              changedById: reviewerId,
+              note: `اعلام عدم ارتباط با محور کنگره در مرحله دعوت‌نامه: ${reason}`,
+            },
+          },
+        },
+      });
+      await this.prisma.auditLog.create({
+        data: {
+          tenantId,
+          userId: reviewerId,
+          action: 'INVITATION_FLAGGED_OUT_OF_SCOPE',
+          entityType: 'Article',
+          entityId: art.id,
+          metadata: { invitationId, reason },
+        },
+      });
+    }
 
     if (dto.accept) {
       await this.prisma.reviewAssignment.upsert({
@@ -390,26 +422,40 @@ export class ReviewsService {
     });
     if (!form) throw new NotFoundException('Review form not found');
 
-    // Require comments for author only when rejecting or requesting revisions
+    const isInScope = dto.isInScope !== false;
+    const outOfScopeReason = (dto.outOfScopeReason || '').trim();
     const commentsForAuthor = (dto.commentsForAuthor || '').trim();
-    if (dto.recommendation !== 'ACCEPT' && !commentsForAuthor) {
+
+    if (!isInScope && !outOfScopeReason) {
+      throw new BadRequestException('لطفاً دلیل عدم ارتباط مقاله با محور کنگره را وارد کنید / Out-of-scope reason is required');
+    }
+
+    // Require comments for author only when rejecting or requesting revisions (in-scope)
+    if (isInScope && dto.recommendation !== 'ACCEPT' && !commentsForAuthor) {
       throw new BadRequestException('Author comments are required when requesting revisions or rejecting an article');
     }
 
-    const normalizedAnswers = dto.answers.map((a) => ({
+    const normalizedAnswers = (dto.answers || []).map((a) => ({
       questionId: a.questionId,
       textValue: a.textValue,
       numericValue: a.numericValue,
       isNotApplicable: Boolean(a.isNotApplicable ?? a.isNa),
     }));
 
-    // Calculate raw, percentage, normalized, and weighted scores with validation
-    const scoreSummary = calculateReviewScores(
-      form.questions,
-      normalizedAnswers,
-      form.scaleMax,
-      form.roundingDigits,
-    );
+    // Calculate raw, percentage, normalized, and weighted scores only for in-scope reviews
+    const scoreSummary = isInScope
+      ? calculateReviewScores(
+          form.questions,
+          normalizedAnswers,
+          form.scaleMax,
+          form.roundingDigits,
+        )
+      : null;
+
+    const finalRecommendation = isInScope ? dto.recommendation : 'REJECT';
+    const finalAuthorComments = !isInScope
+      ? (commentsForAuthor || `رد مقاله به‌دلیل عدم ارتباط با محور کنگره: ${outOfScopeReason}`)
+      : (commentsForAuthor || 'پذیرفته‌شده بدون توضیح اصلاحی.');
 
     const review = await this.prisma.$transaction(async (tx) => {
       const created = await tx.review.create({
@@ -418,23 +464,27 @@ export class ReviewsService {
           roundId: assignment.roundId,
           reviewerId,
           formId: form.id,
-          recommendation: dto.recommendation,
-          weightedScore: scoreSummary.weightedScore,
-          rawScore: scoreSummary.rawScore,
-          maxPossibleScore: scoreSummary.maxPossibleScore,
-          percentageScore: scoreSummary.percentageScore,
-          normalizedScore: scoreSummary.normalizedScore,
+          recommendation: finalRecommendation as any,
+          isInScope,
+          outOfScopeReason: isInScope ? null : outOfScopeReason,
+          weightedScore: scoreSummary?.weightedScore ?? null,
+          rawScore: scoreSummary?.rawScore ?? null,
+          maxPossibleScore: scoreSummary?.maxPossibleScore ?? null,
+          percentageScore: scoreSummary?.percentageScore ?? null,
+          normalizedScore: scoreSummary?.normalizedScore ?? null,
           isLocked: true,
-          commentsForAuthor: commentsForAuthor || 'پذیرفته‌شده بدون توضیح اصلاحی.',
+          commentsForAuthor: finalAuthorComments,
           confidentialComments: dto.confidentialComments,
-          answers: {
-            create: normalizedAnswers.map((a) => ({
-              questionId: a.questionId,
-              textValue: a.textValue,
-              numericValue: a.numericValue,
-              isNotApplicable: a.isNotApplicable,
-            })),
-          },
+          answers: isInScope
+            ? {
+                create: normalizedAnswers.map((a) => ({
+                  questionId: a.questionId,
+                  textValue: a.textValue,
+                  numericValue: a.numericValue,
+                  isNotApplicable: a.isNotApplicable,
+                })),
+              }
+            : undefined,
         },
         include: { answers: true },
       });
@@ -445,6 +495,34 @@ export class ReviewsService {
         where: { id: assignmentId },
         data: { completedAt: new Date() },
       });
+
+      if (!isInScope) {
+        await tx.article.update({
+          where: { id: assignment.round.articleId },
+          data: {
+            isOutOfScope: true,
+            outOfScopeReason,
+            statusHistory: {
+              create: {
+                fromStatus: assignment.round.article.status,
+                toStatus: assignment.round.article.status,
+                changedById: reviewerId,
+                note: `رد مقاله به‌دلیل عدم ارتباط با محور کنگره (ثبت توسط داور): ${outOfScopeReason}`,
+              },
+            },
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            tenantId,
+            userId: reviewerId,
+            action: 'REVIEW_FLAGGED_OUT_OF_SCOPE',
+            entityType: 'Article',
+            entityId: assignment.round.articleId,
+            metadata: { reviewId: created.id, reason: outOfScopeReason },
+          },
+        });
+      }
 
       const pendingCount = await tx.reviewAssignment.count({
         where: { roundId: assignment.roundId, isReplaced: false, completedAt: null },
@@ -560,6 +638,9 @@ export class ReviewsService {
         data: {
           status: nextStatus,
           committeeDecision: dto.decision,
+          ...(dto.decision !== DecisionType.REJECT && dto.decision !== DecisionType.PENDING_COMMITTEE
+            ? { isOutOfScope: false, outOfScopeReason: null }
+            : {}),
           statusHistory: {
             create: {
               fromStatus: article.status,
@@ -651,6 +732,8 @@ export class ReviewsService {
       update: {
         formId: dto.formId,
         recommendation: dto.recommendation,
+        isInScope: dto.isInScope !== false,
+        outOfScopeReason: dto.isInScope === false ? dto.outOfScopeReason || null : null,
         commentsForAuthor: dto.commentsForAuthor,
         confidentialComments: dto.confidentialComments,
         answersJson: dto.answers as any,
@@ -660,6 +743,8 @@ export class ReviewsService {
         reviewerId,
         formId: dto.formId,
         recommendation: dto.recommendation,
+        isInScope: dto.isInScope !== false,
+        outOfScopeReason: dto.isInScope === false ? dto.outOfScopeReason || null : null,
         commentsForAuthor: dto.commentsForAuthor,
         confidentialComments: dto.confidentialComments,
         answersJson: dto.answers as any,
@@ -709,10 +794,20 @@ export class ReviewsService {
       where: { tenantId, status: { not: ArticleStatus.DRAFT } },
       include: {
         category: true,
+        aiEvaluations: { orderBy: { createdAt: 'desc' }, take: 1, select: { percentage: true } },
         reviewRounds: {
           orderBy: { roundNumber: 'desc' },
           take: 1,
           include: {
+            invitations: {
+              select: {
+                id: true,
+                status: true,
+                isOutOfScope: true,
+                declineNote: true,
+                reviewer: { select: { id: true, firstName: true, lastName: true, firstNameFa: true, lastNameFa: true } },
+              },
+            },
             assignments: {
               where: { isReplaced: false },
               include: {
@@ -729,11 +824,16 @@ export class ReviewsService {
     return articles.map((a) => {
       const latestRound = a.reviewRounds[0];
       const assignments = latestRound?.assignments || [];
+      const invitations = latestRound?.invitations || [];
       const reviews = latestRound?.reviews || [];
+      const outOfScopeReviews = reviews.filter((r) => r.isInScope === false);
+      const outOfScopeInvitations = invitations.filter((i) => i.isOutOfScope);
       const normalizedScores = reviews
+        .filter((r) => r.isInScope !== false)
         .map((r) => r.normalizedScore ?? r.weightedScore)
         .filter((s): s is number => typeof s === 'number');
       const rawScores = reviews
+        .filter((r) => r.isInScope !== false)
         .map((r) => r.rawScore)
         .filter((s): s is number => typeof s === 'number');
 
@@ -750,13 +850,39 @@ export class ReviewsService {
         scientificTrack: a.scientificTrack || '-',
         status: a.status,
         committeeDecision: a.committeeDecision || 'PENDING_COMMITTEE',
+        isOutOfScope: Boolean(a.isOutOfScope || outOfScopeReviews.length > 0 || outOfScopeInvitations.length > 0),
+        outOfScopeReason:
+          a.outOfScopeReason ||
+          outOfScopeReviews[0]?.outOfScopeReason ||
+          outOfScopeInvitations[0]?.declineNote ||
+          null,
+        outOfScopeReviewsCount: outOfScopeReviews.length,
+        outOfScopeInvitationsCount: outOfScopeInvitations.length,
         assignedReviewersCount: assignments.length,
         completedReviewsCount: reviews.length,
         assignedReviewers: assignments.map((as) => `${as.reviewer.firstName} ${as.reviewer.lastName}`),
         rawScoreAvg: rawStats.average,
         normalizedScoreAvg: stats.average,
-        stats,
+        avgNormalizedScore: normalizedScores.length ? stats.average : null,
+        aiScore: a.aiEvaluations?.[0]?.percentage ?? null,
+        stats: { ...stats, scores: normalizedScores },
         recommendations: reviews.map((r) => r.recommendation),
+        reviews: reviews.map((r) => ({
+          id: r.id,
+          reviewerId: r.reviewerId,
+          recommendation: r.recommendation,
+          isInScope: r.isInScope,
+          outOfScopeReason: r.outOfScopeReason,
+          rawScore: r.rawScore,
+          maxPossibleScore: r.maxPossibleScore,
+          normalizedScore: r.normalizedScore,
+        })),
+        invitations: invitations.map((i) => ({
+          id: i.id,
+          status: i.status,
+          isOutOfScope: i.isOutOfScope,
+          declineNote: i.declineNote,
+        })),
       };
     });
   }

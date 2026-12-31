@@ -108,6 +108,7 @@ export class ArticlesController {
     @Query('status') status?: ArticleStatus,
     @Query('categoryId') categoryId?: string,
     @Query('mineOnly') mineOnly?: string,
+    @Query('outOfScope') outOfScope?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
@@ -116,6 +117,7 @@ export class ArticlesController {
       status,
       categoryId,
       mineOnly: mineOnly === 'true',
+      outOfScope: outOfScope === 'true' ? true : outOfScope === 'false' ? false : undefined,
       page: page ? Number(page) : 1,
       limit: limit ? Number(limit) : 20,
     });

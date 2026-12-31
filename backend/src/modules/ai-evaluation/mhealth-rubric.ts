@@ -1,13 +1,28 @@
 export const MHEALTH_STUDY_TYPES: Record<string, { key: string; labelFa: string; maxScore: number }> = {
   original: { key: 'original', labelFa: 'اریجینال (اصیل)', maxScore: 100 },
+  interim_report: { key: 'interim_report', labelFa: 'گزارش پیشرفت (مقدماتی) مطالعه اصیل', maxScore: 85 },
   meta_analysis: { key: 'meta_analysis', labelFa: 'فراتحلیل (متا آنالیز)', maxScore: 80 },
   systematic_review: { key: 'systematic_review', labelFa: 'مروری سیستماتیک (نظام‌مند)', maxScore: 75 },
-  scoping_review: { key: 'scoping_review', labelFa: 'مروری حوزه‌ای (اسکوپینگ)', maxScore: 71 },
+  scoping_review: { key: 'scoping_review', labelFa: 'مروری حوزه‌ای (اسکوپینگ)', maxScore: 70 },
 };
 
 const COMMON_HEAD = [
   { id: 'title_study_type', section: 'عنوان', title: 'تطابق عنوان با راهنمای ارسال مقاله: بیان نوع مطالعه', maxScore: 3 },
   { id: 'introduction', section: 'مقدمه', title: 'مقدمه (بیان اهمیت موضوع)', maxScore: 7 },
+];
+
+const SCOPING_HEAD = [
+  { id: 'title_study_type', section: 'عنوان', title: 'تطابق عنوان با راهنمای ارسال مقاله: بیان نوع مطالعه', maxScore: 3 },
+  { id: 'introduction', section: 'مقدمه', title: 'مقدمه (بیان اهمیت موضوع)', maxScore: 6 },
+];
+
+const INTERIM_CRITERIA = [
+  { id: 'interim_title', section: 'عنوان', title: 'عنوان و بیان مقدماتی بودن مطالعه', maxScore: 5 },
+  { id: 'introduction', section: 'مقدمه', title: 'مقدمه، اهمیت موضوع و ضرورت اجرا', maxScore: 10 },
+  { id: 'interim_methods', section: 'متد', title: 'شفافیت روش اجرا، جامعه و طراحی مطالعه', maxScore: 25 },
+  { id: 'interim_progress', section: 'پیشرفت فعلی', title: 'پیشرفت فعلی و یافته‌های مقدماتی', maxScore: 20 },
+  { id: 'interim_impact', section: 'پیامدها و گام‌های بعدی', title: 'پیامدهای مورد انتظار، گام‌های بعدی و امکان‌سنجی', maxScore: 20 },
+  { id: 'keywords', section: 'کلیدواژه‌ها', title: 'کلید واژه', maxScore: 5 },
 ];
 
 const COMMON_TAIL = [
@@ -69,6 +84,7 @@ export function detectMHealthStudyType(declared?: string | null, title?: string 
     if (/meta-analysis|meta analysis|فراتحلیل|متا آنالیز|متاآنالیز/.test(s)) return 'meta_analysis';
     if (/scoping review|مروری حوزه|اسکوپینگ/.test(s)) return 'scoping_review';
     if (/systematic review|مروری نظام|مروری سیستماتیک|مرور نظام/.test(s)) return 'systematic_review';
+    if (/interim|preliminary|به اتمام نرسیده|گزارش پیشرفت|گزارش مقدماتی/.test(s)) return 'interim_report';
     if (/original|observational|trial|cohort|اصیل|اریجینال/.test(s)) return 'original';
     return null;
   };
@@ -95,9 +111,15 @@ export function extractArticleKeywords(article: any): string[] {
 
 export function buildMHealthPrompt(article: any, studyTypeKey: string, customSystemPrompt?: string | null) {
   const typeInfo = MHEALTH_STUDY_TYPES[studyTypeKey] || MHEALTH_STUDY_TYPES.original;
-  const methods = typeInfo.key === 'original' ? ORIGINAL_METHODS : REVIEW_METHODS;
-  const results = RESULTS_BY_TYPE[typeInfo.key];
-  const criteria = [...COMMON_HEAD, ...methods, ...results, ...COMMON_TAIL];
+  const criteria =
+    typeInfo.key === 'interim_report'
+      ? INTERIM_CRITERIA
+      : [
+          ...(typeInfo.key === 'scoping_review' ? SCOPING_HEAD : COMMON_HEAD),
+          ...(typeInfo.key === 'original' ? ORIGINAL_METHODS : REVIEW_METHODS),
+          ...RESULTS_BY_TYPE[typeInfo.key],
+          ...COMMON_TAIL,
+        ];
 
   const criteriaSpec = criteria
     .map((c, i) => `${i + 1}. id="${c.id}" | بخش="${c.section}" | معیار="${c.title}" | سقف نمره=${c.maxScore}`)

@@ -406,6 +406,8 @@ model Article {
   studyTypeKey        String?
   scientificTrack     String?
   committeeDecision   DecisionType?
+  isOutOfScope        Boolean       @default(false)
+  outOfScopeReason    String?
   researchFields      String[]      @default([])
   conflictOfInterest  String?
   fundingInfo         String?
@@ -436,6 +438,7 @@ model Article {
   stageTriggers   ReviewStageTrigger[]
 
   @@index([tenantId, status])
+  @@index([tenantId, isOutOfScope])
   @@index([submitterId])
   @@index([assignedEditorId])
   @@index([trackingCode])
@@ -566,6 +569,7 @@ model ReviewerInvitation {
   dueDate                 DateTime
   respondedAt             DateTime?
   declineNote             String?
+  isOutOfScope            Boolean          @default(false)
   assignmentRole          String           @default("PRIMARY")
   canSeeAiResults         Boolean          @default(false)
   canSeePriorHumanReviews Boolean          @default(false)
@@ -651,6 +655,8 @@ model Review {
   reviewerId           String
   formId               String
   recommendation       ReviewRecommendation
+  isInScope            Boolean              @default(true)
+  outOfScopeReason     String?
   weightedScore        Float?
   rawScore             Float?
   maxPossibleScore     Float?
@@ -695,6 +701,8 @@ model ReviewDraft {
   reviewerId           String
   formId               String
   recommendation       String?
+  isInScope            Boolean  @default(true)
+  outOfScopeReason     String?
   commentsForAuthor    String?
   confidentialComments String?
   answersJson          Json

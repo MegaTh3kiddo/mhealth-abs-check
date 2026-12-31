@@ -319,6 +319,7 @@ export class ArticlesService {
       status?: ArticleStatus;
       categoryId?: string;
       mineOnly?: boolean;
+      outOfScope?: boolean;
       page?: number;
       limit?: number;
     },
@@ -333,6 +334,7 @@ export class ArticlesService {
     const where: any = { tenantId };
     if (query.status) where.status = query.status;
     if (query.categoryId) where.categoryId = query.categoryId;
+    if (typeof query.outOfScope === 'boolean') where.isOutOfScope = query.outOfScope;
 
     if (query.mineOnly || !canViewAll) {
       where.OR = [

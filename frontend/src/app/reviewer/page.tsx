@@ -64,6 +64,8 @@ export default function ReviewerWorkspacePage() {
   const [loading, setLoading] = useState(true);
 
   const [recommendation, setRecommendation] = useState('ACCEPT');
+  const [isInScope, setIsInScope] = useState(true);
+  const [outOfScopeReason, setOutOfScopeReason] = useState('');
   const [commentsForAuthor, setCommentsForAuthor] = useState('');
   const [confidentialComments, setConfidentialComments] = useState('');
   const [scores, setScores] = useState<Record<string, number>>({});
@@ -82,6 +84,9 @@ export default function ReviewerWorkspacePage() {
       });
     if (t.includes('فراتحلیل') || t.includes('متاآنالیز') || t.includes('meta-analysis') || t.includes('meta analysis')) {
       return find(['meta', 'فراتحلیل', 'متاآنالیز']);
+    }
+    if (t.includes('اتمام نرسیده') || t.includes('گزارش مقدماتی') || t.includes('گزارش پیشرفت') || t.includes('interim') || t.includes('preliminary')) {
+      return find(['interim', 'preliminary', 'مقدماتی', 'پیشرفت']);
     }
     if (t.includes('حوزه') || t.includes('scoping')) {
       return find(['scoping', 'حوزه']);
@@ -145,6 +150,8 @@ export default function ReviewerWorkspacePage() {
     const source = assignment.review || draft;
     if (source) {
       if (source.formId && forms.some((f) => f.id === source.formId)) setSelectedFormId(source.formId);
+      setIsInScope(source.isInScope !== false);
+      setOutOfScopeReason(source.outOfScopeReason || '');
       if (source.recommendation) setRecommendation(source.recommendation);
       if (source.commentsForAuthor) setCommentsForAuthor(source.commentsForAuthor);
       if (source.confidentialComments) setConfidentialComments(source.confidentialComments);
@@ -163,6 +170,8 @@ export default function ReviewerWorkspacePage() {
         toast({ tone: 'info', title: fa ? 'پیش‌نویس ذخیره‌شده بازیابی شد' : 'Recovered saved draft' });
       }
     } else {
+      setIsInScope(true);
+      setOutOfScopeReason('');
       setRecommendation('ACCEPT');
       setCommentsForAuthor('');
       setConfidentialComments('');
@@ -225,7 +234,9 @@ export default function ReviewerWorkspacePage() {
         method: 'POST',
         body: JSON.stringify({
           formId: activeForm.id,
-          recommendation,
+          recommendation: isInScope ? recommendation : 'REJECT',
+          isInScope,
+          outOfScopeReason: isInScope ? undefined : outOfScopeReason,
           commentsForAuthor,
           confidentialComments,
           answers: buildAnswersPayload(),
@@ -245,7 +256,7 @@ export default function ReviewerWorkspacePage() {
       void saveDraftNow(true);
     }, 1000);
     return () => clearTimeout(timer);
-  }, [scores, naMap, recommendation, commentsForAuthor, confidentialComments, activeAssignment, activeForm]);
+  }, [scores, naMap, isInScope, outOfScopeReason, recommendation, commentsForAuthor, confidentialComments, activeAssignment, activeForm]);
 
   const loadPdfPreview = async (fileId: string) => {
     const token = localStorage.getItem('pr_access_token');
@@ -265,15 +276,22 @@ export default function ReviewerWorkspacePage() {
         method: 'POST',
         body: JSON.stringify({
           formId: activeForm.id,
-          recommendation,
+          recommendation: isInScope ? recommendation : 'REJECT',
+          isInScope,
+          outOfScopeReason: isInScope ? undefined : outOfScopeReason.trim(),
           commentsForAuthor,
           confidentialComments,
-          answers: buildAnswersPayload(),
+          answers: isInScope ? buildAnswersPayload() : [],
         }),
       });
       setConfirmSubmitOpen(false);
       setActiveAssignment(null);
-      toast({ tone: 'success', title: fa ? 'فرم داوری با موفقیت ثبت و قفل شد' : 'Review submitted and locked' });
+      toast({
+        tone: 'success',
+        title: isInScope
+          ? (fa ? 'فرم داوری با موفقیت ثبت و قفل شد' : 'Review submitted and locked')
+          : (fa ? 'رد مقاله به‌دلیل عدم ارتباط با محور کنگره ثبت شد' : 'Out-of-scope rejection recorded'),
+      });
       await load();
     } catch (e: any) {
       toast({ tone: 'error', title: e.message || (fa ? 'خطا در ثبت داوری' : 'Submission failed') });
@@ -547,6 +565,80 @@ export default function ReviewerWorkspacePage() {
       </CardHeader>
 
       <CardContent className="flex-1 space-y-5 overflow-y-auto">
+        {/* Step 0: Congress Scope / Relevance Check */}
+        <div className={`rounded-lg border p-3.5 space-y-3 ${isInScope ? 'border-border bg-surface-muted/30' : 'border-rose-400/70 bg-rose-50/70 dark:border-rose-800 dark:bg-rose-950/30'}`}>
+          <div className="space-y-1">
+            <div className="text-sm font-bold text-foreground">
+              {fa ? 'گام اول: آیا این مقاله با محور کنگره ارتباط دارد؟' : 'Step 1: Is this manuscript relevant to the conference scope?'}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {fa
+                ? 'در صورت عدم ارتباط با محورهای علمی کنگره، بدون نیاز به نمره‌دهی می‌توانید رد مقاله به‌دلیل عدم ارتباط را ثبت کنید.'
+                : 'If out of scope, you can directly record an out-of-scope rejection without scoring the rubric.'}
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              disabled={Boolean(activeAssignment.review)}
+              onClick={() => setIsInScope(true)}
+              className={`rounded-md border px-3 py-2 text-xs font-semibold transition-colors text-start ${
+                isInScope
+                  ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
+                  : 'border-border bg-surface text-muted-foreground hover:bg-surface-muted'
+              }`}
+            >
+              {fa ? '✓ بله، مرتبط با محور کنگره است (ادامه داوری)' : '✓ Yes, relevant (proceed to scoring)'}
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(activeAssignment.review)}
+              onClick={() => {
+                setIsInScope(false);
+                setRecommendation('REJECT');
+              }}
+              className={`rounded-md border px-3 py-2 text-xs font-semibold transition-colors text-start ${
+                !isInScope
+                  ? 'border-rose-500 bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
+                  : 'border-border bg-surface text-muted-foreground hover:bg-surface-muted'
+              }`}
+            >
+              {fa ? '✕ خیر، خارج از محور کنگره است (رد مقاله)' : '✕ No, out of conference scope (reject)'}
+            </button>
+          </div>
+          {!isInScope && (
+            <div className="space-y-2 pt-1">
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  fa ? 'موضوع مقاله خارج از حوزه سلامت همراه / دیجیتال است' : 'Outside mHealth / digital health domain',
+                  fa ? 'مقاله با هیچ‌یک از محورهای اعلام‌شده کنگره همخوانی ندارد' : 'Does not match any conference track',
+                  fa ? 'ماهیت یا قالب پژوهش خارج از اهداف همایش است' : 'Study format outside conference objectives',
+                ].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={Boolean(activeAssignment.review)}
+                    onClick={() => setOutOfScopeReason(preset)}
+                    className="rounded-full border border-rose-300 bg-surface px-2.5 py-0.5 text-[11px] text-rose-800 hover:bg-rose-100 dark:border-rose-800 dark:text-rose-200"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <FormField label={fa ? 'دلیل عدم ارتباط با محور کنگره (الزامی)' : 'Out-of-scope reason (required)'} required>
+                <Textarea
+                  rows={3}
+                  disabled={Boolean(activeAssignment.review)}
+                  value={outOfScopeReason}
+                  onChange={(e) => setOutOfScopeReason(e.target.value)}
+                  placeholder={fa ? 'به‌طور مشخص توضیح دهید چرا این مقاله با محور کنگره ارتباط ندارد...' : 'Explain why this paper is out of scope...'}
+                />
+              </FormField>
+            </div>
+          )}
+        </div>
+
+        {isInScope && (
         <div className="divide-y divide-border/70">
           {[...(activeForm.questions || [])]
             .sort((a: any, b: any) =>
@@ -617,7 +709,9 @@ export default function ReviewerWorkspacePage() {
             );
           })}
         </div>
+        )}
 
+        {isInScope && (
         <FormField label={fa ? 'پیشنهاد نهایی داور' : 'Final Recommendation'} required>
           <RadioGroup
             name="recommendation"
@@ -632,14 +726,17 @@ export default function ReviewerWorkspacePage() {
             ]}
           />
         </FormField>
+        )}
 
         <FormField
           label={
-            recommendation === 'ACCEPT'
-              ? fa ? 'نظرات قابل مشاهده برای نویسنده (اختیاری در صورت پذیرش)' : 'Comments for Author (optional when accepting)'
-              : fa ? 'نظرات قابل مشاهده برای نویسنده' : 'Comments for Author'
+            !isInScope
+              ? fa ? 'توضیح تکمیلی برای نویسنده (اختیاری)' : 'Additional note for author (optional)'
+              : recommendation === 'ACCEPT'
+                ? fa ? 'نظرات قابل مشاهده برای نویسنده (اختیاری در صورت پذیرش)' : 'Comments for Author (optional when accepting)'
+                : fa ? 'نظرات قابل مشاهده برای نویسنده' : 'Comments for Author'
           }
-          required={recommendation !== 'ACCEPT'}
+          required={isInScope && recommendation !== 'ACCEPT'}
         >
           <Textarea
             rows={4}
@@ -840,10 +937,17 @@ export default function ReviewerWorkspacePage() {
                   </div>
                   {a.review ? (
                     <div className="flex items-center gap-2">
-                      <Badge tone="success" dot>
-                        <Lock className="h-3 w-3" />
-                        {fa ? 'ثبت و قفل‌شده' : 'Locked'} (<span dir="ltr" className="inline-block">{a.review.rawScore ?? a.review.weightedScore} | {a.review.normalizedScore ?? '-'}%</span>)
-                      </Badge>
+                      {a.review.isInScope === false ? (
+                        <Badge tone="danger" dot>
+                          <Lock className="h-3 w-3" />
+                          {fa ? 'ردشده (عدم ارتباط با محور)' : 'Out of Scope'}
+                        </Badge>
+                      ) : (
+                        <Badge tone="success" dot>
+                          <Lock className="h-3 w-3" />
+                          {fa ? 'ثبت و قفل‌شده' : 'Locked'} (<span dir="ltr" className="inline-block">{a.review.rawScore ?? a.review.weightedScore} | {a.review.normalizedScore ?? '-'}%</span>)
+                        </Badge>
+                      )}
                       <Button size="xs" variant="outline" onClick={() => void openAssignment(a)}>
                         <Eye className="h-3.5 w-3.5" />
                         {fa ? 'مشاهده' : 'View'}
@@ -884,23 +988,31 @@ export default function ReviewerWorkspacePage() {
           {/* Persistent Evaluation Summary Bar */}
           <div className="sticky bottom-3 z-sticky flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-elevated/95 px-4 py-3 shadow-md backdrop-blur-sm">
             <div className="flex flex-wrap items-center gap-4 text-xs">
-              <div>
-                <span className="text-muted-foreground">{fa ? 'امتیاز خام:' : 'Raw:'} </span>
-                <strong dir="ltr" className="inline-block tabular-nums text-foreground">{liveStats.raw} / {liveStats.max}</strong>
-              </div>
-              <div>
-                <span className="text-muted-foreground">{fa ? 'نرمال:' : 'Normalized:'} </span>
-                <strong className="tabular-nums text-primary">{liveStats.normalized}%</strong>
-              </div>
-              <div>
-                <span className="text-muted-foreground">{fa ? 'پیشرفت:' : 'Progress:'} </span>
-                <strong className="tabular-nums text-foreground">{liveStats.completionPct}%</strong>
-              </div>
-              <Badge tone={liveStats.remainingRequired === 0 ? 'success' : 'warning'} className="tabular-nums">
-                {liveStats.remainingRequired === 0
-                  ? (fa ? 'آماده ثبت نهایی' : 'Ready to submit')
-                  : (fa ? `${liveStats.remainingRequired} مورد الزامی باقی‌مانده` : `${liveStats.remainingRequired} required left`)}
-              </Badge>
+              {isInScope ? (
+                <>
+                  <div>
+                    <span className="text-muted-foreground">{fa ? 'امتیاز خام:' : 'Raw:'} </span>
+                    <strong dir="ltr" className="inline-block tabular-nums text-foreground">{liveStats.raw} / {liveStats.max}</strong>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">{fa ? 'نرمال:' : 'Normalized:'} </span>
+                    <strong className="tabular-nums text-primary">{liveStats.normalized}%</strong>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">{fa ? 'پیشرفت:' : 'Progress:'} </span>
+                    <strong className="tabular-nums text-foreground">{liveStats.completionPct}%</strong>
+                  </div>
+                  <Badge tone={liveStats.remainingRequired === 0 ? 'success' : 'warning'} className="tabular-nums">
+                    {liveStats.remainingRequired === 0
+                      ? (fa ? 'آماده ثبت نهایی' : 'Ready to submit')
+                      : (fa ? `${liveStats.remainingRequired} مورد الزامی باقی‌مانده` : `${liveStats.remainingRequired} required left`)}
+                  </Badge>
+                </>
+              ) : (
+                <Badge tone="danger" dot>
+                  {fa ? 'حالت رد به‌دلیل عدم ارتباط با محور کنگره (بدون نمره‌دهی)' : 'Out-of-scope rejection (no numeric scoring)'}
+                </Badge>
+              )}
               {activeAssignment.dueDate && (
                 <span className="hidden items-center gap-1 text-muted-foreground sm:inline-flex">
                   <Clock className="h-3.5 w-3.5" />
@@ -930,7 +1042,19 @@ export default function ReviewerWorkspacePage() {
                   </Button>
                   <Button
                     size="sm"
+                    variant={isInScope ? 'primary' : 'danger'}
                     onClick={() => {
+                      if (!isInScope) {
+                        if (!outOfScopeReason.trim()) {
+                          toast({
+                            tone: 'error',
+                            title: fa ? 'لطفاً دلیل عدم ارتباط مقاله با محور کنگره را بنویسید' : 'Please enter the out-of-scope reason',
+                          });
+                          return;
+                        }
+                        setConfirmSubmitOpen(true);
+                        return;
+                      }
                       if (recommendation !== 'ACCEPT' && !commentsForAuthor.trim()) {
                         toast({
                           tone: 'error',
@@ -942,7 +1066,9 @@ export default function ReviewerWorkspacePage() {
                     }}
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    {fa ? 'ثبت نهایی داوری' : 'Submit Review'}
+                    {isInScope
+                      ? (fa ? 'ثبت نهایی داوری' : 'Submit Review')
+                      : (fa ? 'ثبت رد (عدم ارتباط)' : 'Submit Out-of-Scope Rejection')}
                   </Button>
                 </>
               )}
@@ -956,14 +1082,22 @@ export default function ReviewerWorkspacePage() {
         onClose={() => setConfirmSubmitOpen(false)}
         onConfirm={handleFinalSubmit}
         loading={submitting}
-        variant="primary"
-        title={fa ? 'تایید ثبت نهایی و قفل شدن داوری' : 'Confirm Final Review Submission'}
-        description={
-          fa
-            ? `پس از ثبت نهایی (نمره خام ${liveStats.raw} از ${liveStats.max} — نرمال ${liveStats.normalized}%)، فرم داوری قفل شده و تنها با مجوز دبیر قابل بازگشایی خواهد بود.`
-            : `Once submitted (Raw ${liveStats.raw}/${liveStats.max}, Normalized ${liveStats.normalized}%), this review becomes immutable unless reopened by an authorized editor.`
+        variant={isInScope ? 'primary' : 'danger'}
+        title={
+          isInScope
+            ? (fa ? 'تایید ثبت نهایی و قفل شدن داوری' : 'Confirm Final Review Submission')
+            : (fa ? 'تایید رد مقاله به‌دلیل عدم ارتباط با محور کنگره' : 'Confirm Out-of-Scope Rejection')
         }
-        confirmLabel={fa ? 'ثبت نهایی داوری' : 'Submit Review'}
+        description={
+          isInScope
+            ? (fa
+                ? `پس از ثبت نهایی (نمره خام ${liveStats.raw} از ${liveStats.max} — نرمال ${liveStats.normalized}%)، فرم داوری قفل شده و تنها با مجوز دبیر قابل بازگشایی خواهد بود.`
+                : `Once submitted (Raw ${liveStats.raw}/${liveStats.max}, Normalized ${liveStats.normalized}%), this review becomes immutable unless reopened by an authorized editor.`)
+            : (fa
+                ? `مقاله بدون نمره‌دهی و با برچسب «عدم ارتباط با محور کنگره» (دلیل: ${outOfScopeReason}) در سوابق مقاله و کارتابل دبیر علمی ثبت و قفل خواهد شد.`
+                : `This manuscript will be flagged as out of scope (reason: ${outOfScopeReason}) and recorded in editorial tracking without numeric scores.`)
+        }
+        confirmLabel={isInScope ? (fa ? 'ثبت نهایی داوری' : 'Submit Review') : (fa ? 'تایید و ثبت رد' : 'Confirm Rejection')}
         cancelLabel={fa ? 'بازگشت' : 'Cancel'}
       />
 
@@ -981,9 +1115,9 @@ export default function ReviewerWorkspacePage() {
           <FormField label={fa ? 'دلیل اصلی' : 'Primary Reason'}>
             <Select value={declineReason} onChange={(e) => setDeclineReason(e.target.value)}>
               <option value="خارج از حوزه تخصصی من">{fa ? 'خارج از حوزه تخصصی من' : 'Outside my area of expertise'}</option>
+              <option value="عدم ارتباط مقاله با محور کنگره">{fa ? 'عدم ارتباط مقاله با محور کنگره (ثبت برچسب نامرتبط)' : 'Out of conference scope (flag article)'}</option>
               <option value="تعارض منافع">{fa ? 'تعارض منافع (COI)' : 'Conflict of interest'}</option>
               <option value="محدودیت زمانی / بار کاری بالا">{fa ? 'محدودیت زمانی / بار کاری بالا' : 'Lack of time / High workload'}</option>
-              <option value="کیفیت نامناسب چکیده">{fa ? 'عدم انطباق چکیده با محور همایش' : 'Out of conference scope'}</option>
               <option value="سایر موارد">{fa ? 'سایر موارد' : 'Other'}</option>
             </Select>
           </FormField>
@@ -1004,13 +1138,19 @@ export default function ReviewerWorkspacePage() {
               variant="danger"
               onClick={async () => {
                 if (!declineTarget) return;
+                const isOutOfScopeFlag = declineReason === 'عدم ارتباط مقاله با محور کنگره';
                 const finalNote = declineNote.trim() ? `${declineReason} — ${declineNote.trim()}` : declineReason;
                 await apiFetch(`/reviews/invitations/${declineTarget.id}/respond`, {
                   method: 'POST',
-                  body: JSON.stringify({ accept: false, declineNote: finalNote }),
+                  body: JSON.stringify({ accept: false, declineNote: finalNote, isOutOfScope: isOutOfScopeFlag }),
                 });
                 setDeclineTarget(null);
-                toast({ tone: 'info', title: fa ? 'عدم پذیرش با دلیل ثبت شد' : 'Decline recorded' });
+                toast({
+                  tone: 'info',
+                  title: isOutOfScopeFlag
+                    ? (fa ? 'عدم پذیرش و برچسب «عدم ارتباط با محور کنگره» ثبت شد' : 'Decline & out-of-scope flag recorded')
+                    : (fa ? 'عدم پذیرش با دلیل ثبت شد' : 'Decline recorded'),
+                });
                 await load();
               }}
             >

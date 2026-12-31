@@ -189,9 +189,21 @@ export default function DashboardPage() {
         tone: overdueCount > 0 ? ('danger' as const) : ('neutral' as const),
         icon: AlertTriangle,
       },
+      {
+        key: 'out_of_scope',
+        count: admin.outOfScopeArticles || 0,
+        title: fa ? 'اعلام عدم ارتباط با محور کنگره' : 'Flagged Out of Scope',
+        hint: fa
+          ? `${admin.outOfScopeReviews || 0} مورد در داوری • ${admin.outOfScopeInvitations || 0} مورد در دعوت‌نامه`
+          : `${admin.outOfScopeReviews || 0} in review • ${admin.outOfScopeInvitations || 0} in invitation`,
+        href: '/articles?outOfScope=true',
+        cta: fa ? 'مشاهده موارد' : 'View Flagged',
+        tone: (admin.outOfScopeArticles || 0) > 0 ? ('danger' as const) : ('neutral' as const),
+        icon: AlertTriangle,
+      },
     ];
     return items;
-  }, [statusCounts, admin.overdueReviews, fa]);
+  }, [statusCounts, admin.overdueReviews, admin.outOfScopeArticles, admin.outOfScopeReviews, admin.outOfScopeInvitations, fa]);
 
   const onboardingSteps = useMemo(() => {
     if (hasPermission('tenant:manage')) {
@@ -419,13 +431,14 @@ export default function DashboardPage() {
               <section aria-label={fa ? 'نوار پیشرفت چرخه علمی' : 'Scientific Pipeline'}>
                 <Card>
                   <CardContent className="p-3.5">
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
                       {[
                         { label: fa ? 'دریافت‌شده' : 'Received', count: statusCounts.SUBMITTED || 0, href: '/articles?status=SUBMITTED', tone: 'text-info' },
                         { label: fa ? 'در حال داوری' : 'Under Review', count: (statusCounts.UNDER_REVIEW || 0) + (statusCounts.REVIEWER_INVITATION || 0), href: '/articles?status=UNDER_REVIEW', tone: 'text-primary' },
                         { label: fa ? 'نیازمند اصلاح' : 'Revisions', count: (statusCounts.MINOR_REVISION || 0) + (statusCounts.MAJOR_REVISION || 0), href: '/articles?status=MINOR_REVISION', tone: 'text-warning' },
                         { label: fa ? 'آماده تصمیم' : 'Awaiting Decision', count: (statusCounts.AWAITING_DECISION || 0) + (statusCounts.REVIEW_COMPLETED || 0), href: '/decisions', tone: 'text-foreground' },
                         { label: fa ? 'پذیرفته‌شده' : 'Accepted', count: (statusCounts.ACCEPTED || 0) + (statusCounts.PUBLISHED || 0), href: '/articles?status=ACCEPTED', tone: 'text-success' },
+                        { label: fa ? 'خارج از محور' : 'Out of Scope', count: admin.outOfScopeArticles || 0, href: '/articles?outOfScope=true', tone: 'text-rose-600 dark:text-rose-400' },
                       ].map((stage) => (
                         <Link
                           key={stage.label}

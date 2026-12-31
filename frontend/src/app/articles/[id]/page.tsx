@@ -222,6 +222,14 @@ export default function ArticleDetailPage() {
         </Alert>
       )}
 
+      {article.isOutOfScope && !isReviewerOnly && (
+        <Alert tone="error" title={fa ? 'اعلام عدم ارتباط با محور کنگره' : 'Flagged Out of Conference Scope'}>
+          {article.outOfScopeReason
+            ? (fa ? `دلیل ثبت‌شده: ${article.outOfScopeReason}` : `Recorded reason: ${article.outOfScopeReason}`)
+            : (fa ? 'این مقاله به‌عنوان خارج از محور علمی کنگره علامت‌گذاری شده است.' : 'This manuscript has been flagged as out of conference scope.')}
+        </Alert>
+      )}
+
       <Tabs items={tabs} activeKey={activeTab} onChange={setActiveTab} />
 
       {activeTab === 'overview' && (
@@ -336,13 +344,25 @@ export default function ArticleDetailPage() {
                     <CardTitle>
                       {r.reviewer ? `${r.reviewer.firstName} ${r.reviewer.lastName}` : fa ? 'داور ناشناس' : 'Anonymous Reviewer'}
                     </CardTitle>
-                    <Badge tone="primary" className="tabular-nums">
-                      {fa ? 'نمره خام:' : 'Raw:'} {r.rawScore ?? r.weightedScore ?? '—'} | {r.normalizedScore ?? '—'}%
-                    </Badge>
+                    {r.isInScope === false ? (
+                      <Badge tone="danger">
+                        {fa ? 'رد به‌دلیل عدم ارتباط با محور کنگره' : 'Out of Scope'}
+                      </Badge>
+                    ) : (
+                      <Badge tone="primary" className="tabular-nums">
+                        {fa ? 'نمره خام:' : 'Raw:'} {r.rawScore ?? r.weightedScore ?? '—'} | {r.normalizedScore ?? '—'}%
+                      </Badge>
+                    )}
                   </div>
                   <StatusBadge status={r.recommendation} label={labelDecision(r.recommendation, lang)} />
                 </CardHeader>
                 <CardContent className="space-y-2 text-sm">
+                  {r.isInScope === false && r.outOfScopeReason && (
+                    <div className="rounded-md border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+                      <strong>{fa ? 'دلیل عدم ارتباط با محور کنگره: ' : 'Out-of-scope reason: '}</strong>
+                      {r.outOfScopeReason}
+                    </div>
+                  )}
                   <p className="whitespace-pre-wrap text-foreground">{r.commentsForAuthor}</p>
                   {r.confidentialComments && (
                     <div className="rounded-md border border-warning/30 bg-warning-soft/40 p-3 text-xs">

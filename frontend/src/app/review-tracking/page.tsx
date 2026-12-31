@@ -80,10 +80,22 @@ export default function ReviewTrackingPage() {
       });
 
       const scores = reviews
+        .filter((r: any) => r.isInScope !== false)
         .map((r: any) => r.normalizedScore ?? r.rawScore)
         .filter((v: any) => typeof v === 'number');
       const spread = scores.length >= 2 ? Math.max(...scores) - Math.min(...scores) : 0;
       const hasDiscrepancy = spread >= 15;
+      const isOutOfScope = Boolean(
+        a.isOutOfScope ||
+        dec?.isOutOfScope ||
+        reviews.some((r: any) => r.isInScope === false) ||
+        invitations.some((i: any) => i.isOutOfScope),
+      );
+      const outOfScopeReason =
+        a.outOfScopeReason ||
+        dec?.outOfScopeReason ||
+        reviews.find((r: any) => r.isInScope === false)?.outOfScopeReason ||
+        null;
 
       return {
         ...a,
@@ -93,6 +105,8 @@ export default function ReviewTrackingPage() {
         avgScore: dec?.avgNormalizedScore ?? null,
         hasDiscrepancy,
         spread,
+        isOutOfScope,
+        outOfScopeReason,
         stageInfo,
       };
     });
@@ -155,7 +169,8 @@ export default function ReviewTrackingPage() {
     const inReview = trackedRows.filter((r) => ['REVIEWER_INVITATION', 'UNDER_REVIEW'].includes(r.status)).length;
     const discrepancy = trackedRows.filter((r) => r.hasDiscrepancy).length;
     const readyDecision = trackedRows.filter((r) => ['REVIEW_COMPLETED', 'AWAITING_DECISION'].includes(r.status)).length;
-    return { waitingAssign, inReview, discrepancy, readyDecision };
+    const outOfScope = trackedRows.filter((r) => r.isOutOfScope).length;
+    return { waitingAssign, inReview, discrepancy, readyDecision, outOfScope };
   }, [trackedRows]);
 
   const filtered = useMemo(() => {
@@ -165,6 +180,7 @@ export default function ReviewTrackingPage() {
       if (tab === 'in_review' && !['REVIEWER_INVITATION', 'UNDER_REVIEW'].includes(r.status)) return false;
       if (tab === 'discrepancy' && !r.hasDiscrepancy) return false;
       if (tab === 'ready' && !['REVIEW_COMPLETED', 'AWAITING_DECISION'].includes(r.status)) return false;
+      if (tab === 'out_of_scope' && !r.isOutOfScope) return false;
       if (tab === 'unassigned') {
         const revSummary: any[] = r.reviewerSummary || [];
         if (revSummary.length > 0 || r.reviews.length > 0 || r.invitations.some((i: any) => i.status === 'PENDING')) return false;
@@ -213,7 +229,7 @@ export default function ReviewTrackingPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard
           label={fa ? 'منتظر تخصیص / بررسی اولیه' : 'Awaiting Screening / Reviewer'}
           value={stats.waitingAssign}
@@ -230,6 +246,12 @@ export default function ReviewTrackingPage() {
           label={fa ? 'دارای اختلاف امتیاز (نیازمند داور سوم)' : 'Score Discrepancy (Pass 3)'}
           value={stats.discrepancy}
           tone={stats.discrepancy > 0 ? 'warning' : 'default'}
+          icon={<AlertTriangle className="h-4 w-4" />}
+        />
+        <StatCard
+          label={fa ? 'خارج از محور کنگره' : 'Out of Scope'}
+          value={stats.outOfScope}
+          tone={stats.outOfScope > 0 ? 'danger' : 'default'}
           icon={<AlertTriangle className="h-4 w-4" />}
         />
         <StatCard
@@ -260,6 +282,7 @@ export default function ReviewTrackingPage() {
                       { key: 'waiting', name: fa ? 'منتظر داور' : 'Waiting', count: stats.waitingAssign, fill: '#94a3b8' },
                       { key: 'in_review', name: fa ? 'در حال داوری' : 'In Review', count: stats.inReview, fill: '#0ea5e9' },
                       { key: 'discrepancy', name: fa ? 'اختلاف رأی' : 'Discrepancy', count: stats.discrepancy, fill: '#f59e0b' },
+                      { key: 'out_of_scope', name: fa ? 'خارج از محور' : 'Out of Scope', count: stats.outOfScope, fill: '#ef4444' },
                       { key: 'ready', name: fa ? 'آماده تصمیم' : 'Ready', count: stats.readyDecision, fill: '#10b981' },
                     ]}
                     margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
@@ -284,7 +307,7 @@ export default function ReviewTrackingPage() {
                         if (barData?.key) setTab(tab === barData.key ? 'all' : barData.key);
                       }}
                     >
-                      {['#94a3b8', '#0ea5e9', '#f59e0b', '#10b981'].map((color, idx) => (
+                      {['#94a3b8', '#0ea5e9', '#f59e0b', '#ef4444', '#10b981'].map((color, idx) => (
                         <Cell key={idx} fill={color} />
                       ))}
                     </Bar>
@@ -358,6 +381,7 @@ export default function ReviewTrackingPage() {
               { key: 'waiting', label: `${fa ? 'منتظر داور' : 'Waiting'} (${stats.waitingAssign})` },
               { key: 'in_review', label: `${fa ? 'در حال داوری' : 'In Review'} (${stats.inReview})` },
               { key: 'discrepancy', label: `${fa ? 'اختلاف رأی' : 'Discrepancy'} (${stats.discrepancy})` },
+              { key: 'out_of_scope', label: `${fa ? 'خارج از محور' : 'Out of Scope'} (${stats.outOfScope})` },
               { key: 'ready', label: `${fa ? 'آماده تصمیم' : 'Ready'} (${stats.readyDecision})` },
             ]}
             activeKey={tab}
@@ -457,6 +481,12 @@ export default function ReviewTrackingPage() {
                           {fa ? `اختلاف امتیاز (${Math.round(row.spread)}٪)` : `Discrepancy (${Math.round(row.spread)}%)`}
                         </Badge>
                       )}
+                      {row.isOutOfScope && (
+                        <Badge tone="danger">
+                          <AlertTriangle className="h-3 w-3 me-1" />
+                          {fa ? 'عدم ارتباط با محور کنگره' : 'Out of Scope'}
+                        </Badge>
+                      )}
                       {row.aiScore !== null && (
                         <Badge tone="info">
                           <Bot className="h-3 w-3 me-1" />
@@ -477,13 +507,20 @@ export default function ReviewTrackingPage() {
                       </span>
                       <span className="text-border">|</span>
                       {row.reviews.length > 0 ? (
-                        row.reviews.map((rev: any, idx: number) => (
-                          <Badge key={rev.id || idx} tone="success">
-                            <CheckCircle2 className="h-3 w-3 me-1" />
-                            {fa ? `داور ${idx + 1}: ` : `Pass ${idx + 1}: `}
-                            {rev.normalizedScore ?? rev.rawScore ?? '—'}% ({labelDecision(rev.recommendation, lang)})
-                          </Badge>
-                        ))
+                        row.reviews.map((rev: any, idx: number) =>
+                          rev.isInScope === false ? (
+                            <Badge key={rev.id || idx} tone="danger">
+                              <AlertTriangle className="h-3 w-3 me-1" />
+                              {fa ? `داور ${idx + 1}: رد (عدم ارتباط با محور)` : `Pass ${idx + 1}: Out of Scope`}
+                            </Badge>
+                          ) : (
+                            <Badge key={rev.id || idx} tone="success">
+                              <CheckCircle2 className="h-3 w-3 me-1" />
+                              {fa ? `داور ${idx + 1}: ` : `Pass ${idx + 1}: `}
+                              {rev.normalizedScore ?? rev.rawScore ?? '—'}% ({labelDecision(rev.recommendation, lang)})
+                            </Badge>
+                          ),
+                        )
                       ) : (
                         <Badge tone="neutral">
                           {fa ? 'هنوز داوری تکمیل‌شده‌ای ثبت نشده' : 'No completed reviews yet'}
