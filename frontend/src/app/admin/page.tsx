@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Activity, ExternalLink, RefreshCw, StopCircle, Trash2, UserCog, UserPlus } from 'lucide-react';
@@ -79,11 +79,14 @@ function AdminPageContent() {
   const [inspectTab, setInspectTab] = useState<'profile' | 'articles' | 'reviews' | 'stages'>('profile');
   const [userEditForm, setUserEditForm] = useState<any>({});
   const [savingUser, setSavingUser] = useState(false);
+  const inspectSeqRef = useRef(0);
 
   const openUserInspector = async (u: any) => {
+    const seq = ++inspectSeqRef.current;
     setInspectTab('profile');
     try {
       const ov = await apiFetch<any>(`/users/${u.id}/overview`);
+      if (inspectSeqRef.current !== seq) return;
       setInspectUser(ov);
       setUserEditForm({
         firstName: ov.firstName || '',
@@ -97,7 +100,7 @@ function AdminPageContent() {
         maxAssignments: ov.reviewerProfile?.maxConcurrent ?? 22,
       });
     } catch (e: any) {
-      setErr(e.message || 'Failed to load user overview');
+      if (inspectSeqRef.current === seq) setErr(e.message || 'Failed to load user overview');
     }
   };
 
@@ -708,7 +711,9 @@ function AdminPageContent() {
                           <div className="font-medium text-foreground">{ra.round?.article?.titleFa || ra.round?.article?.title}</div>
                         </div>
                         <div className="flex items-center gap-2">
-                          {ra.completedAt ? (
+                          {ra.review?.isLocked === false ? (
+                            <Badge tone="warning">{fa ? 'بازگشایی‌شده جهت اصلاح' : 'Reopened'}</Badge>
+                          ) : ra.completedAt ? (
                             ra.review?.isInScope === false ? (
                               <Badge tone="danger">{fa ? 'رد (عدم ارتباط با محور)' : 'Out of Scope'}</Badge>
                             ) : (

@@ -31,6 +31,7 @@ export function TieBreakerModal({ open, onClose, tenantId, articleIds, lang, onS
   useEffect(() => {
     if (!open || !tenantId) return;
     setErr('');
+    setNote('');
     apiFetch<any>('/reviews/assignment-matrix', { tenantId })
       .then((m) => {
         const list = m?.reviewers || [];

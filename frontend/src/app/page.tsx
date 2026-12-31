@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -61,18 +61,20 @@ export default function DashboardPage() {
   const [selectedReviewerId, setSelectedReviewerId] = useState<string | null>(null);
   const [reviewerDetail, setReviewerDetail] = useState<any>(null);
   const [loadingReviewerDetail, setLoadingReviewerDetail] = useState(false);
+  const profileSeqRef = useRef(0);
 
   const openReviewerProfile = async (reviewerId: string) => {
+    const seq = ++profileSeqRef.current;
     setSelectedReviewerId(reviewerId);
     setReviewerDetail(null);
     setLoadingReviewerDetail(true);
     try {
       const ov = await apiFetch<any>(`/users/${reviewerId}/overview`, { tenantId: activeTenantId });
-      setReviewerDetail(ov);
+      if (profileSeqRef.current === seq) setReviewerDetail(ov);
     } catch {
-      setReviewerDetail(null);
+      if (profileSeqRef.current === seq) setReviewerDetail(null);
     } finally {
-      setLoadingReviewerDetail(false);
+      if (profileSeqRef.current === seq) setLoadingReviewerDetail(false);
     }
   };
 
@@ -1086,8 +1088,8 @@ export default function DashboardPage() {
 
             {(() => {
               const assigns: any[] = (reviewerDetail.reviewAssignments || []).filter((a: any) => !a.isReplaced);
-              const completed = assigns.filter((a: any) => a.completedAt || a.review);
-              const active = assigns.filter((a: any) => !a.completedAt && !a.review);
+              const completed = assigns.filter((a: any) => (a.review ? a.review.isLocked !== false : Boolean(a.completedAt)));
+              const active = assigns.filter((a: any) => (a.review ? a.review.isLocked === false : !a.completedAt));
               const pending: any[] = (reviewerDetail.reviewerInvitations || []).filter((inv: any) => inv.status === 'PENDING');
               const outOfScopeDeclined: any[] = (reviewerDetail.reviewerInvitations || []).filter((inv: any) => inv.status === 'DECLINED' && inv.isOutOfScope);
               const total = completed.length + active.length + pending.length;

@@ -189,7 +189,10 @@ export default function ReviewerWorkspacePage() {
 
   const resetWorkspaceFormState = () => {
     setArticleDetail(null);
-    setPdfPreviewUrl(null);
+    setPdfPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
     setPdfZoom(100);
     setAutosaveState('idle');
     setHasUserEdited(false);
@@ -201,6 +204,7 @@ export default function ReviewerWorkspacePage() {
     setRecommendation('ACCEPT');
     setCommentsForAuthor('');
     setConfidentialComments('');
+    setCoiReason('');
   };
 
   const closeWorkspace = () => {

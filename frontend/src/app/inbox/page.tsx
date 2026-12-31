@@ -95,7 +95,7 @@ export default function TaskInboxPage() {
     const canViewAll = hasPermission('article:view_all');
     const canScreen = hasPermission('stage:check') || hasPermission('article:technical_check');
     const canInvite = hasPermission('review:invite');
-    const canDecide = hasPermission('article:decision') || hasPermission('article:view_all');
+    const canDecide = hasPermission('article:decide') || hasPermission('article:view_all');
     const canReview = hasPermission('review:submit');
 
     // 1. Reviewer tasks from /reviews/my-workspace
@@ -122,31 +122,44 @@ export default function TaskInboxPage() {
       }
 
       for (const asg of workspace.assignments) {
-        if (!asg.review && !asg.completedAt) {
+        const isReopened = Boolean(asg.review && asg.review.isLocked === false);
+        if ((!asg.review && !asg.completedAt) || isReopened) {
           const art = asg.round?.article || asg.article || {};
           const due = asg.dueDate || asg.dueAt;
           const overdue = due ? new Date(due).getTime() < Date.now() : false;
           list.push({
             id: `rev-${asg.id}`,
-            title: overdue
+            title: isReopened
               ? fa
-                ? 'داوری علمی (مهلت گذشته)'
-                : 'Peer Review (Overdue)'
-              : fa
-                ? 'انجام داوری علمی مقاله'
-                : 'Complete Peer Review',
+                ? 'داوری بازگشایی‌شده جهت اصلاح و ثبت مجدد'
+                : 'Reopened Review (Edit & Resubmit)'
+              : overdue
+                ? fa
+                  ? 'داوری علمی (مهلت گذشته)'
+                  : 'Peer Review (Overdue)'
+                : fa
+                  ? 'انجام داوری علمی مقاله'
+                  : 'Complete Peer Review',
             articleTitle: (fa ? art.titleFa || art.title : art.title) || '—',
             trackingCode: art.trackingCode || '—',
-            requiredAction: fa
-              ? 'مطالعه چکیده/فایل و ثبت امتیاز معیارها و نظر داوری'
-              : 'Evaluate manuscript criteria and submit review',
-            priority: overdue ? 'HIGH' : 'MEDIUM',
+            requiredAction: isReopened
+              ? fa
+                ? 'اصلاح چک‌لیست/نمرات طبق تذکر دبیر و ثبت نهایی مجدد'
+                : 'Edit review per editor note and resubmit'
+              : fa
+                ? 'مطالعه چکیده/فایل و ثبت امتیاز معیارها و نظر داوری'
+                : 'Evaluate manuscript criteria and submit review',
+            priority: isReopened || overdue ? 'HIGH' : 'MEDIUM',
             deadline: due,
             status: 'UNDER_REVIEW',
-            statusLabel: fa ? 'در انتظار تکمیل داوری' : 'Pending Review',
+            statusLabel: isReopened
+              ? (fa ? 'بازگشایی‌شده' : 'Reopened')
+              : (fa ? 'در انتظار تکمیل داوری' : 'Pending Review'),
             responsibleRole: fa ? 'داور علمی' : 'Reviewer',
             href: `/reviewer`,
-            actionLabel: fa ? 'شروع / ادامه داوری' : 'Open Review Workspace',
+            actionLabel: isReopened
+              ? (fa ? 'اصلاح و ثبت مجدد' : 'Edit & Resubmit')
+              : (fa ? 'شروع / ادامه داوری' : 'Open Review Workspace'),
             category: 'review',
           });
         }

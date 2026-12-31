@@ -127,7 +127,7 @@ export default function TranslatorWorkspacePage() {
 
         {/* Right: Split-Screen Source & Action */}
         {activeTask ? (
-          <div className="space-y-4 lg:col-span-2">
+          <div key={activeTask.assignmentId} className="space-y-4 lg:col-span-2">
             <Card>
               <CardHeader className="flex flex-wrap items-center justify-between gap-2">
                 <div>
