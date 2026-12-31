@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -151,6 +151,8 @@ export default function ReviewerWorkspacePage() {
   const [coiReason, setCoiReason] = useState('');
   const [autosaveState, setAutosaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [workspaceReady, setWorkspaceReady] = useState(false);
+  const [hasUserEdited, setHasUserEdited] = useState(false);
+  const openSeqRef = useRef(0);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -185,13 +187,12 @@ export default function ReviewerWorkspacePage() {
   const isReadOnlyReview = Boolean(activeAssignment?.review && activeAssignment.review.isLocked !== false);
   const isReopenedReview = Boolean(activeAssignment?.review && activeAssignment.review.isLocked === false);
 
-  const openAssignment = async (assignment: any) => {
-    // Prevent autosave from firing with stale state from a previously opened assignment
-    setWorkspaceReady(false);
-    setActiveAssignment(assignment);
+  const resetWorkspaceFormState = () => {
+    setArticleDetail(null);
     setPdfPreviewUrl(null);
     setPdfZoom(100);
     setAutosaveState('idle');
+    setHasUserEdited(false);
     setScores({});
     setScoreInputs({});
     setNaMap({});
@@ -200,12 +201,28 @@ export default function ReviewerWorkspacePage() {
     setRecommendation('ACCEPT');
     setCommentsForAuthor('');
     setConfidentialComments('');
+  };
+
+  const closeWorkspace = () => {
+    openSeqRef.current += 1;
+    setWorkspaceReady(false);
+    resetWorkspaceFormState();
+    setActiveAssignment(null);
+  };
+
+  const openAssignment = async (assignment: any) => {
+    // Prevent autosave or stale async fetches from leaking data across articles
+    const seq = ++openSeqRef.current;
+    setWorkspaceReady(false);
+    resetWorkspaceFormState();
+    setActiveAssignment(assignment);
     const [detail, draft] = await Promise.all([
       apiFetch<any>(`/articles/${assignment.round.article.id}`, { tenantId: activeTenantId }).catch(() => null),
       assignment.review && assignment.review.isLocked !== false
         ? Promise.resolve(null)
         : apiFetch<any>(`/reviews/assignments/${assignment.id}/draft`, { tenantId: activeTenantId }).catch(() => null),
     ]);
+    if (openSeqRef.current !== seq) return;
     setArticleDetail(detail);
     const matched = matchFormForArticleType(
       detail?.articleType || assignment.round.article.articleType,
@@ -243,6 +260,7 @@ export default function ReviewerWorkspacePage() {
         toast({ tone: 'info', title: fa ? 'پیش‌نویس ذخیره‌شده بازیابی شد' : 'Recovered saved draft' });
       }
     }
+    setHasUserEdited(false);
     setWorkspaceReady(true);
   };
 
@@ -295,9 +313,12 @@ export default function ReviewerWorkspacePage() {
 
   const saveDraftNow = async (silent = false) => {
     if (!activeAssignment || !activeForm || isReadOnlyReview) return;
+    if (silent && !workspaceReady) return;
+    const seq = openSeqRef.current;
+    const targetAssignmentId = activeAssignment.id;
     setAutosaveState('saving');
     try {
-      await apiFetch(`/reviews/assignments/${activeAssignment.id}/draft`, {
+      await apiFetch(`/reviews/assignments/${targetAssignmentId}/draft`, {
         method: 'POST',
         body: JSON.stringify({
           formId: activeForm.id,
@@ -309,21 +330,25 @@ export default function ReviewerWorkspacePage() {
           answers: buildAnswersPayload(),
         }),
       });
-      setAutosaveState('saved');
+      if (openSeqRef.current === seq) {
+        setAutosaveState('saved');
+      }
       if (!silent) toast({ tone: 'success', title: fa ? 'پیش‌نویس ذخیره شد' : 'Draft saved' });
     } catch {
-      setAutosaveState('idle');
+      if (openSeqRef.current === seq) {
+        setAutosaveState('idle');
+      }
     }
   };
 
   useEffect(() => {
-    if (!workspaceReady || !activeAssignment || !activeForm || isReadOnlyReview) return;
+    if (!workspaceReady || !hasUserEdited || !activeAssignment || !activeForm || isReadOnlyReview) return;
     setAutosaveState('saving');
     const timer = setTimeout(() => {
       void saveDraftNow(true);
     }, 1000);
     return () => clearTimeout(timer);
-  }, [workspaceReady, scores, naMap, isInScope, outOfScopeReason, recommendation, commentsForAuthor, confidentialComments, activeAssignment, activeForm]);
+  }, [workspaceReady, hasUserEdited, scores, naMap, isInScope, outOfScopeReason, recommendation, commentsForAuthor, confidentialComments, activeAssignment, activeForm]);
 
   const loadPdfPreview = async (fileId: string) => {
     const token = localStorage.getItem('pr_access_token');
@@ -352,8 +377,7 @@ export default function ReviewerWorkspacePage() {
         }),
       });
       setConfirmSubmitOpen(false);
-      setWorkspaceReady(false);
-      setActiveAssignment(null);
+      closeWorkspace();
       toast({
         tone: 'success',
         title: isInScope
@@ -608,7 +632,10 @@ export default function ReviewerWorkspacePage() {
               className="sm:w-80"
               disabled={isReadOnlyReview}
               value={selectedFormId}
-              onChange={(e) => setSelectedFormId(e.target.value)}
+              onChange={(e) => {
+                setHasUserEdited(true);
+                setSelectedFormId(e.target.value);
+              }}
             >
               {orderedMedicalForms.length > 0 && (
                 <optgroup label={fa ? 'چک‌لیست‌های حوزه پزشکی' : 'Medical Domain Checklists'}>
@@ -676,7 +703,10 @@ export default function ReviewerWorkspacePage() {
             <button
               type="button"
               disabled={isReadOnlyReview}
-              onClick={() => setIsInScope(true)}
+              onClick={() => {
+                setHasUserEdited(true);
+                setIsInScope(true);
+              }}
               className={`rounded-md border px-3 py-2 text-xs font-semibold transition-colors text-start ${
                 isInScope
                   ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
@@ -689,6 +719,7 @@ export default function ReviewerWorkspacePage() {
               type="button"
               disabled={isReadOnlyReview}
               onClick={() => {
+                setHasUserEdited(true);
                 setIsInScope(false);
                 setRecommendation('REJECT');
               }}
@@ -713,7 +744,10 @@ export default function ReviewerWorkspacePage() {
                     key={preset}
                     type="button"
                     disabled={isReadOnlyReview}
-                    onClick={() => setOutOfScopeReason(preset)}
+                    onClick={() => {
+                      setHasUserEdited(true);
+                      setOutOfScopeReason(preset);
+                    }}
                     className="rounded-full border border-rose-300 bg-surface px-2.5 py-0.5 text-[11px] text-rose-800 hover:bg-rose-100 dark:border-rose-800 dark:text-rose-200"
                   >
                     {preset}
@@ -725,7 +759,10 @@ export default function ReviewerWorkspacePage() {
                   rows={3}
                   disabled={isReadOnlyReview}
                   value={outOfScopeReason}
-                  onChange={(e) => setOutOfScopeReason(e.target.value)}
+                  onChange={(e) => {
+                    setHasUserEdited(true);
+                    setOutOfScopeReason(e.target.value);
+                  }}
                   placeholder={fa ? 'به‌طور مشخص توضیح دهید چرا این مقاله با محور کنگره ارتباط ندارد...' : 'Explain why this paper is out of scope...'}
                 />
               </FormField>
@@ -778,6 +815,7 @@ export default function ReviewerWorkspacePage() {
                         value={isNa ? '' : (scoreInputs[q.id] ?? (typeof scores[q.id] === 'number' ? String(scores[q.id]) : ''))}
                         placeholder={`0–${qMax}`}
                         onChange={(e) => {
+                          setHasUserEdited(true);
                           const normalized = normalizeNumericText(e.target.value);
                           setScoreInputs((prev) => ({ ...prev, [q.id]: normalized }));
                           if (normalized === '' || normalized === '.') {
@@ -828,7 +866,10 @@ export default function ReviewerWorkspacePage() {
                           size="xs"
                           disabled={isReadOnlyReview}
                           variant={isNa ? 'primary' : 'outline'}
-                          onClick={() => setNaMap((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
+                          onClick={() => {
+                            setHasUserEdited(true);
+                            setNaMap((prev) => ({ ...prev, [q.id]: !prev[q.id] }));
+                          }}
                         >
                           N/A
                         </Button>
@@ -853,7 +894,10 @@ export default function ReviewerWorkspacePage() {
             name="recommendation"
             columns={2}
             value={recommendation}
-            onChange={setRecommendation}
+            onChange={(val) => {
+              setHasUserEdited(true);
+              setRecommendation(val);
+            }}
             options={[
               { value: 'ACCEPT', label: labelDecision('ACCEPT', lang), disabled: isReadOnlyReview },
               { value: 'MINOR_REVISION', label: labelDecision('MINOR_REVISION', lang), disabled: isReadOnlyReview },
@@ -879,7 +923,10 @@ export default function ReviewerWorkspacePage() {
             disabled={isReadOnlyReview}
             placeholder={fa ? 'نقاط قوت، نقاط ضعف و پیشنهادهای اصلاحی سازنده...' : 'Constructive feedback for authors...'}
             value={commentsForAuthor}
-            onChange={(e) => setCommentsForAuthor(e.target.value)}
+            onChange={(e) => {
+              setHasUserEdited(true);
+              setCommentsForAuthor(e.target.value);
+            }}
           />
         </FormField>
 
@@ -889,7 +936,10 @@ export default function ReviewerWorkspacePage() {
             disabled={isReadOnlyReview}
             placeholder={fa ? 'این بخش فقط برای دبیر و کمیته علمی قابل مشاهده است...' : 'Visible only to editorial team...'}
             value={confidentialComments}
-            onChange={(e) => setConfidentialComments(e.target.value)}
+            onChange={(e) => {
+              setHasUserEdited(true);
+              setConfidentialComments(e.target.value);
+            }}
           />
         </FormField>
       </CardContent>
@@ -910,10 +960,7 @@ export default function ReviewerWorkspacePage() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => {
-                setWorkspaceReady(false);
-                setActiveAssignment(null);
-              }}
+              onClick={closeWorkspace}
             >
               {fa ? 'بازگشت به صف داوری' : 'Back to Queue'}
             </Button>
@@ -1181,7 +1228,7 @@ export default function ReviewerWorkspacePage() {
       )}
 
       {activeAssignment && activeForm && (
-        <div className="space-y-4">
+        <div key={activeAssignment.id} className="space-y-4">
           {fullScreenDoc ? (
             manuscriptPane
           ) : (
