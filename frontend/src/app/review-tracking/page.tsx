@@ -114,15 +114,15 @@ export default function ReviewTrackingPage() {
 
   const normalizeStudyLabel = (rawVal: string) => {
     const raw = String(rawVal || 'نامشخص').trim();
-    const short = fa ? raw.split('(')[0].trim() : raw;
-    const lower = short.toLowerCase();
-    if (lower.includes('systematic')) return fa ? 'مروری نظام‌مند' : 'Systematic Review';
-    if (lower.includes('scoping')) return fa ? 'مرور حوزه‌ای' : 'Scoping Review';
-    if (lower.includes('meta')) return fa ? 'فراتحلیل' : 'Meta-Analysis';
+    const lower = raw.toLowerCase();
+    if (lower.includes('systematic') || lower.includes('نظام') || lower.includes('سیستماتیک')) return fa ? 'مروری نظام‌مند' : 'Systematic Review';
+    if (lower.includes('scoping') || lower.includes('حوزه') || lower.includes('اسکوپینگ')) return fa ? 'مرور حوزه‌ای' : 'Scoping Review';
+    if (lower.includes('meta') || lower.includes('فراتحلیل') || lower.includes('متاآنالیز') || lower.includes('متا آنالیز')) return fa ? 'فراتحلیل' : 'Meta-Analysis';
+    if (lower.includes('engineering') || lower.includes('مهندسی')) return fa ? 'مهندسی و هوش مصنوعی' : 'Engineering & AI';
     if (lower.includes('observational') || lower.includes('مشاهده')) return fa ? 'اصیل مشاهده‌ای' : 'Observational';
     if (lower.includes('interventional') || lower.includes('مداخله')) return fa ? 'اصیل مداخله‌ای' : 'Interventional';
-    if (lower.includes('interim') || lower.includes('preliminary') || lower.includes('اتمام')) return fa ? 'گزارش مقدماتی' : 'Interim Report';
-    return short;
+    if (lower.includes('interim') || lower.includes('preliminary') || lower.includes('اتمام') || lower.includes('مقدماتی') || lower.includes('پیشرفت')) return fa ? 'گزارش مقدماتی' : 'Interim Report';
+    return fa ? raw.split('(')[0].trim() : raw;
   };
 
   const studyTypes = useMemo(() => {

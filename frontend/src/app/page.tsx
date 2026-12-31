@@ -136,15 +136,15 @@ export default function DashboardPage() {
     const map = new Map<string, number>();
     for (const item of data?.studyTypeBreakdown || []) {
       const raw = String(item.studyType || 'Unknown').trim();
-      const short = fa ? raw.split('(')[0].trim() : raw;
-      const lower = short.toLowerCase();
-      let label = short;
-      if (lower.includes('systematic')) label = fa ? 'مروری نظام‌مند' : 'Systematic Review';
-      else if (lower.includes('scoping')) label = fa ? 'مرور حوزه‌ای' : 'Scoping Review';
-      else if (lower.includes('meta')) label = fa ? 'فراتحلیل' : 'Meta-Analysis';
+      const lower = raw.toLowerCase();
+      let label = fa ? raw.split('(')[0].trim() : raw;
+      if (lower.includes('systematic') || lower.includes('نظام') || lower.includes('سیستماتیک')) label = fa ? 'مروری نظام‌مند' : 'Systematic Review';
+      else if (lower.includes('scoping') || lower.includes('حوزه') || lower.includes('اسکوپینگ')) label = fa ? 'مرور حوزه‌ای' : 'Scoping Review';
+      else if (lower.includes('meta') || lower.includes('فراتحلیل') || lower.includes('متاآنالیز') || lower.includes('متا آنالیز')) label = fa ? 'فراتحلیل' : 'Meta-Analysis';
+      else if (lower.includes('engineering') || lower.includes('مهندسی')) label = fa ? 'مهندسی و هوش مصنوعی' : 'Engineering & AI';
       else if (lower.includes('observational') || lower.includes('مشاهده')) label = fa ? 'اصیل مشاهده‌ای' : 'Observational';
       else if (lower.includes('interventional') || lower.includes('مداخله')) label = fa ? 'اصیل مداخله‌ای' : 'Interventional';
-      else if (lower.includes('interim') || lower.includes('preliminary') || lower.includes('اتمام')) label = fa ? 'گزارش مقدماتی' : 'Interim Report';
+      else if (lower.includes('interim') || lower.includes('preliminary') || lower.includes('اتمام') || lower.includes('مقدماتی') || lower.includes('پیشرفت')) label = fa ? 'گزارش مقدماتی' : 'Interim Report';
       map.set(label, (map.get(label) || 0) + (Number(item.count) || 0));
     }
     return Array.from(map.entries())

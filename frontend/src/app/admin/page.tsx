@@ -703,9 +703,19 @@ function AdminPageContent() {
                           <div className="font-medium text-foreground">{ra.round?.article?.titleFa || ra.round?.article?.title}</div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <Badge tone={ra.completedAt ? 'success' : 'warning'}>
-                            {ra.completedAt ? (fa ? `تکمیل‌شده (${ra.review?.normalizedScore ?? '-'}%)` : 'Completed') : fa ? 'در انتظار داوری' : 'Pending'}
-                          </Badge>
+                          {ra.completedAt ? (
+                            ra.review?.isInScope === false ? (
+                              <Badge tone="danger">{fa ? 'رد (عدم ارتباط با محور)' : 'Out of Scope'}</Badge>
+                            ) : (
+                              <Badge tone="success">
+                                {fa
+                                  ? `تکمیل‌شده (${ra.review?.rawScore ?? '—'}${ra.review?.maxPossibleScore ? `/${ra.review.maxPossibleScore}` : ''} | ${ra.review?.normalizedScore ?? '—'}%)`
+                                  : `Completed (${ra.review?.normalizedScore ?? '—'}%)`}
+                              </Badge>
+                            )
+                          ) : (
+                            <Badge tone="warning">{fa ? 'در انتظار داوری' : 'Pending'}</Badge>
+                          )}
                           {ra.round?.article?.id && (
                             <Link href={`/articles/${ra.round.article.id}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
                               <ExternalLink className="h-3.5 w-3.5" />

@@ -353,11 +353,25 @@ function ArticlesListContent() {
 
   const exportSelectedCsv = () => {
     const chosen = data.items.filter((a) => selectedIds.includes(a.id));
+    const esc = (v: unknown) => {
+      const s = String(v ?? '');
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const csv = [
-      'TrackingCode,Title,StudyType,Status',
-      ...chosen.map((a) => `"${a.trackingCode}","${(a.titleFa || a.title || '').replace(/"/g, '""')}","${a.articleType}","${a.status}"`),
+      'TrackingCode,Title,StudyType,Status,OutOfScope,OutOfScopeReason',
+      ...chosen.map((a) =>
+        [
+          esc(a.trackingCode),
+          esc(a.titleFa || a.title || ''),
+          esc(a.articleType || ''),
+          esc(a.status || ''),
+          esc(a.isOutOfScope ? 'YES' : 'NO'),
+          esc(a.outOfScopeReason || ''),
+        ].join(','),
+      ),
     ].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const el = document.createElement('a');
     el.href = url;

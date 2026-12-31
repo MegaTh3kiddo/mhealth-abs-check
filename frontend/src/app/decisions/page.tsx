@@ -78,26 +78,42 @@ export default function DecisionCenterPage() {
     void load();
   }, [activeTenantId]);
 
+  const matchStudyFilter = (rawVal: string, filterKey: string) => {
+    if (!filterKey) return true;
+    const lower = String(rawVal || '').toLowerCase();
+    if (filterKey === 'original') return lower.includes('original') || lower.includes('اصیل') || lower.includes('مشاهده') || lower.includes('مداخله');
+    if (filterKey === 'interim_report') return lower.includes('interim') || lower.includes('preliminary') || lower.includes('اتمام') || lower.includes('مقدماتی') || lower.includes('پیشرفت');
+    if (filterKey === 'meta_analysis') return lower.includes('meta') || lower.includes('فراتحلیل') || lower.includes('متاآنالیز') || lower.includes('متا آنالیز');
+    if (filterKey === 'systematic_review') return lower.includes('systematic') || lower.includes('نظام') || lower.includes('سیستماتیک');
+    if (filterKey === 'scoping_review') return lower.includes('scoping') || lower.includes('حوزه') || lower.includes('اسکوپینگ');
+    if (filterKey === 'engineering_ai') return lower.includes('engineering') || lower.includes('مهندسی');
+    return rawVal === filterKey;
+  };
+
   const filtered = useMemo(() => {
     return rows
-      .filter((r) => !studyFilter || r.studyType === studyFilter)
+      .filter((r) => matchStudyFilter(r.studyType, studyFilter))
       .filter((r) =>
         !decisionFilter ||
         (decisionFilter === 'OUT_OF_SCOPE' ? r.isOutOfScope : r.committeeDecision === decisionFilter),
       )
-      .filter((r) => minScore === '' || (r.normalizedScoreAvg ?? 0) >= Number(minScore))
-      .filter((r) => maxScore === '' || (r.normalizedScoreAvg ?? 0) <= Number(maxScore))
+      .filter((r) => minScore === '' || (typeof r.avgNormalizedScore === 'number' && r.avgNormalizedScore >= Number(minScore)))
+      .filter((r) => maxScore === '' || (typeof r.avgNormalizedScore === 'number' && r.avgNormalizedScore <= Number(maxScore)))
       .filter((r) => minDisagreement === '' || (r.stats?.disagreement || 0) >= Number(minDisagreement))
       .sort((a, b) => {
-        if (sortBy === 'raw') return b.rawScoreAvg - a.rawScoreAvg;
+        if (sortBy === 'raw') return (b.rawScoreAvg ?? -1) - (a.rawScoreAvg ?? -1);
         if (sortBy === 'disagreement') return (b.stats?.disagreement || 0) - (a.stats?.disagreement || 0);
-        return b.normalizedScoreAvg - a.normalizedScoreAvg;
+        return (typeof b.avgNormalizedScore === 'number' ? b.avgNormalizedScore : -1) - (typeof a.avgNormalizedScore === 'number' ? a.avgNormalizedScore : -1);
       });
   }, [rows, studyFilter, decisionFilter, minScore, maxScore, minDisagreement, sortBy]);
 
   const exportFilteredCsv = () => {
     const header = ['TrackingCode', 'Title', 'StudyType', 'NormalizedAvg', 'RawAvg', 'Disagreement', 'Decision'];
-    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const esc = (v: unknown) => {
+      const s = String(v ?? '');
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const lines = [
       header.join(','),
       ...filtered.map((r) =>
@@ -105,8 +121,8 @@ export default function DecisionCenterPage() {
           esc(r.trackingCode),
           esc(fa ? r.titleFa || r.title : r.title),
           esc(r.studyType),
-          esc(r.normalizedScoreAvg ?? ''),
-          esc(r.rawScoreAvg ?? ''),
+          esc(typeof r.avgNormalizedScore === 'number' ? r.normalizedScoreAvg : ''),
+          esc(typeof r.avgNormalizedScore === 'number' ? r.rawScoreAvg : ''),
           esc(r.stats?.disagreement ?? 0),
           esc(r.committeeDecision),
         ].join(','),
@@ -178,16 +194,24 @@ export default function DecisionCenterPage() {
       header: fa ? 'میانگین خام' : 'Raw Avg',
       align: 'center',
       sortable: true,
-      sortValue: (r) => r.rawScoreAvg,
-      render: (r) => <span className="text-xs tabular-nums text-muted-foreground">{r.rawScoreAvg}</span>,
+      sortValue: (r) => (typeof r.avgNormalizedScore === 'number' ? r.rawScoreAvg : -1),
+      render: (r) => (
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {typeof r.avgNormalizedScore === 'number' ? r.rawScoreAvg : '—'}
+        </span>
+      ),
     },
     {
       key: 'normalized',
       header: fa ? 'نرمال (۱۰۰)' : 'Normalized / 100',
       align: 'center',
       sortable: true,
-      sortValue: (r) => r.normalizedScoreAvg,
-      render: (r) => <span className="text-xs font-semibold tabular-nums text-primary">{r.normalizedScoreAvg}</span>,
+      sortValue: (r) => (typeof r.avgNormalizedScore === 'number' ? r.avgNormalizedScore : -1),
+      render: (r) => (
+        <span className="text-xs font-semibold tabular-nums text-primary">
+          {typeof r.avgNormalizedScore === 'number' ? r.avgNormalizedScore : '—'}
+        </span>
+      ),
     },
     {
       key: 'disagreement',
@@ -323,20 +347,26 @@ export default function DecisionCenterPage() {
           : 'Raw averages reflect each checklist ceiling (Medical: 100/85/80/75/70; Engineering & AI: 100); normalized scores align comparisons to 100.'}
       </Alert>
 
-      {filtered.length > 0 && (
+      {filtered.some((r) => typeof r.avgNormalizedScore === 'number') && (() => {
+        const scoredRows = filtered.filter((r) => typeof r.avgNormalizedScore === 'number');
+        return (
         <Card>
           <CardHeader>
-            <CardTitle>{fa ? 'توزیع نمرات نرمال‌شده مقالات' : 'Normalized Score Distribution'}</CardTitle>
+            <CardTitle>
+              {fa
+                ? `توزیع نمرات نرمال‌شده مقالات داوری‌شده (${scoredRows.length} مقاله)`
+                : `Normalized Score Distribution (${scoredRows.length} reviewed)`}
+            </CardTitle>
           </CardHeader>
           <CardContent className="h-52">
             <div dir="ltr" className="h-full w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={[
-                    { range: '0–49', count: filtered.filter((r) => (r.normalizedScoreAvg || 0) < 50).length },
-                    { range: '50–69', count: filtered.filter((r) => (r.normalizedScoreAvg || 0) >= 50 && (r.normalizedScoreAvg || 0) < 70).length },
-                    { range: '70–84', count: filtered.filter((r) => (r.normalizedScoreAvg || 0) >= 70 && (r.normalizedScoreAvg || 0) < 85).length },
-                    { range: '85–100', count: filtered.filter((r) => (r.normalizedScoreAvg || 0) >= 85).length },
+                    { range: '0–49', count: scoredRows.filter((r) => r.avgNormalizedScore < 50).length },
+                    { range: '50–69', count: scoredRows.filter((r) => r.avgNormalizedScore >= 50 && r.avgNormalizedScore < 70).length },
+                    { range: '70–84', count: scoredRows.filter((r) => r.avgNormalizedScore >= 70 && r.avgNormalizedScore < 85).length },
+                    { range: '85–100', count: scoredRows.filter((r) => r.avgNormalizedScore >= 85).length },
                   ]}
                   margin={{ top: 6, right: 8, left: -12, bottom: 4 }}
                 >
@@ -350,7 +380,8 @@ export default function DecisionCenterPage() {
             </div>
           </CardContent>
         </Card>
-      )}
+        );
+      })()}
 
       <BulkActionBar
         count={hasPermission('article:decide') ? selectedIds.length : 0}
@@ -405,11 +436,12 @@ export default function DecisionCenterPage() {
             />
             <Select value={studyFilter} onChange={(e) => setStudyFilter(e.target.value)}>
               <option value="">{fa ? 'همه انواع مطالعه' : 'All Study Types'}</option>
-              <option value="Original Article">Original Article</option>
-              <option value="Systematic Review">Systematic Review</option>
-              <option value="Meta-Analysis">Meta-Analysis</option>
-              <option value="Scoping Review">Scoping Review</option>
-              <option value="Interim Report">Interim Report</option>
+              <option value="original">{fa ? 'مقالات اصیل (۱۰۰)' : 'Original Article (100)'}</option>
+              <option value="interim_report">{fa ? 'گزارش پیشرفت (۸۵)' : 'Interim Report (85)'}</option>
+              <option value="meta_analysis">{fa ? 'فراتحلیل / متاآنالیز (۸۰)' : 'Meta-Analysis (80)'}</option>
+              <option value="systematic_review">{fa ? 'مرور نظام‌مند (۷۵)' : 'Systematic Review (75)'}</option>
+              <option value="scoping_review">{fa ? 'مرور حوزه‌ای (۷۰)' : 'Scoping Review (70)'}</option>
+              <option value="engineering_ai">{fa ? 'مهندسی و هوش مصنوعی (۱۰۰)' : 'Engineering & AI (100)'}</option>
             </Select>
             <Select value={decisionFilter} onChange={(e) => setDecisionFilter(e.target.value)}>
               <option value="">{fa ? 'همه تصمیم‌ها' : 'All Decisions'}</option>
@@ -510,8 +542,22 @@ export default function DecisionCenterPage() {
             <KeyValueList
               columns={2}
               items={[
-                { label: fa ? 'نمره نرمال (۱۰۰)' : 'Normalized (100)', value: <span className="font-bold tabular-nums text-primary">{activeRow.normalizedScoreAvg}</span> },
-                { label: fa ? 'میانگین خام' : 'Raw Avg', value: <span className="tabular-nums">{activeRow.rawScoreAvg}</span> },
+                {
+                  label: fa ? 'نمره نرمال (۱۰۰)' : 'Normalized (100)',
+                  value: (
+                    <span className="font-bold tabular-nums text-primary">
+                      {typeof activeRow.avgNormalizedScore === 'number' ? activeRow.normalizedScoreAvg : '—'}
+                    </span>
+                  ),
+                },
+                {
+                  label: fa ? 'میانگین خام' : 'Raw Avg',
+                  value: (
+                    <span className="tabular-nums">
+                      {typeof activeRow.avgNormalizedScore === 'number' ? activeRow.rawScoreAvg : '—'}
+                    </span>
+                  ),
+                },
                 { label: fa ? 'تعداد داوری' : 'Reviews', value: <span className="tabular-nums">{activeRow.completedReviewsCount} / {activeRow.assignedReviewersCount}</span> },
                 { label: fa ? 'اختلاف نظر' : 'Disagreement', value: <span className="tabular-nums">{activeRow.stats?.disagreement ?? 0}</span> },
               ]}

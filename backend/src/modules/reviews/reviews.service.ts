@@ -125,6 +125,16 @@ export class ReviewsService {
       create: { articleId, roundNumber },
     });
 
+    const existingAssignment = await this.prisma.reviewAssignment.findUnique({
+      where: { roundId_reviewerId: { roundId: round.id, reviewerId: dto.reviewerId } },
+      include: { review: { select: { id: true } } },
+    });
+    if (existingAssignment?.review) {
+      throw new BadRequestException(
+        `این داور قبلاً داوری مقاله ${article.trackingCode} را در دور ${roundNumber} ثبت کرده است / Reviewer already submitted a review for ${article.trackingCode}`,
+      );
+    }
+
     const dueDate = dto.dueDate
       ? new Date(dto.dueDate)
       : new Date(Date.now() + (article.tenant.defaultReviewDays || 14) * 86400000);
@@ -135,6 +145,9 @@ export class ReviewsService {
         status: InvitationStatus.PENDING,
         dueDate,
         respondedAt: null,
+        declineNote: null,
+        isOutOfScope: false,
+        preferredChecklistDomain: null,
         assignmentRole: dto.assignmentRole || 'PRIMARY',
         canSeeAiResults: Boolean(dto.canSeeAiResults),
         canSeePriorHumanReviews: Boolean(dto.canSeePriorHumanReviews),
