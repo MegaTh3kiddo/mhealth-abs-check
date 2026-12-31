@@ -45,10 +45,20 @@ export class ReviewsService {
         !(f.name || '').toLowerCase().includes('standard scientific review form'),
     );
     const chosen = specialized.length > 0 ? specialized : forms;
-    return chosen.map((f) => ({
-      ...f,
-      questions: [...f.questions].sort((a, b) => Number(a.order) - Number(b.order)),
-    }));
+    const STUDY_ORDER: Record<string, number> = {
+      original: 1,
+      interim_report: 2,
+      meta_analysis: 3,
+      systematic_review: 4,
+      scoping_review: 5,
+      engineering_ai: 6,
+    };
+    return chosen
+      .sort((a, b) => (STUDY_ORDER[a.studyType || ''] ?? 99) - (STUDY_ORDER[b.studyType || ''] ?? 99))
+      .map((f) => ({
+        ...f,
+        questions: [...f.questions].sort((a, b) => Number(a.order) - Number(b.order)),
+      }));
   }
 
   async createForm(tenantId: string, dto: CreateReviewFormDto) {
@@ -200,6 +210,10 @@ export class ReviewsService {
 
     const status = dto.accept ? InvitationStatus.ACCEPTED : InvitationStatus.DECLINED;
     const isOutOfScope = !dto.accept && Boolean(dto.isOutOfScope);
+    const preferredDomain =
+      dto.accept && (dto.preferredChecklistDomain === 'ENGINEERING' || dto.preferredChecklistDomain === 'MEDICAL')
+        ? dto.preferredChecklistDomain
+        : null;
     const updated = await this.prisma.reviewerInvitation.update({
       where: { id: invitationId },
       data: {
@@ -207,6 +221,7 @@ export class ReviewsService {
         respondedAt: new Date(),
         declineNote: dto.accept ? null : dto.declineNote,
         isOutOfScope,
+        ...(preferredDomain ? { preferredChecklistDomain: preferredDomain } : {}),
       },
     });
 
@@ -247,6 +262,7 @@ export class ReviewsService {
           isReplaced: false,
           dueDate: invitation.dueDate,
           assignmentRole: invitation.assignmentRole,
+          preferredChecklistDomain: preferredDomain || invitation.preferredChecklistDomain || null,
           canSeeAiResults: invitation.canSeeAiResults,
           canSeePriorHumanReviews: invitation.canSeePriorHumanReviews,
           assignmentNote: invitation.assignmentNote,
@@ -256,6 +272,7 @@ export class ReviewsService {
           reviewerId,
           dueDate: invitation.dueDate,
           assignmentRole: invitation.assignmentRole,
+          preferredChecklistDomain: preferredDomain || invitation.preferredChecklistDomain || null,
           canSeeAiResults: invitation.canSeeAiResults,
           canSeePriorHumanReviews: invitation.canSeePriorHumanReviews,
           assignmentNote: invitation.assignmentNote,

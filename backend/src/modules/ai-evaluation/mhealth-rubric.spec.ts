@@ -47,5 +47,11 @@ describe('MHealth AI Prompt Builder (Keywords & Blind Author Redaction)', () => 
     expect(interim.userPrompt).toContain('سقف نمره=10');
     expect(interim.userPrompt).toContain('id="interim_progress" | بخش="پیشرفت فعلی" | معیار="پیشرفت فعلی و یافته‌های مقدماتی" | سقف نمره=20');
     expect(interim.userPrompt).toContain('id="keywords" | بخش="کلیدواژه‌ها" | معیار="کلید واژه" | سقف نمره=5');
+
+    const eng = buildMHealthPrompt({ trackingCode: 'E1', abstract: 'test' }, 'engineering_ai');
+    expect(eng.typeInfo.maxScore).toBe(100);
+    expect(eng.userPrompt).toContain('سقف نمره=100');
+    expect(eng.userPrompt).toContain('اصیل بودن مطالعه');
+    expect(eng.userPrompt).toContain('اعتبارسنجی و ارزیابی عملکرد');
   });
 });

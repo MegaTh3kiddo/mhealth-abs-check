@@ -4,6 +4,7 @@ export const MHEALTH_STUDY_TYPES: Record<string, { key: string; labelFa: string;
   meta_analysis: { key: 'meta_analysis', labelFa: 'فراتحلیل (متا آنالیز)', maxScore: 80 },
   systematic_review: { key: 'systematic_review', labelFa: 'مروری سیستماتیک (نظام‌مند)', maxScore: 75 },
   scoping_review: { key: 'scoping_review', labelFa: 'مروری حوزه‌ای (اسکوپینگ)', maxScore: 70 },
+  engineering_ai: { key: 'engineering_ai', labelFa: 'مهندسی و هوش مصنوعی', maxScore: 100 },
 };
 
 const COMMON_HEAD = [
@@ -23,6 +24,17 @@ const INTERIM_CRITERIA = [
   { id: 'interim_progress', section: 'پیشرفت فعلی', title: 'پیشرفت فعلی و یافته‌های مقدماتی', maxScore: 20 },
   { id: 'interim_impact', section: 'پیامدها و گام‌های بعدی', title: 'پیامدهای مورد انتظار، گام‌های بعدی و امکان‌سنجی', maxScore: 20 },
   { id: 'keywords', section: 'کلیدواژه‌ها', title: 'کلید واژه', maxScore: 5 },
+];
+
+const ENGINEERING_CRITERIA = [
+  { id: 'eng_originality', section: 'اصالت', title: 'اصیل بودن مطالعه', maxScore: 20 },
+  { id: 'eng_innovation', section: 'نوآوری', title: 'نوآوری و خلاقیت علمی و فناورانه', maxScore: 20 },
+  { id: 'eng_methodology', section: 'روش‌شناسی فنی', title: 'روش‌شناسی و طراحی فنی', maxScore: 20 },
+  { id: 'eng_validation', section: 'اعتبارسنجی', title: 'اعتبارسنجی و ارزیابی عملکرد', maxScore: 20 },
+  { id: 'eng_results', section: 'نتایج', title: 'کیفیت نتایج و تحلیل داده‌ها', maxScore: 5 },
+  { id: 'eng_applicability', section: 'کاربردپذیری', title: 'قابلیت کاربرد، توسعه‌پذیری و پیاده‌سازی', maxScore: 5 },
+  { id: 'eng_writing', section: 'نگارش', title: 'کیفیت نگارش و ساختار چکیده', maxScore: 5 },
+  { id: 'keywords', section: 'کلیدواژه‌ها', title: 'کلیدواژه‌ها', maxScore: 5 },
 ];
 
 const COMMON_TAIL = [
@@ -114,12 +126,14 @@ export function buildMHealthPrompt(article: any, studyTypeKey: string, customSys
   const criteria =
     typeInfo.key === 'interim_report'
       ? INTERIM_CRITERIA
-      : [
-          ...(typeInfo.key === 'scoping_review' ? SCOPING_HEAD : COMMON_HEAD),
-          ...(typeInfo.key === 'original' ? ORIGINAL_METHODS : REVIEW_METHODS),
-          ...RESULTS_BY_TYPE[typeInfo.key],
-          ...COMMON_TAIL,
-        ];
+      : typeInfo.key === 'engineering_ai'
+        ? ENGINEERING_CRITERIA
+        : [
+            ...(typeInfo.key === 'scoping_review' ? SCOPING_HEAD : COMMON_HEAD),
+            ...(typeInfo.key === 'original' ? ORIGINAL_METHODS : REVIEW_METHODS),
+            ...RESULTS_BY_TYPE[typeInfo.key],
+            ...COMMON_TAIL,
+          ];
 
   const criteriaSpec = criteria
     .map((c, i) => `${i + 1}. id="${c.id}" | بخش="${c.section}" | معیار="${c.title}" | سقف نمره=${c.maxScore}`)

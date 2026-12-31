@@ -105,6 +105,24 @@ export const MHEALTH_FORMS = [
       { order: 6, label: 'Keywords (Max 5)', labelFa: 'کلید واژه (۵)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 5 },
     ],
   },
+  {
+    name: 'MHealth Engineering & AI Checklist (Max 100)',
+    nameFa: 'چک‌لیست داوری مقالات حوزه مهندسی و هوش مصنوعی (سقف ۱۰۰)',
+    studyType: 'engineering_ai',
+    maxScore: 100,
+    scaleMax: 100,
+    isDefault: false,
+    questions: [
+      { order: 1, label: 'Originality of the study (Max 20)', labelFa: 'اصیل بودن مطالعه (۲۰)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 20 },
+      { order: 2, label: 'Scientific & technological innovation and creativity (Max 20)', labelFa: 'نوآوری و خلاقیت علمی و فناورانه (۲۰)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 20 },
+      { order: 3, label: 'Methodology & technical design (Max 20)', labelFa: 'روش‌شناسی و طراحی فنی (۲۰)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 20 },
+      { order: 4, label: 'Validation & performance evaluation (Max 20)', labelFa: 'اعتبارسنجی و ارزیابی عملکرد (۲۰)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 20 },
+      { order: 5, label: 'Quality of results & data analysis (Max 5)', labelFa: 'کیفیت نتایج و تحلیل داده‌ها (۵)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 5 },
+      { order: 6, label: 'Applicability, scalability & implementation (Max 5)', labelFa: 'قابلیت کاربرد، توسعه‌پذیری و پیاده‌سازی (۵)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 5 },
+      { order: 7, label: 'Writing quality & abstract structure (Max 5)', labelFa: 'کیفیت نگارش و ساختار چکیده (۵)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 5 },
+      { order: 8, label: 'Keywords (Max 5)', labelFa: 'کلیدواژه‌ها (۵)', type: QuestionType.NUMERIC_SCORE, weight: 1, maxScore: 5 },
+    ],
+  },
 ];
 
 @Injectable()

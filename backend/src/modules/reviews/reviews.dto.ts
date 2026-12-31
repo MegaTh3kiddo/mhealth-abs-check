@@ -5,6 +5,7 @@ import {
   IsBoolean,
   IsDateString,
   IsEnum,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -48,6 +49,7 @@ export class RespondInvitationDto {
   @ApiProperty() @IsBoolean() accept: boolean;
   @ApiPropertyOptional() @IsOptional() @IsString() declineNote?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isOutOfScope?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsIn(['MEDICAL', 'ENGINEERING']) preferredChecklistDomain?: 'MEDICAL' | 'ENGINEERING';
 }
 
 export class DeclareCoiDto {

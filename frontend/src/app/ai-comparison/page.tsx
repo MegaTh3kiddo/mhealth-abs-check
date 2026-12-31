@@ -60,6 +60,7 @@ const STUDY_TYPE_LABELS: Record<string, string> = {
   meta_analysis: 'فراتحلیل (۸۰)',
   systematic_review: 'مرور نظام‌مند (۷۵)',
   scoping_review: 'مرور حوزه‌ای (۷۰)',
+  engineering_ai: 'مهندسی و هوش مصنوعی (۱۰۰)',
   unspecified: 'نامشخص',
 };
 

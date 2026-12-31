@@ -570,6 +570,7 @@ model ReviewerInvitation {
   respondedAt             DateTime?
   declineNote             String?
   isOutOfScope            Boolean          @default(false)
+  preferredChecklistDomain String?
   assignmentRole          String           @default("PRIMARY")
   canSeeAiResults         Boolean          @default(false)
   canSeePriorHumanReviews Boolean          @default(false)
@@ -591,6 +592,7 @@ model ReviewAssignment {
   remindedAt              DateTime?
   completedAt             DateTime?
   isReplaced              Boolean   @default(false)
+  preferredChecklistDomain String?
   assignmentRole          String    @default("PRIMARY")
   canSeeAiResults         Boolean   @default(false)
   canSeePriorHumanReviews Boolean   @default(false)

@@ -319,8 +319,8 @@ export default function DecisionCenterPage() {
 
       <Alert tone="info">
         {fa
-          ? 'تمایز شاخص‌ها: «میانگین خام» بر اساس سقف هر نوع مطالعه (۱۰۰/۸۵/۸۰/۷۵/۷۰) است و «نمره نرمال» برای مقایسه هم‌تراز در مقیاس ۱۰۰ محاسبه می‌شود.'
-          : 'Raw averages reflect each study checklist ceiling (100/85/80/75/70); normalized scores align comparisons to 100.'}
+          ? 'تمایز شاخص‌ها: «میانگین خام» بر اساس سقف هر چک‌لیست (پزشکی: ۱۰۰/۸۵/۸۰/۷۵/۷۰ • مهندسی و هوش مصنوعی: ۱۰۰) است و «نمره نرمال» برای مقایسه هم‌تراز در مقیاس ۱۰۰ محاسبه می‌شود.'
+          : 'Raw averages reflect each checklist ceiling (Medical: 100/85/80/75/70; Engineering & AI: 100); normalized scores align comparisons to 100.'}
       </Alert>
 
       {filtered.length > 0 && (

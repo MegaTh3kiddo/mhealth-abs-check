@@ -69,19 +69,68 @@ export default function ReviewerWorkspacePage() {
   const [commentsForAuthor, setCommentsForAuthor] = useState('');
   const [confidentialComments, setConfidentialComments] = useState('');
   const [scores, setScores] = useState<Record<string, number>>({});
+  const [scoreInputs, setScoreInputs] = useState<Record<string, string>>({});
   const [naMap, setNaMap] = useState<Record<string, boolean>>({});
   const [declineTarget, setDeclineTarget] = useState<any>(null);
   const [declineReason, setDeclineReason] = useState('خارج از حوزه تخصصی من');
   const [declineNote, setDeclineNote] = useState('');
+  const [acceptTarget, setAcceptTarget] = useState<any>(null);
+  const [acceptDomain, setAcceptDomain] = useState<'MEDICAL' | 'ENGINEERING'>('MEDICAL');
+  const [accepting, setAccepting] = useState(false);
+  const [assignmentTab, setAssignmentTab] = useState<'active' | 'completed'>('active');
 
-  const matchFormForArticleType = (articleType?: string | null, formList: any[] = forms) => {
+  const normalizeNumericText = (raw: string): string => {
+    const map: Record<string, string> = {
+      '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4',
+      '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9',
+      '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4',
+      '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
+      '٫': '.', '،': '.', ',': '.', '/': '.',
+    };
+    const converted = raw.replace(/[۰-۹٠-٩٫،,/]/g, (ch) => map[ch] ?? ch);
+    const stripped = converted.replace(/[^0-9.]/g, '');
+    const firstDot = stripped.indexOf('.');
+    if (firstDot === -1) return stripped;
+    return stripped.slice(0, firstDot + 1) + stripped.slice(firstDot + 1).replace(/\./g, '');
+  };
+
+  const MEDICAL_ORDER: Record<string, number> = {
+    original: 1,
+    interim_report: 2,
+    meta_analysis: 3,
+    systematic_review: 4,
+    scoping_review: 5,
+  };
+
+  const orderedMedicalForms = useMemo(
+    () =>
+      forms
+        .filter((f) => f.studyType !== 'engineering_ai')
+        .sort((a, b) => (MEDICAL_ORDER[a.studyType || ''] ?? 99) - (MEDICAL_ORDER[b.studyType || ''] ?? 99)),
+    [forms],
+  );
+
+  const engineeringForms = useMemo(
+    () => forms.filter((f) => f.studyType === 'engineering_ai'),
+    [forms],
+  );
+
+  const matchFormForArticleType = (
+    articleType?: string | null,
+    formList: any[] = forms,
+    preferredDomain?: string | null,
+  ) => {
     if (!formList.length) return undefined;
-    const t = (articleType || '').toLowerCase();
     const find = (terms: string[]) =>
       formList.find((f) => {
         const hay = `${f.name || ''} ${f.nameFa || ''} ${f.studyType || ''}`.toLowerCase();
         return terms.some((term) => hay.includes(term));
       });
+    if (preferredDomain === 'ENGINEERING') {
+      const eng = find(['engineering_ai', 'engineering', 'مهندسی']);
+      if (eng) return eng;
+    }
+    const t = (articleType || '').toLowerCase();
     if (t.includes('فراتحلیل') || t.includes('متاآنالیز') || t.includes('meta-analysis') || t.includes('meta analysis')) {
       return find(['meta', 'فراتحلیل', 'متاآنالیز']);
     }
@@ -145,7 +194,11 @@ export default function ReviewerWorkspacePage() {
         : apiFetch<any>(`/reviews/assignments/${assignment.id}/draft`, { tenantId: activeTenantId }).catch(() => null),
     ]);
     setArticleDetail(detail);
-    const matched = matchFormForArticleType(detail?.articleType || assignment.round.article.articleType, forms);
+    const matched = matchFormForArticleType(
+      detail?.articleType || assignment.round.article.articleType,
+      forms,
+      assignment.preferredChecklistDomain,
+    );
     if (matched) setSelectedFormId(matched.id);
     const source = assignment.review || draft;
     if (source) {
@@ -158,12 +211,17 @@ export default function ReviewerWorkspacePage() {
       const ans = source.answers || source.answersJson;
       if (Array.isArray(ans)) {
         const recovered: Record<string, number> = {};
+        const recoveredInputs: Record<string, string> = {};
         const recoveredNa: Record<string, boolean> = {};
         for (const a of ans) {
           if (a.isNotApplicable || a.isNa) recoveredNa[a.questionId] = true;
-          else if (typeof a.numericValue === 'number') recovered[a.questionId] = a.numericValue;
+          else if (typeof a.numericValue === 'number' && Number.isFinite(a.numericValue)) {
+            recovered[a.questionId] = a.numericValue;
+            recoveredInputs[a.questionId] = String(a.numericValue);
+          }
         }
         setScores(recovered);
+        setScoreInputs(recoveredInputs);
         setNaMap(recoveredNa);
       }
       if (!assignment.review && draft) {
@@ -176,6 +234,7 @@ export default function ReviewerWorkspacePage() {
       setCommentsForAuthor('');
       setConfidentialComments('');
       setScores({});
+      setScoreInputs({});
     }
   };
 
@@ -222,7 +281,7 @@ export default function ReviewerWorkspacePage() {
   const buildAnswersPayload = () =>
     (activeForm?.questions || []).map((q: any) => ({
       questionId: q.id,
-      numericValue: naMap[q.id] ? undefined : (scores[q.id] ?? (q.maxScore ?? activeForm.scaleMax)),
+      numericValue: naMap[q.id] ? undefined : scores[q.id],
       isNotApplicable: Boolean(naMap[q.id]),
     }));
 
@@ -532,10 +591,21 @@ export default function ReviewerWorkspacePage() {
       <CardHeader className="shrink-0">
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <Select className="sm:w-72" value={selectedFormId} onChange={(e) => setSelectedFormId(e.target.value)}>
-              {forms.map((f) => (
-                <option key={f.id} value={f.id}>{fa ? f.nameFa || f.name : f.name}</option>
-              ))}
+            <Select className="sm:w-80" value={selectedFormId} onChange={(e) => setSelectedFormId(e.target.value)}>
+              {orderedMedicalForms.length > 0 && (
+                <optgroup label={fa ? 'چک‌لیست‌های حوزه پزشکی' : 'Medical Domain Checklists'}>
+                  {orderedMedicalForms.map((f) => (
+                    <option key={f.id} value={f.id}>{fa ? f.nameFa || f.name : f.name}</option>
+                  ))}
+                </optgroup>
+              )}
+              {engineeringForms.length > 0 && (
+                <optgroup label={fa ? 'چک‌لیست حوزه مهندسی و هوش مصنوعی' : 'Engineering & AI Checklists'}>
+                  {engineeringForms.map((f) => (
+                    <option key={f.id} value={f.id}>{fa ? f.nameFa || f.name : f.name}</option>
+                  ))}
+                </optgroup>
+              )}
             </Select>
             <Select
               aria-label={fa ? 'مرتب‌سازی معیارها' : 'Sort criteria'}
@@ -672,36 +742,76 @@ export default function ReviewerWorkspacePage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <Input
-                      type="number"
-                      step="0.5"
-                      min={0}
-                      max={qMax}
-                      disabled={isNa}
-                      className="w-20 text-center tabular-nums"
-                      value={isNa ? '' : (scores[q.id] ?? '')}
-                      placeholder={String(qMax)}
-                      onChange={(e) => {
-                        const rawVal = e.target.value;
-                        if (rawVal === '') {
-                          const copy = { ...scores };
-                          delete copy[q.id];
-                          setScores(copy);
-                        } else {
-                          const clamped = Math.min(qMax, Math.max(0, Number(rawVal)));
-                          setScores({ ...scores, [q.id]: clamped });
-                        }
-                      }}
-                    />
-                    {!isRequired && (
-                      <Button
-                        size="xs"
-                        variant={isNa ? 'primary' : 'outline'}
-                        onClick={() => setNaMap((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
-                      >
-                        N/A
-                      </Button>
+                  <div className="flex flex-col items-end gap-1">
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="text"
+                        inputMode="decimal"
+                        dir="ltr"
+                        disabled={isNa || Boolean(activeAssignment.review)}
+                        className="w-24 text-center tabular-nums"
+                        value={isNa ? '' : (scoreInputs[q.id] ?? (typeof scores[q.id] === 'number' ? String(scores[q.id]) : ''))}
+                        placeholder={`0–${qMax}`}
+                        onChange={(e) => {
+                          const normalized = normalizeNumericText(e.target.value);
+                          setScoreInputs((prev) => ({ ...prev, [q.id]: normalized }));
+                          if (normalized === '' || normalized === '.') {
+                            setScores((prev) => {
+                              const copy = { ...prev };
+                              delete copy[q.id];
+                              return copy;
+                            });
+                            return;
+                          }
+                          const parsed = Number.parseFloat(normalized);
+                          if (Number.isFinite(parsed)) {
+                            const clamped = Math.min(qMax, Math.max(0, parsed));
+                            setScores((prev) => ({ ...prev, [q.id]: clamped }));
+                          }
+                        }}
+                        onBlur={() => {
+                          const raw = scoreInputs[q.id];
+                          if (!raw || raw === '.') {
+                            setScoreInputs((prev) => {
+                              const copy = { ...prev };
+                              delete copy[q.id];
+                              return copy;
+                            });
+                            return;
+                          }
+                          const parsed = Number.parseFloat(raw);
+                          if (!Number.isFinite(parsed)) {
+                            setScoreInputs((prev) => {
+                              const copy = { ...prev };
+                              delete copy[q.id];
+                              return copy;
+                            });
+                            setScores((prev) => {
+                              const copy = { ...prev };
+                              delete copy[q.id];
+                              return copy;
+                            });
+                            return;
+                          }
+                          const clamped = Math.min(qMax, Math.max(0, parsed));
+                          setScores((prev) => ({ ...prev, [q.id]: clamped }));
+                          setScoreInputs((prev) => ({ ...prev, [q.id]: String(clamped) }));
+                        }}
+                      />
+                      {!isRequired && (
+                        <Button
+                          size="xs"
+                          variant={isNa ? 'primary' : 'outline'}
+                          onClick={() => setNaMap((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
+                        >
+                          N/A
+                        </Button>
+                      )}
+                    </div>
+                    {!isNa && scoreInputs[q.id] && Number.parseFloat(scoreInputs[q.id]) > qMax && (
+                      <span className="text-[10px] font-medium text-rose-600">
+                        {fa ? `سقف مجاز ${qMax} است (اصلاح خودکار)` : `Max is ${qMax}`}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -804,13 +914,17 @@ export default function ReviewerWorkspacePage() {
           </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {(() => {
+            const visibleInvitations = ws.invitations.filter((inv) => inv.status !== 'ACCEPTED');
+            const acceptedInvitations = ws.invitations.filter((inv) => inv.status === 'ACCEPTED');
+            return (
           <Card>
             <CardHeader>
               <CardTitle>{fa ? 'دعوت‌نامه‌های داوری' : 'Review Invitations'}</CardTitle>
-              <Badge tone="info" className="tabular-nums">{ws.invitations.length}</Badge>
+              <Badge tone="info" className="tabular-nums">{visibleInvitations.length}</Badge>
             </CardHeader>
             <CardContent className="divide-y divide-border/70 p-0">
-              {ws.invitations.map((inv) => {
+              {visibleInvitations.map((inv) => {
                 const invKws = (inv.round.article.keywords || [])
                   .map((k: any) => k?.keyword?.term || k?.term || k)
                   .filter(Boolean);
@@ -886,13 +1000,9 @@ export default function ReviewerWorkspacePage() {
                       <div className="flex flex-wrap items-center gap-2 pt-0.5">
                         <Button
                           size="sm"
-                          onClick={async () => {
-                            await apiFetch(`/reviews/invitations/${inv.id}/respond`, {
-                              method: 'POST',
-                              body: JSON.stringify({ accept: true }),
-                            });
-                            toast({ tone: 'success', title: fa ? 'دعوت‌نامه پذیرفته شد و به فهرست مقالات پذیرش‌شده اضافه شد' : 'Invitation accepted' });
-                            await load();
+                          onClick={() => {
+                            setAcceptTarget(inv);
+                            setAcceptDomain('MEDICAL');
                           }}
                         >
                           {fa ? 'قبول داوری' : 'Accept Review'}
@@ -913,27 +1023,72 @@ export default function ReviewerWorkspacePage() {
                   </div>
                 );
               })}
-              {!ws.invitations.length && (
+              {!visibleInvitations.length && (
                 <div className="p-6">
-                  <EmptyState title={fa ? 'دعوت‌نامه‌ای وجود ندارد' : 'No pending invitations'} />
+                  <EmptyState title={fa ? 'دعوت‌نامه‌ای در انتظار پاسخ وجود ندارد' : 'No pending invitations'} />
+                </div>
+              )}
+              {acceptedInvitations.length > 0 && (
+                <div className="px-5 py-3 text-[11px] text-muted-foreground">
+                  {fa
+                    ? `${acceptedInvitations.length} دعوت‌نامه پذیرفته‌شده به فهرست مقالات پذیرش‌شده منتقل شده است.`
+                    : `${acceptedInvitations.length} accepted invitation(s) moved to Accepted Articles.`}
                 </div>
               )}
             </CardContent>
           </Card>
+            );
+          })()}
 
+          {(() => {
+            const activeAssigns = ws.assignments.filter((a) => !a.review);
+            const completedAssigns = ws.assignments.filter((a) => Boolean(a.review));
+            const shownAssigns = assignmentTab === 'active' ? activeAssigns : completedAssigns;
+            return (
           <Card>
-            <CardHeader>
-              <CardTitle>{fa ? 'مقالات پذیرش‌شده برای داوری' : 'Accepted Articles for Review'}</CardTitle>
-              <Badge tone="primary" className="tabular-nums">{ws.assignments.length}</Badge>
+            <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2">
+                <CardTitle>{fa ? 'مقالات پذیرش‌شده برای داوری' : 'Accepted Articles for Review'}</CardTitle>
+                <Badge tone="primary" className="tabular-nums">{activeAssigns.length}</Badge>
+              </div>
+              <div className="inline-flex rounded-md border border-border bg-surface-muted/40 p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setAssignmentTab('active')}
+                  className={`rounded px-2.5 py-1 font-medium transition-colors ${
+                    assignmentTab === 'active' ? 'bg-surface text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {fa ? `در انتظار داوری (${activeAssigns.length})` : `Pending (${activeAssigns.length})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAssignmentTab('completed')}
+                  className={`rounded px-2.5 py-1 font-medium transition-colors ${
+                    assignmentTab === 'completed' ? 'bg-surface text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {fa ? `تکمیل‌شده (${completedAssigns.length})` : `Completed (${completedAssigns.length})`}
+                </button>
+              </div>
             </CardHeader>
             <CardContent className="divide-y divide-border/70 p-0">
-              {ws.assignments.map((a) => (
+              {shownAssigns.map((a) => (
                 <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs">
-                  <div className="min-w-0">
-                    <div dir="auto" className="truncate text-sm font-medium text-foreground">
+                  <div className="min-w-0 flex-1">
+                    <div dir="auto" className="line-clamp-2 break-words text-sm font-medium text-foreground">
                       {fa ? a.round.article.titleFa || a.round.article.title : a.round.article.title}
                     </div>
-                    <div className="mt-0.5 ds-code text-muted-foreground">{a.round.article.trackingCode}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-muted-foreground">
+                      <span className="ds-code">{a.round.article.trackingCode}</span>
+                      {a.preferredChecklistDomain && (
+                        <Badge tone="neutral">
+                          {a.preferredChecklistDomain === 'ENGINEERING'
+                            ? (fa ? 'چک‌لیست مهندسی و AI' : 'Engineering & AI')
+                            : (fa ? 'چک‌لیست پزشکی' : 'Medical')}
+                        </Badge>
+                      )}
+                    </div>
                   </div>
                   {a.review ? (
                     <div className="flex items-center gap-2">
@@ -961,13 +1116,21 @@ export default function ReviewerWorkspacePage() {
                   )}
                 </div>
               ))}
-              {!ws.assignments.length && (
+              {!shownAssigns.length && (
                 <div className="p-6">
-                  <EmptyState title={fa ? 'مقاله‌ای پذیرش نشده است' : 'No accepted manuscripts yet'} />
+                  <EmptyState
+                    title={
+                      assignmentTab === 'active'
+                        ? (fa ? 'مقاله‌ای در انتظار تکمیل داوری نیست' : 'No pending accepted reviews')
+                        : (fa ? 'هنوز داوری تکمیل‌شده‌ای ثبت نشده است' : 'No completed reviews yet')
+                    }
+                  />
                 </div>
               )}
             </CardContent>
           </Card>
+            );
+          })()}
           </div>
         </div>
       )}
@@ -1100,6 +1263,92 @@ export default function ReviewerWorkspacePage() {
         confirmLabel={isInScope ? (fa ? 'ثبت نهایی داوری' : 'Submit Review') : (fa ? 'تایید و ثبت رد' : 'Confirm Rejection')}
         cancelLabel={fa ? 'بازگشت' : 'Cancel'}
       />
+
+      <Modal
+        open={Boolean(acceptTarget)}
+        onClose={() => setAcceptTarget(null)}
+        title={fa ? 'پذیرش دعوت به داوری و انتخاب حوزه چک‌لیست' : 'Accept Review & Select Checklist Domain'}
+      >
+        <div className="space-y-4 text-xs">
+          <div className="rounded-md border border-primary/25 bg-primary/5 p-3 leading-relaxed text-foreground">
+            {fa
+              ? 'اگر مطالعه به شیوه مهندسی یا هوش مصنوعی انجام شده است، چک‌لیست «حوزه مهندسی و هوش مصنوعی» را انتخاب کنید؛ در غیر این صورت «حوزه پزشکی» را انتخاب نمایید.'
+              : 'If the study follows an engineering / AI methodology, choose Engineering & AI; otherwise choose Medical.'}
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setAcceptDomain('MEDICAL')}
+              className={`rounded-lg border p-3.5 text-start transition-colors space-y-1 ${
+                acceptDomain === 'MEDICAL'
+                  ? 'border-primary bg-primary/10 ring-1 ring-primary/40'
+                  : 'border-border bg-surface hover:bg-surface-muted/50'
+              }`}
+            >
+              <div className="text-sm font-bold text-foreground">
+                {fa ? 'حوزه پزشکی' : 'Medical Domain'}
+              </div>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                {fa
+                  ? 'اصیل (۱۰۰) • گزارش پیشرفت (۸۵) • فراتحلیل (۸۰) • مرور نظام‌مند (۷۵) • مرور حوزه‌ای (۷۰)'
+                  : 'Original (100), Interim (85), Meta (80), Systematic (75), Scoping (70)'}
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAcceptDomain('ENGINEERING')}
+              className={`rounded-lg border p-3.5 text-start transition-colors space-y-1 ${
+                acceptDomain === 'ENGINEERING'
+                  ? 'border-primary bg-primary/10 ring-1 ring-primary/40'
+                  : 'border-border bg-surface hover:bg-surface-muted/50'
+              }`}
+            >
+              <div className="text-sm font-bold text-foreground">
+                {fa ? 'حوزه مهندسی و هوش مصنوعی' : 'Engineering & AI'}
+              </div>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                {fa
+                  ? 'ارزیابی فنی و مهندسی (اصالت ۲۰، نوآوری ۲۰، روش فنی ۲۰، اعتبارسنجی ۲۰، نتایج ۵، کاربردپذیری ۵، نگارش ۵، کلیدواژه ۵ — جمع ۱۰۰)'
+                  : 'Engineering & AI checklist (Total 100)'}
+              </p>
+            </button>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="outline" onClick={() => setAcceptTarget(null)}>
+              {fa ? 'انصراف' : 'Cancel'}
+            </Button>
+            <Button
+              size="sm"
+              loading={accepting}
+              onClick={async () => {
+                if (!acceptTarget) return;
+                setAccepting(true);
+                try {
+                  await apiFetch(`/reviews/invitations/${acceptTarget.id}/respond`, {
+                    method: 'POST',
+                    body: JSON.stringify({ accept: true, preferredChecklistDomain: acceptDomain }),
+                  });
+                  setAcceptTarget(null);
+                  setAssignmentTab('active');
+                  toast({
+                    tone: 'success',
+                    title: fa
+                      ? `دعوت‌نامه پذیرفته شد (${acceptDomain === 'ENGINEERING' ? 'چک‌لیست مهندسی و هوش مصنوعی' : 'چک‌لیست پزشکی'})`
+                      : 'Invitation accepted',
+                  });
+                  await load();
+                } catch (e: any) {
+                  toast({ tone: 'error', title: e.message || (fa ? 'خطا در پذیرش دعوت' : 'Accept failed') });
+                } finally {
+                  setAccepting(false);
+                }
+              }}
+            >
+              {fa ? 'تایید و پذیرش داوری' : 'Confirm & Accept'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         open={Boolean(declineTarget)}

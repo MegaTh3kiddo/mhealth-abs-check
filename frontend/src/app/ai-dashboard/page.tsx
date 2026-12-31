@@ -567,6 +567,7 @@ export default function AiDashboardPage() {
                   <option value="meta_analysis">{fa ? 'فراتحلیل (سقف ۸۰)' : 'Meta-Analysis (Max 80)'}</option>
                   <option value="systematic_review">{fa ? 'مروری سیستماتیک (سقف ۷۵)' : 'Systematic Review (Max 75)'}</option>
                   <option value="scoping_review">{fa ? 'مروری حوزه‌ای (سقف ۷۰)' : 'Scoping Review (Max 70)'}</option>
+                  <option value="engineering_ai">{fa ? 'مهندسی و هوش مصنوعی (سقف ۱۰۰)' : 'Engineering & AI (Max 100)'}</option>
                 </Select>
                 <Button size="sm" disabled={!selectedId || busy} loading={busy} onClick={() => void runStreamingEvaluation()}>
                   <Sparkles className="h-3.5 w-3.5" />
