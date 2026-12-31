@@ -2214,63 +2214,65 @@ export class ReviewsService {
     const now = new Date();
     const staleThreshold = new Date(Date.now() - 3 * 86400000);
 
-    const [reviewers, drafts] = await Promise.all([
-      this.prisma.user.findMany({
-        where: {
-          isActive: true,
-          userRoles: { some: { role: { code: 'REVIEWER' }, OR: [{ tenantId }, { tenantId: null }] } },
+    const reviewers = await this.prisma.user.findMany({
+      where: {
+        isActive: true,
+        userRoles: { some: { role: { code: 'REVIEWER' }, OR: [{ tenantId }, { tenantId: null }] } },
+      },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        firstNameFa: true,
+        lastNameFa: true,
+        discipline: true,
+        university: true,
+        reviewerProfile: { select: { maxConcurrent: true, expertiseKeywords: true } },
+        loginHistories: {
+          where: { success: true },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true },
         },
-        select: {
-          id: true,
-          email: true,
-          firstName: true,
-          lastName: true,
-          firstNameFa: true,
-          lastNameFa: true,
-          discipline: true,
-          university: true,
-          reviewerProfile: { select: { maxConcurrent: true, expertiseKeywords: true } },
-          loginHistories: {
-            where: { success: true },
-            orderBy: { createdAt: 'desc' },
-            take: 1,
-            select: { createdAt: true },
-          },
-          reviewAssignments: {
-            where: { isReplaced: false, round: { article: { tenantId } } },
-            include: {
-              review: {
-                include: { form: { select: { id: true, name: true, nameFa: true, studyType: true, maxScore: true } } },
-              },
-              round: {
-                select: {
-                  roundNumber: true,
-                  article: {
-                    select: { id: true, trackingCode: true, title: true, titleFa: true, articleType: true, status: true, isOutOfScope: true },
-                  },
+        reviewAssignments: {
+          where: { isReplaced: false, round: { article: { tenantId } } },
+          include: {
+            review: {
+              include: { form: { select: { id: true, name: true, nameFa: true, studyType: true, maxScore: true } } },
+            },
+            round: {
+              select: {
+                roundNumber: true,
+                article: {
+                  select: { id: true, trackingCode: true, title: true, titleFa: true, articleType: true, status: true, isOutOfScope: true },
                 },
               },
             },
-            orderBy: { dueDate: 'asc' },
           },
-          reviewerInvitations: {
-            where: { status: { in: [InvitationStatus.PENDING, InvitationStatus.DECLINED] }, round: { article: { tenantId } } },
-            include: {
-              round: {
-                select: {
-                  article: { select: { id: true, trackingCode: true, title: true, titleFa: true, articleType: true, status: true } },
-                },
+          orderBy: { dueDate: 'asc' },
+        },
+        reviewerInvitations: {
+          where: { status: { in: [InvitationStatus.PENDING, InvitationStatus.DECLINED] }, round: { article: { tenantId } } },
+          include: {
+            round: {
+              select: {
+                article: { select: { id: true, trackingCode: true, title: true, titleFa: true, articleType: true, status: true } },
               },
             },
-            orderBy: { dueDate: 'asc' },
           },
+          orderBy: { dueDate: 'asc' },
         },
-      }),
-      this.prisma.reviewDraft.findMany({
-        where: { assignment: { round: { article: { tenantId } } } },
-        select: { assignmentId: true, reviewerId: true, updatedAt: true },
-      }),
-    ]);
+      },
+    });
+
+    const assignmentIds = reviewers.flatMap((r) => r.reviewAssignments.map((a) => a.id));
+    const drafts = assignmentIds.length
+      ? await this.prisma.reviewDraft.findMany({
+          where: { assignmentId: { in: assignmentIds } },
+          select: { assignmentId: true, reviewerId: true, updatedAt: true },
+        })
+      : [];
 
     const draftByAssignment = new Map(drafts.map((d) => [d.assignmentId, d]));
 
