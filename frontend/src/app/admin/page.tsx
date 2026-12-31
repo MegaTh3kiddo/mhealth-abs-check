@@ -220,9 +220,11 @@ function AdminPageContent() {
     URL.revokeObjectURL(url);
   };
 
+  const canViewOversight = hasPermission('article:view_all') && hasPermission('review:invite');
+
   const tabs: Array<{ key: TabKey; label: string }> = [
     { key: 'users', label: lang === 'fa' ? 'کاربران و نقش‌ها' : 'Users & Roles' },
-    { key: 'oversight', label: lang === 'fa' ? 'گزارش داوران و نمرات' : 'Reviewer & Score Oversight' },
+    ...(canViewOversight ? [{ key: 'oversight' as TabKey, label: lang === 'fa' ? 'گزارش داوران و نمرات' : 'Reviewer & Score Oversight' }] : []),
     { key: 'rbac', label: lang === 'fa' ? 'سطوح دسترسی (RBAC)' : 'RBAC & Permissions' },
     { key: 'tenants', label: lang === 'fa' ? 'دوره‌ها و محورها' : 'Conferences & Categories' },
     { key: 'forms', label: lang === 'fa' ? 'فرم‌های داوری و ورود اکسل' : 'Review Forms & MHealth Import' },
@@ -765,7 +767,7 @@ function AdminPageContent() {
         </div>
       )}
 
-      {tab === 'oversight' && activeTenantId && (
+      {tab === 'oversight' && activeTenantId && canViewOversight && (
         <AdminOversightPanel
           tenantId={activeTenantId}
           lang={lang}

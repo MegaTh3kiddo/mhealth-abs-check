@@ -60,7 +60,7 @@ export function calculateReviewScores(
 
     if (isNumeric && typeof ans?.numericValue === 'number') {
       const criterionMax = q.maxScore ?? scaleMax;
-      if (ans.numericValue < 0 || ans.numericValue > criterionMax) {
+      if (!Number.isFinite(ans.numericValue) || ans.numericValue < 0 || ans.numericValue > criterionMax) {
         throw new BadRequestException(
           `Score ${ans.numericValue} for "${q.label}" must be between 0 and ${criterionMax}`,
         );

@@ -10,6 +10,8 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -76,13 +78,13 @@ export class SaveReviewDraftDto {
 }
 
 export class BulkInviteReviewersDto {
-  @ApiProperty() @IsArray() articleIds: string[];
-  @ApiProperty() @IsArray() reviewerIds: string[];
+  @ApiProperty() @IsArray() @IsString({ each: true }) articleIds: string[];
+  @ApiProperty() @IsArray() @IsString({ each: true }) reviewerIds: string[];
   @ApiPropertyOptional() @IsOptional() @IsDateString() dueDate?: string;
 }
 
 export class BulkDecisionDto {
-  @ApiProperty() @IsArray() articleIds: string[];
+  @ApiProperty() @IsArray() @IsString({ each: true }) articleIds: string[];
   @ApiProperty({ enum: DecisionType }) @IsEnum(DecisionType) decision: DecisionType;
   @ApiProperty() @IsString() rationale: string;
 }
@@ -108,25 +110,25 @@ export class EditorialDecisionDto {
 }
 
 export class AutoAssignRandomDto {
-  @ApiPropertyOptional() @IsOptional() @IsArray() articleIds?: string[];
-  @ApiProperty() @IsArray() reviewerIds: string[];
-  @ApiPropertyOptional({ default: 1 }) @IsOptional() @IsNumber() reviewersPerArticle?: number;
+  @ApiPropertyOptional() @IsOptional() @IsArray() @IsString({ each: true }) articleIds?: string[];
+  @ApiProperty() @IsArray() @IsString({ each: true }) reviewerIds: string[];
+  @ApiPropertyOptional({ default: 1 }) @IsOptional() @IsInt() @Min(1) @Max(5) reviewersPerArticle?: number;
   @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() onlyUnassigned?: boolean;
   @ApiPropertyOptional({ default: false }) @IsOptional() @IsBoolean() matchDomain?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsDateString() dueDate?: string;
 }
 
 export class PairSecondReviewerDto {
-  @ApiPropertyOptional() @IsOptional() @IsArray() articleIds?: string[];
-  @ApiProperty() @IsArray() reviewerIds: string[];
+  @ApiPropertyOptional() @IsOptional() @IsArray() @IsString({ each: true }) articleIds?: string[];
+  @ApiProperty() @IsArray() @IsString({ each: true }) reviewerIds: string[];
   @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() onlyCompletedOne?: boolean;
   @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() matchDomain?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsDateString() dueDate?: string;
 }
 
 export class SendTieBreakerDto {
-  @ApiProperty() @IsArray() articleIds: string[];
-  @ApiProperty() @IsArray() reviewerIds: string[];
+  @ApiProperty() @IsArray() @IsString({ each: true }) articleIds: string[];
+  @ApiProperty() @IsArray() @IsString({ each: true }) reviewerIds: string[];
   @ApiPropertyOptional({ default: false }) @IsOptional() @IsBoolean() randomFromPool?: boolean;
   @ApiPropertyOptional({ default: 'THIRD_REVIEWER' }) @IsOptional() @IsString() assignmentRole?: string;
   @ApiPropertyOptional({ default: false }) @IsOptional() @IsBoolean() canSeeAiResults?: boolean;

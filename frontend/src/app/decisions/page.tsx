@@ -582,7 +582,6 @@ export default function DecisionCenterPage() {
                   {(activeRow.reviews || []).map((rev: any, idx: number) => {
                     const revName =
                       rev.reviewerName ||
-                      activeRow.assignedReviewers?.[idx] ||
                       (fa ? `داور ${idx + 1}` : `Reviewer ${idx + 1}`);
                     return (
                       <div key={rev.id || idx} className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">

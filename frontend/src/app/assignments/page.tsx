@@ -519,16 +519,14 @@ export default function AssignmentsPage() {
             : 'Select manuscripts and reviewers to dispatch invitations with balanced workload.'
         }
         actions={
-          hasPermission('users:manage') ? (
-            <Link href="/admin?tab=oversight">
-              <Button size="sm" variant="outline">
-                {fa ? 'گزارش داوران غیرفعال و نمرات' : 'Reviewer & Score Oversight'}
-              </Button>
-            </Link>
-          ) : undefined
-        }
-        actions={
           <div className="flex flex-wrap items-center gap-2">
+            {hasPermission('article:view_all') && hasPermission('review:invite') && (
+              <Link href="/admin?tab=oversight">
+                <Button size="sm" variant="outline">
+                  {fa ? 'گزارش داوران غیرفعال و نمرات' : 'Reviewer & Score Oversight'}
+                </Button>
+              </Link>
+            )}
             <span className="text-xs font-medium text-muted-foreground">{fa ? 'مهلت داوری:' : 'Due Date:'}</span>
             <Input type="date" className="h-control-sm w-40" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
             {fa && dueDate && (

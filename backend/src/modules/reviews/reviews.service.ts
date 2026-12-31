@@ -100,6 +100,9 @@ export class ReviewsService {
 
     const reviewer = await this.prisma.user.findUnique({ where: { id: dto.reviewerId } });
     if (!reviewer) throw new NotFoundException('Reviewer not found');
+    if (!reviewer.isActive) {
+      throw new BadRequestException('Selected reviewer account is inactive');
+    }
 
     // Strict Conflict-of-Interest / Self-review guard
     const reviewerEmail = (reviewer.email || '').trim().toLowerCase();
@@ -444,6 +447,9 @@ export class ReviewsService {
     if (assignment.reviewerId !== reviewerId) {
       throw new ForbiddenException('Not your review assignment');
     }
+    if (assignment.isReplaced) {
+      throw new ForbiddenException('This review assignment has been replaced');
+    }
     const existingReview = assignment.review;
     if (existingReview && existingReview.isLocked !== false) {
       throw new BadRequestException('Review already submitted for this assignment');
@@ -697,6 +703,7 @@ export class ReviewsService {
       return reviews.map((r, idx) => ({
         ...r,
         confidentialComments: undefined,
+        reopenedById: hideReviewerIdentity ? undefined : r.reopenedById,
         reviewer: hideReviewerIdentity ? { id: `reviewer-${idx + 1}`, firstName: 'Reviewer', lastName: `#${idx + 1}` } : r.reviewer,
       }));
     }
@@ -832,12 +839,16 @@ export class ReviewsService {
   async saveReviewDraft(tenantId: string, assignmentId: string, reviewerId: string, dto: SaveReviewDraftDto) {
     const assignment = await this.prisma.reviewAssignment.findUnique({
       where: { id: assignmentId },
-      include: { round: { include: { article: true } } },
+      include: { round: { include: { article: true } }, review: { select: { id: true, isLocked: true } } },
     });
     if (!assignment || assignment.round.article.tenantId !== tenantId) {
       throw new NotFoundException('Assignment not found');
     }
     if (assignment.reviewerId !== reviewerId) throw new ForbiddenException('Not your assignment');
+    if (assignment.isReplaced) throw new ForbiddenException('This review assignment has been replaced');
+    if (assignment.review && assignment.review.isLocked !== false) {
+      throw new BadRequestException('Review already submitted and locked');
+    }
 
     return this.prisma.reviewDraft.upsert({
       where: { assignmentId },
@@ -1238,7 +1249,7 @@ export class ReviewsService {
     });
 
     const reviewers = await this.prisma.user.findMany({
-      where: { id: { in: reviewerPool } },
+      where: { id: { in: reviewerPool }, isActive: true },
       select: {
         id: true,
         email: true,
@@ -1281,6 +1292,7 @@ export class ReviewsService {
     }> = [];
 
     for (const art of shuffledArticles) {
+      if (art.isOutOfScope && (!dto.articleIds || dto.articleIds.length === 0)) continue;
       const existingReviewerIds = new Set([
         ...(art.reviewRounds[0]?.assignments || []).map((a) => a.reviewerId),
         ...(art.reviewRounds[0]?.invitations || []).map((i) => i.reviewerId),
@@ -1419,7 +1431,7 @@ export class ReviewsService {
         },
       }),
       this.prisma.user.findMany({
-        where: { id: { in: reviewerPool } },
+        where: { id: { in: reviewerPool }, isActive: true },
         select: {
           id: true,
           email: true,
@@ -2116,6 +2128,10 @@ export class ReviewsService {
     const items: Array<{ articleId: string; trackingCode: string; reviewerId?: string; reviewerName?: string; fitScore?: number; status: string; error?: string }> = [];
 
     for (const art of articles) {
+      if (art.isOutOfScope) {
+        skippedCount++;
+        continue;
+      }
       const rnd = art.reviewRounds[0];
       const asgs = rnd?.assignments || [];
       const invs = rnd?.invitations || [];
@@ -2251,6 +2267,7 @@ export class ReviewsService {
         },
       }),
       this.prisma.reviewDraft.findMany({
+        where: { assignment: { round: { article: { tenantId } } } },
         select: { assignmentId: true, reviewerId: true, updatedAt: true },
       }),
     ]);

@@ -1264,6 +1264,13 @@ export default function ReviewerWorkspacePage() {
                         return;
                       }
                       if (isInScope) {
+                        if (!activeForm) {
+                          toast({
+                            tone: 'error',
+                            title: fa ? 'فرم ارزیابی بارگذاری نشده است' : 'Evaluation form is not loaded',
+                          });
+                          return;
+                        }
                         const missingCount = (activeForm.questions || []).filter(
                           (q: any) =>
                             q.isRequired !== false &&

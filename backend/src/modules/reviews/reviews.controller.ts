@@ -204,7 +204,7 @@ export class ReviewsController {
   }
 
   @Get('reviewer-activity')
-  @RequirePermissions('review:invite')
+  @RequirePermissions('article:view_all', 'review:invite')
   getReviewerActivity(@TenantId() tenantId: string) {
     return this.reviews.getReviewerActivityOverview(tenantId!);
   }
