@@ -1447,7 +1447,7 @@ export class ReviewsService {
                   },
                 },
                 reviews: {
-                  select: { reviewerId: true, normalizedScore: true },
+                  select: { reviewerId: true, normalizedScore: true, isInScope: true },
                 },
               },
             },
@@ -1465,12 +1465,16 @@ export class ReviewsService {
       const peerGaps: number[] = [];
 
       for (const a of completed) {
-        const myScore = Number(a.review!.normalizedScore);
+        if (!a.review || a.review.isInScope === false || a.review.normalizedScore == null) continue;
+        const myScore = Number(a.review.normalizedScore);
+        if (!Number.isFinite(myScore)) continue;
         const latestAi = a.round.article.aiEvaluations[0];
         if (latestAi && Number.isFinite(latestAi.percentage)) {
           aiGaps.push(Math.abs(myScore - Number(latestAi.percentage)));
         }
-        const others = a.round.reviews.filter((rv) => rv.reviewerId !== r.id);
+        const others = a.round.reviews.filter(
+          (rv) => rv.reviewerId !== r.id && rv.isInScope !== false && rv.normalizedScore != null,
+        );
         for (const o of others) {
           peerGaps.push(Math.abs(myScore - Number(o.normalizedScore)));
         }
@@ -1654,12 +1658,17 @@ export class ReviewsService {
         });
         await tx.reviewAssignment.upsert({
           where: { roundId_reviewerId: { roundId: inv.roundId, reviewerId: inv.reviewerId } },
-          update: { isReplaced: false, dueDate: inv.dueDate },
+          update: {
+            isReplaced: false,
+            dueDate: inv.dueDate,
+            preferredChecklistDomain: inv.preferredChecklistDomain || null,
+          },
           create: {
             roundId: inv.roundId,
             reviewerId: inv.reviewerId,
             dueDate: inv.dueDate,
             assignmentRole: inv.assignmentRole || 'PRIMARY',
+            preferredChecklistDomain: inv.preferredChecklistDomain || null,
             canSeeAiResults: inv.canSeeAiResults,
             canSeePriorHumanReviews: inv.canSeePriorHumanReviews,
             assignmentNote: inv.assignmentNote || 'Direct assignment (auto-accepted)',

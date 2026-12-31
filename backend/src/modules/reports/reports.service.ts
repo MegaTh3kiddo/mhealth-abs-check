@@ -23,6 +23,7 @@ export class ReportsService {
       outOfScopeReviews,
       outOfScopeInvitations,
       myArticles,
+      myAccepted,
       myPendingInvitations,
       myPendingReviews,
       myCompletedReviews,
@@ -40,6 +41,7 @@ export class ReportsService {
       this.prisma.review.count({ where: { isInScope: false, round: { article: { tenantId } } } }),
       this.prisma.reviewerInvitation.count({ where: { isOutOfScope: true, round: { article: { tenantId } } } }),
       this.prisma.article.count({ where: { tenantId, submitterId: userId } }),
+      this.prisma.article.count({ where: { tenantId, submitterId: userId, status: ArticleStatus.ACCEPTED } }),
       this.prisma.reviewerInvitation.count({
         where: { reviewerId: userId, status: InvitationStatus.PENDING, round: { article: { tenantId } } },
       }),
@@ -193,6 +195,7 @@ export class ReportsService {
       },
       authorMetrics: {
         myArticles,
+        myAccepted,
       },
       reviewerMetrics: {
         myPendingInvitations,

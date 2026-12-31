@@ -1089,6 +1089,7 @@ export default function DashboardPage() {
               const completed = assigns.filter((a: any) => a.completedAt || a.review);
               const active = assigns.filter((a: any) => !a.completedAt && !a.review);
               const pending: any[] = (reviewerDetail.reviewerInvitations || []).filter((inv: any) => inv.status === 'PENDING');
+              const outOfScopeDeclined: any[] = (reviewerDetail.reviewerInvitations || []).filter((inv: any) => inv.status === 'DECLINED' && inv.isOutOfScope);
               const total = completed.length + active.length + pending.length;
               const pct = total > 0 ? Math.round((completed.length / total) * 100) : 0;
               return (
@@ -1097,6 +1098,9 @@ export default function DashboardPage() {
                     <Badge tone="success">{fa ? `تکمیل‌شده: ${completed.length}` : `Completed: ${completed.length}`}</Badge>
                     <Badge tone="info">{fa ? `در حال داوری: ${active.length}` : `Active: ${active.length}`}</Badge>
                     <Badge tone="warning">{fa ? `دعوت در انتظار: ${pending.length}` : `Pending: ${pending.length}`}</Badge>
+                    {outOfScopeDeclined.length > 0 && (
+                      <Badge tone="danger">{fa ? `اعلام عدم ارتباط: ${outOfScopeDeclined.length}` : `Out-of-Scope Declined: ${outOfScopeDeclined.length}`}</Badge>
+                    )}
                     <span className="font-semibold tabular-nums text-foreground">{fa ? `پیشرفت: ${pct}%` : `Progress: ${pct}%`}</span>
                   </div>
 
@@ -1111,7 +1115,15 @@ export default function DashboardPage() {
                           <span className="ds-code font-medium text-primary">{a.round?.article?.trackingCode}</span>{' '}
                           <span dir="auto" className="line-clamp-2 break-words text-foreground">{fa ? a.round?.article?.titleFa || a.round?.article?.title : a.round?.article?.title}</span>
                         </div>
-                        <Badge tone="success">{fa ? `تکمیل (${a.review?.normalizedScore ?? '—'})` : `Done (${a.review?.normalizedScore ?? '—'})`}</Badge>
+                        {a.review?.isInScope === false ? (
+                          <Badge tone="danger">{fa ? 'رد (عدم ارتباط)' : 'Out of Scope'}</Badge>
+                        ) : (
+                          <Badge tone="success">
+                            {fa
+                              ? `تکمیل (${a.review?.normalizedScore ?? '—'}%)`
+                              : `Done (${a.review?.normalizedScore ?? '—'}%)`}
+                          </Badge>
+                        )}
                       </Link>
                     ))}
                     {active.map((a: any) => (
@@ -1140,7 +1152,20 @@ export default function DashboardPage() {
                         <Badge tone="warning">{fa ? 'در انتظار' : 'Pending'}</Badge>
                       </Link>
                     ))}
-                    {total === 0 && (
+                    {outOfScopeDeclined.map((inv: any) => (
+                      <Link
+                        key={`o-${inv.id}`}
+                        href={`/articles/${inv.round?.article?.id}`}
+                        className="flex items-center justify-between gap-2 rounded border border-rose-200 bg-rose-50/50 px-2.5 py-2 hover:bg-rose-50"
+                      >
+                        <div className="min-w-0">
+                          <span className="ds-code font-medium text-primary">{inv.round?.article?.trackingCode}</span>{' '}
+                          <span dir="auto" className="line-clamp-2 break-words text-foreground">{fa ? inv.round?.article?.titleFa || inv.round?.article?.title : inv.round?.article?.title}</span>
+                        </div>
+                        <Badge tone="danger">{fa ? 'خارج از محور' : 'Out of Scope'}</Badge>
+                      </Link>
+                    ))}
+                    {total === 0 && outOfScopeDeclined.length === 0 && (
                       <div className="py-4 text-center text-muted-foreground">{fa ? 'هیچ مقاله‌ای به این داور تخصیص داده نشده است.' : 'No articles assigned.'}</div>
                     )}
                   </div>
