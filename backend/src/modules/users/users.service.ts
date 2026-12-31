@@ -202,7 +202,7 @@ export class UsersService {
                 article: { select: { id: true, trackingCode: true, title: true, titleFa: true, status: true } },
               },
             },
-            review: { select: { rawScore: true, normalizedScore: true, recommendation: true } },
+            review: { select: { rawScore: true, maxPossibleScore: true, normalizedScore: true, recommendation: true, isInScope: true, outOfScopeReason: true } },
           },
           orderBy: { createdAt: 'desc' },
           take: 100,
@@ -211,6 +211,8 @@ export class UsersService {
           select: {
             id: true,
             status: true,
+            isOutOfScope: true,
+            declineNote: true,
             dueDate: true,
             round: {
               select: {

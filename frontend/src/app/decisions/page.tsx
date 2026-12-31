@@ -531,20 +531,30 @@ export default function DecisionCenterPage() {
 
             <div className="space-y-2">
               <div className="text-xs font-semibold text-foreground">{fa ? 'خلاصه نمرات و پیشنهادهای داوران' : 'Individual Reviewer Assessments'}</div>
-              {(activeRow.recommendations || []).length > 0 ? (
+              {(activeRow.reviews || []).length > 0 ? (
                 <div className="divide-y divide-border rounded-lg border border-border">
-                  {(activeRow.recommendations || []).map((rec: string, idx: number) => {
-                    const normScore = activeRow.stats?.scores?.[idx];
-                    const revName = activeRow.assignedReviewers?.[idx] || (fa ? `داور ${idx + 1}` : `Reviewer ${idx + 1}`);
+                  {(activeRow.reviews || []).map((rev: any, idx: number) => {
+                    const revName =
+                      rev.reviewerName ||
+                      activeRow.assignedReviewers?.[idx] ||
+                      (fa ? `داور ${idx + 1}` : `Reviewer ${idx + 1}`);
                     return (
-                      <div key={idx} className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
-                        <div>
+                      <div key={rev.id || idx} className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
+                        <div className="min-w-0">
                           <span className="font-semibold text-foreground">{revName}</span>
-                          <div className="mt-0.5 text-[11px] text-muted-foreground">{labelDecision(rec, lang)}</div>
+                          <div className="mt-0.5 text-[11px] text-muted-foreground">
+                            {rev.isInScope === false
+                              ? (fa ? `رد به‌دلیل عدم ارتباط با محور${rev.outOfScopeReason ? `: ${rev.outOfScopeReason}` : ''}` : 'Out of scope')
+                              : labelDecision(rev.recommendation, lang)}
+                          </div>
                         </div>
-                        <Badge tone="info" className="tabular-nums">
-                          {typeof normScore === 'number' ? `${normScore}%` : '—'}
-                        </Badge>
+                        {rev.isInScope === false ? (
+                          <Badge tone="danger">{fa ? 'خارج از محور' : 'Out of Scope'}</Badge>
+                        ) : (
+                          <Badge tone="info" className="tabular-nums">
+                            {typeof rev.normalizedScore === 'number' ? `${rev.normalizedScore}%` : '—'}
+                          </Badge>
+                        )}
                       </div>
                     );
                   })}

@@ -454,7 +454,7 @@ export class AiEvaluationService {
             assignments: {
               include: {
                 reviewer: { select: { id: true, firstName: true, lastName: true, firstNameFa: true, lastNameFa: true, email: true } },
-                review: { select: { normalizedScore: true, rawScore: true, maxPossibleScore: true, recommendation: true, submittedAt: true } },
+                review: { select: { isInScope: true, normalizedScore: true, rawScore: true, maxPossibleScore: true, recommendation: true, submittedAt: true } },
               },
             },
           },
@@ -492,7 +492,7 @@ export class AiEvaluationService {
             `${asg.reviewer.firstNameFa || asg.reviewer.firstName || ''} ${asg.reviewer.lastNameFa || asg.reviewer.lastName || ''}`.trim() ||
             asg.reviewer.email;
           assignedReviewerNames.add(rName);
-          if (asg.review && asg.review.submittedAt && asg.review.normalizedScore !== null && asg.review.normalizedScore !== undefined) {
+          if (asg.review && asg.review.submittedAt && asg.review.isInScope !== false && asg.review.normalizedScore !== null && asg.review.normalizedScore !== undefined) {
             humanEntries.push({
               reviewerName: rName,
               score: Number(asg.review.normalizedScore),

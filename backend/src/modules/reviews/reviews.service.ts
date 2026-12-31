@@ -337,7 +337,7 @@ export class ReviewsService {
       this.prisma.reviewAssignment.findMany({
         where: { reviewerId, isReplaced: false, round: { article: { tenantId } } },
         include: {
-          review: true,
+          review: { include: { answers: true } },
           round: {
             include: {
               article: {
@@ -394,6 +394,8 @@ export class ReviewsService {
           });
           priorHumanReviews = otherReviews.map((rev, idx) => ({
             anonymousLabel: `داور ${idx + 1}`,
+            isInScope: rev.isInScope,
+            outOfScopeReason: rev.outOfScopeReason,
             rawScore: rev.rawScore,
             maxPossibleScore: rev.maxPossibleScore,
             normalizedScore: rev.normalizedScore,
@@ -544,25 +546,36 @@ export class ReviewsService {
       const pendingCount = await tx.reviewAssignment.count({
         where: { roundId: assignment.roundId, isReplaced: false, completedAt: null },
       });
+      const terminalOrDecided: ArticleStatus[] = [
+        ArticleStatus.AWAITING_DECISION,
+        ArticleStatus.ACCEPTED,
+        ArticleStatus.REJECTED,
+        ArticleStatus.WITHDRAWN,
+        ArticleStatus.IN_PRODUCTION,
+        ArticleStatus.PUBLISHED,
+        ArticleStatus.ARCHIVED,
+      ];
       if (pendingCount === 0) {
         await tx.reviewRound.update({
           where: { id: assignment.roundId },
           data: { completedAt: new Date() },
         });
-        await tx.article.update({
-          where: { id: assignment.round.articleId },
-          data: {
-            status: ArticleStatus.AWAITING_DECISION,
-            statusHistory: {
-              create: {
-                fromStatus: assignment.round.article.status,
-                toStatus: ArticleStatus.AWAITING_DECISION,
-                changedById: reviewerId,
-                note: 'All assigned reviews completed',
+        if (!terminalOrDecided.includes(assignment.round.article.status)) {
+          await tx.article.update({
+            where: { id: assignment.round.articleId },
+            data: {
+              status: ArticleStatus.AWAITING_DECISION,
+              statusHistory: {
+                create: {
+                  fromStatus: assignment.round.article.status,
+                  toStatus: ArticleStatus.AWAITING_DECISION,
+                  changedById: reviewerId,
+                  note: 'All assigned reviews completed',
+                },
               },
             },
-          },
-        });
+          });
+        }
       }
 
       return created;
@@ -591,6 +604,7 @@ export class ReviewsService {
       where: { round: { articleId } },
       include: {
         round: true,
+        form: { select: { id: true, name: true, nameFa: true, studyType: true, maxScore: true } },
         reviewer: { select: { id: true, firstName: true, lastName: true, email: true } },
         answers: { include: { question: true } },
       },
@@ -884,16 +898,23 @@ export class ReviewsService {
         aiScore: a.aiEvaluations?.[0]?.percentage ?? null,
         stats: { ...stats, scores: normalizedScores },
         recommendations: reviews.map((r) => r.recommendation),
-        reviews: reviews.map((r) => ({
-          id: r.id,
-          reviewerId: r.reviewerId,
-          recommendation: r.recommendation,
-          isInScope: r.isInScope,
-          outOfScopeReason: r.outOfScopeReason,
-          rawScore: r.rawScore,
-          maxPossibleScore: r.maxPossibleScore,
-          normalizedScore: r.normalizedScore,
-        })),
+        reviews: reviews.map((r) => {
+          const asg = assignments.find((x) => x.reviewerId === r.reviewerId);
+          const reviewerName = asg
+            ? `${asg.reviewer.firstName} ${asg.reviewer.lastName}`.trim()
+            : null;
+          return {
+            id: r.id,
+            reviewerId: r.reviewerId,
+            reviewerName,
+            recommendation: r.recommendation,
+            isInScope: r.isInScope,
+            outOfScopeReason: r.outOfScopeReason,
+            rawScore: r.rawScore,
+            maxPossibleScore: r.maxPossibleScore,
+            normalizedScore: r.normalizedScore,
+          };
+        }),
         invitations: invitations.map((i) => ({
           id: i.id,
           status: i.status,

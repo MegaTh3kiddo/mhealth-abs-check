@@ -340,17 +340,21 @@ export default function ArticleDetailPage() {
             reviews.map((r) => (
               <Card key={r.id}>
                 <CardHeader>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <CardTitle>
                       {r.reviewer ? `${r.reviewer.firstName} ${r.reviewer.lastName}` : fa ? 'داور ناشناس' : 'Anonymous Reviewer'}
                     </CardTitle>
+                    {r.form?.nameFa && (
+                      <Badge tone="neutral">{fa ? r.form.nameFa : r.form.name}</Badge>
+                    )}
                     {r.isInScope === false ? (
                       <Badge tone="danger">
                         {fa ? 'رد به‌دلیل عدم ارتباط با محور کنگره' : 'Out of Scope'}
                       </Badge>
                     ) : (
                       <Badge tone="primary" className="tabular-nums">
-                        {fa ? 'نمره خام:' : 'Raw:'} {r.rawScore ?? r.weightedScore ?? '—'} | {r.normalizedScore ?? '—'}%
+                        {fa ? 'نمره خام:' : 'Raw:'} {r.rawScore ?? r.weightedScore ?? '—'}
+                        {r.maxPossibleScore ? `/${r.maxPossibleScore}` : ''} | {r.normalizedScore ?? '—'}%
                       </Badge>
                     )}
                   </div>

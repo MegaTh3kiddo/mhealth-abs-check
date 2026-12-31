@@ -150,6 +150,7 @@ export default function ReviewerWorkspacePage() {
   };
   const [coiReason, setCoiReason] = useState('');
   const [autosaveState, setAutosaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [workspaceReady, setWorkspaceReady] = useState(false);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -182,11 +183,20 @@ export default function ReviewerWorkspacePage() {
   );
 
   const openAssignment = async (assignment: any) => {
+    // Prevent autosave from firing with stale state from a previously opened assignment
+    setWorkspaceReady(false);
     setActiveAssignment(assignment);
     setPdfPreviewUrl(null);
     setPdfZoom(100);
     setAutosaveState('idle');
+    setScores({});
+    setScoreInputs({});
     setNaMap({});
+    setIsInScope(true);
+    setOutOfScopeReason('');
+    setRecommendation('ACCEPT');
+    setCommentsForAuthor('');
+    setConfidentialComments('');
     const [detail, draft] = await Promise.all([
       apiFetch<any>(`/articles/${assignment.round.article.id}`, { tenantId: activeTenantId }).catch(() => null),
       assignment.review
@@ -227,15 +237,8 @@ export default function ReviewerWorkspacePage() {
       if (!assignment.review && draft) {
         toast({ tone: 'info', title: fa ? 'پیش‌نویس ذخیره‌شده بازیابی شد' : 'Recovered saved draft' });
       }
-    } else {
-      setIsInScope(true);
-      setOutOfScopeReason('');
-      setRecommendation('ACCEPT');
-      setCommentsForAuthor('');
-      setConfidentialComments('');
-      setScores({});
-      setScoreInputs({});
     }
+    setWorkspaceReady(true);
   };
 
   const liveStats = useMemo(() => {
@@ -309,13 +312,13 @@ export default function ReviewerWorkspacePage() {
   };
 
   useEffect(() => {
-    if (!activeAssignment || !activeForm || activeAssignment.review) return;
+    if (!workspaceReady || !activeAssignment || !activeForm || activeAssignment.review) return;
     setAutosaveState('saving');
     const timer = setTimeout(() => {
       void saveDraftNow(true);
     }, 1000);
     return () => clearTimeout(timer);
-  }, [scores, naMap, isInScope, outOfScopeReason, recommendation, commentsForAuthor, confidentialComments, activeAssignment, activeForm]);
+  }, [workspaceReady, scores, naMap, isInScope, outOfScopeReason, recommendation, commentsForAuthor, confidentialComments, activeAssignment, activeForm]);
 
   const loadPdfPreview = async (fileId: string) => {
     const token = localStorage.getItem('pr_access_token');
@@ -344,6 +347,7 @@ export default function ReviewerWorkspacePage() {
         }),
       });
       setConfirmSubmitOpen(false);
+      setWorkspaceReady(false);
       setActiveAssignment(null);
       toast({
         tone: 'success',
@@ -532,7 +536,11 @@ export default function ReviewerWorkspacePage() {
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-foreground">{pr.anonymousLabel}</span>
                     <div className="flex items-center gap-1.5">
-                      <Badge tone="info">{pr.normalizedScore}%</Badge>
+                      {pr.isInScope === false ? (
+                        <Badge tone="danger">{fa ? 'رد (عدم ارتباط با محور)' : 'Out of Scope'}</Badge>
+                      ) : (
+                        <Badge tone="info">{pr.normalizedScore ?? '—'}%</Badge>
+                      )}
                       <Badge tone="neutral">{labelDecision(pr.recommendation, lang)}</Badge>
                     </div>
                   </div>
@@ -591,7 +599,12 @@ export default function ReviewerWorkspacePage() {
       <CardHeader className="shrink-0">
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <Select className="sm:w-80" value={selectedFormId} onChange={(e) => setSelectedFormId(e.target.value)}>
+            <Select
+              className="sm:w-80"
+              disabled={Boolean(activeAssignment.review)}
+              value={selectedFormId}
+              onChange={(e) => setSelectedFormId(e.target.value)}
+            >
               {orderedMedicalForms.length > 0 && (
                 <optgroup label={fa ? 'چک‌لیست‌های حوزه پزشکی' : 'Medical Domain Checklists'}>
                   {orderedMedicalForms.map((f) => (
@@ -801,6 +814,7 @@ export default function ReviewerWorkspacePage() {
                       {!isRequired && (
                         <Button
                           size="xs"
+                          disabled={Boolean(activeAssignment.review)}
                           variant={isNa ? 'primary' : 'outline'}
                           onClick={() => setNaMap((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
                         >
@@ -829,10 +843,10 @@ export default function ReviewerWorkspacePage() {
             value={recommendation}
             onChange={setRecommendation}
             options={[
-              { value: 'ACCEPT', label: labelDecision('ACCEPT', lang) },
-              { value: 'MINOR_REVISION', label: labelDecision('MINOR_REVISION', lang) },
-              { value: 'MAJOR_REVISION', label: labelDecision('MAJOR_REVISION', lang) },
-              { value: 'REJECT', label: labelDecision('REJECT', lang) },
+              { value: 'ACCEPT', label: labelDecision('ACCEPT', lang), disabled: Boolean(activeAssignment.review) },
+              { value: 'MINOR_REVISION', label: labelDecision('MINOR_REVISION', lang), disabled: Boolean(activeAssignment.review) },
+              { value: 'MAJOR_REVISION', label: labelDecision('MAJOR_REVISION', lang), disabled: Boolean(activeAssignment.review) },
+              { value: 'REJECT', label: labelDecision('REJECT', lang), disabled: Boolean(activeAssignment.review) },
             ]}
           />
         </FormField>
@@ -850,6 +864,7 @@ export default function ReviewerWorkspacePage() {
         >
           <Textarea
             rows={4}
+            disabled={Boolean(activeAssignment.review)}
             placeholder={fa ? 'نقاط قوت، نقاط ضعف و پیشنهادهای اصلاحی سازنده...' : 'Constructive feedback for authors...'}
             value={commentsForAuthor}
             onChange={(e) => setCommentsForAuthor(e.target.value)}
@@ -859,6 +874,7 @@ export default function ReviewerWorkspacePage() {
         <FormField label={fa ? 'نظرات محرمانه برای دبیر علمی' : 'Confidential Comments for Editor'}>
           <Textarea
             rows={3}
+            disabled={Boolean(activeAssignment.review)}
             placeholder={fa ? 'این بخش فقط برای دبیر و کمیته علمی قابل مشاهده است...' : 'Visible only to editorial team...'}
             value={confidentialComments}
             onChange={(e) => setConfidentialComments(e.target.value)}
@@ -879,7 +895,14 @@ export default function ReviewerWorkspacePage() {
         }
         actions={
           activeAssignment ? (
-            <Button size="sm" variant="outline" onClick={() => setActiveAssignment(null)}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setWorkspaceReady(false);
+                setActiveAssignment(null);
+              }}
+            >
               {fa ? 'بازگشت به صف داوری' : 'Back to Queue'}
             </Button>
           ) : undefined
@@ -1217,6 +1240,23 @@ export default function ReviewerWorkspacePage() {
                         }
                         setConfirmSubmitOpen(true);
                         return;
+                      }
+                      if (isInScope) {
+                        const missingCount = (activeForm.questions || []).filter(
+                          (q: any) =>
+                            q.isRequired !== false &&
+                            !naMap[q.id] &&
+                            (typeof scores[q.id] !== 'number' || Number.isNaN(scores[q.id])),
+                        ).length;
+                        if (missingCount > 0) {
+                          toast({
+                            tone: 'error',
+                            title: fa
+                              ? `لطفاً نمره تمام ${missingCount} معیار الزامی باقی‌مانده را وارد کنید`
+                              : `Please enter scores for ${missingCount} remaining required criteria`,
+                          });
+                          return;
+                        }
                       }
                       if (recommendation !== 'ACCEPT' && !commentsForAuthor.trim()) {
                         toast({
