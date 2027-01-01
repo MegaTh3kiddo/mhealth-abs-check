@@ -202,6 +202,7 @@ export class ReviewsService {
         title: `Review Invitation: ${article.trackingCode}`,
         titleFa: `دعوت به داوری مقاله ${article.trackingCode}`,
         body: `You have been invited to review "${article.title}".`,
+        bodyFa: `شما به داوری مقاله «${article.titleFa || article.title}» دعوت شده‌اید.`,
         link: `/reviewer`,
       },
     });
@@ -830,6 +831,7 @@ export class ReviewsService {
         title: `Review Reminder: ${assignment.round.article.trackingCode}`,
         titleFa: `یادآوری مهلت داوری مقاله ${assignment.round.article.trackingCode}`,
         body: `Your review is due on ${assignment.dueDate.toISOString().slice(0, 10)}.`,
+        bodyFa: `یادآوری جهت تکمیل داوری مقاله «${assignment.round.article.titleFa || assignment.round.article.title}» (مهلت: ${assignment.dueDate.toISOString().slice(0, 10)}).`,
         link: `/reviewer`,
       },
     });

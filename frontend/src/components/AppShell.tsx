@@ -5,13 +5,16 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
+  AlertTriangle,
   Award,
   BarChart3,
   Bell,
   Bot,
   CalendarClock,
+  CheckCheck,
   CheckCircle2,
   ClipboardList,
+  Clock,
   Command,
   FilePlus2,
   Files,
@@ -23,11 +26,13 @@ import {
   Layers,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   Moon,
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
+  RotateCcw,
   Scale,
   Settings,
   ShieldCheck,
@@ -37,6 +42,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { formatDate } from '@/lib/date';
 import { useAuth } from '@/lib/auth-context';
 import { labelReviewMode, labelRole } from '@/i18n/dictionaries';
 import { ContextualPageHelp } from '@/components/ContextualPageHelp';
@@ -82,7 +88,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [paletteQuery, setPaletteQuery] = useState('');
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<Array<{ id: string; title: string; titleFa?: string; message?: string; isRead: boolean; createdAt: string }>>([]);
+  const [notifications, setNotifications] = useState<
+    Array<{
+      id: string;
+      title: string;
+      titleFa?: string | null;
+      body?: string | null;
+      bodyFa?: string | null;
+      message?: string | null;
+      link?: string | null;
+      isRead: boolean;
+      createdAt: string;
+    }>
+  >([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const notifMenuRef = useRef<HTMLDivElement>(null);
@@ -507,24 +525,141 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {notifOpen && (
                 <div
                   role="menu"
-                  className="absolute end-0 z-modal mt-2 w-72 rounded-lg border border-border bg-surface p-2 text-xs shadow-lg"
+                  className="absolute end-0 z-modal mt-2 w-80 sm:w-96 rounded-xl border border-border bg-surface p-2 text-xs shadow-xl"
                 >
                   <div className="flex items-center justify-between border-b border-border px-2.5 py-2">
-                    <span className="font-semibold text-foreground">{fa ? 'اعلان‌های اخیر' : 'Recent Notifications'}</span>
-                    <Link href="/settings" onClick={() => setNotifOpen(false)} className="text-[11px] font-medium text-primary hover:underline">
-                      {fa ? 'تنظیمات' : 'Settings'}
-                    </Link>
+                    <div className="flex items-center gap-1.5">
+                      <Bell className="h-3.5 w-3.5 text-primary" />
+                      <span className="font-semibold text-foreground">{fa ? 'اعلان‌های اخیر' : 'Recent Notifications'}</span>
+                      {unreadCount > 0 && (
+                        <span className="rounded-full bg-danger-solid/15 px-1.5 py-0.5 text-[10px] font-bold text-danger-solid tabular-nums">
+                          {unreadCount}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await apiFetch('/notifications/read-all', { method: 'PATCH' });
+                              setNotifications((prev) => prev.map((x) => ({ ...x, isRead: true })));
+                              setUnreadCount(0);
+                            } catch {}
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+                        >
+                          <CheckCheck className="h-3 w-3" />
+                          <span>{fa ? 'خواندن همه' : 'Mark all read'}</span>
+                        </button>
+                      )}
+                      <Link href="/settings" onClick={() => setNotifOpen(false)} className="text-[11px] font-medium text-primary hover:underline">
+                        {fa ? 'تنظیمات' : 'Settings'}
+                      </Link>
+                    </div>
                   </div>
-                  <div className="max-h-60 divide-y divide-border/60 overflow-y-auto">
+                  <div className="max-h-96 divide-y divide-border/60 overflow-y-auto">
                     {notifications.length > 0 ? (
-                      notifications.map((n) => (
-                        <div key={n.id} className={cn('px-2.5 py-2', !n.isRead && 'bg-primary-soft/40')}>
-                          <div className="font-medium text-foreground">{fa ? n.titleFa || n.title : n.title}</div>
-                          {n.message && <div className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">{n.message}</div>}
-                        </div>
-                      ))
+                      notifications.map((n) => {
+                        const rawTitle = n.title || '';
+                        const rawFa = n.titleFa || '';
+                        const localizeTitle = () => {
+                          if (!fa) return rawTitle;
+                          if (rawFa && !/^(Review |Pending |Editorial |Article |Status )/i.test(rawFa)) return rawFa;
+                          const t = rawTitle;
+                          if (/^Review deadline approaching:\s*/i.test(t)) return `نزدیک شدن به مهلت داوری مقاله ${t.replace(/^Review deadline approaching:\s*/i, '')}`;
+                          if (/^Review overdue:\s*/i.test(t)) return `گذشتن از مهلت داوری مقاله ${t.replace(/^Review overdue:\s*/i, '')}`;
+                          if (/^Pending review invitation:\s*/i.test(t)) return `دعوت‌نامه داوری در انتظار پاسخ: ${t.replace(/^Pending review invitation:\s*/i, '')}`;
+                          if (/^Review Invitation:\s*/i.test(t)) return `دعوت به داوری مقاله ${t.replace(/^Review Invitation:\s*/i, '')}`;
+                          if (/^Review Reminder:\s*/i.test(t)) return `یادآوری مهلت داوری مقاله ${t.replace(/^Review Reminder:\s*/i, '')}`;
+                          if (/^Review Reopened:\s*/i.test(t)) return `بازگشایی داوری مقاله ${t.replace(/^Review Reopened:\s*/i, '')} جهت اصلاح`;
+                          if (/^Editorial decision pending:\s*/i.test(t)) return `تصمیم نهایی در انتظار ثبت: ${t.replace(/^Editorial decision pending:\s*/i, '')}`;
+                          if (/^Editorial Decision:\s*/i.test(t)) return `تصمیم نهایی هیئت تحریریه: ${t.replace(/^Editorial Decision:\s*/i, '')}`;
+                          return rawFa || rawTitle;
+                        };
+                        const localizeBody = () => {
+                          if (!fa) return n.body || n.message || '';
+                          if (n.bodyFa) return n.bodyFa;
+                          const b = n.body || n.message || '';
+                          if (!b) return '';
+                          const mDue = b.match(/^Your review for "(.+)" is due on ([0-9-]+)\.?$/i);
+                          if (mDue) return `مهلت داوری مقاله «${mDue[1]}» نزدیک است (سررسید: ${mDue[2]}).`;
+                          const mOver = b.match(/^Your review for "(.+)" was due on ([0-9-]+)\.?$/i);
+                          if (mOver) return `مهلت داوری مقاله «${mOver[1]}» به پایان رسیده است (سررسید: ${mOver[2]}).`;
+                          const mPend = b.match(/^Please accept or decline the review invitation for "(.+)"\.?$/i);
+                          if (mPend) return `لطفاً به دعوت‌نامه داوری مقاله «${mPend[1]}» پاسخ دهید.`;
+                          const mInv = b.match(/^You have been invited to review "(.+)"\.?$/i);
+                          if (mInv) return `شما به داوری مقاله «${mInv[1]}» دعوت شده‌اید.`;
+                          const mRem = b.match(/^Your review is due on ([0-9-]+)\.?$/i);
+                          if (mRem) return `یادآوری تکمیل داوری (مهلت: ${mRem[1]}).`;
+                          const mDec = b.match(/^Reviews are complete for "(.+)"\. Please record an editorial decision\.?$/i);
+                          if (mDec) return `داوری‌های مقاله «${mDec[1]}» تکمیل شده است؛ لطفاً تصمیم نهایی را ثبت کنید.`;
+                          return b;
+                        };
+
+                        const combined = `${rawTitle} ${rawFa}`.toLowerCase();
+                        const visual =
+                          combined.includes('overdue') || combined.includes('گذشتن از مهلت')
+                            ? { Icon: AlertTriangle, cls: 'bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300', bar: 'border-s-2 border-s-rose-500' }
+                            : combined.includes('approaching') || combined.includes('reminder') || combined.includes('نزدیک') || combined.includes('یادآوری')
+                              ? { Icon: Clock, cls: 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300', bar: 'border-s-2 border-s-amber-500' }
+                              : combined.includes('reopen') || combined.includes('بازگشایی')
+                                ? { Icon: RotateCcw, cls: 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300', bar: 'border-s-2 border-s-violet-500' }
+                                : combined.includes('decision') || combined.includes('تصمیم')
+                                  ? { Icon: Scale, cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300', bar: 'border-s-2 border-s-emerald-500' }
+                                  : combined.includes('invitation') || combined.includes('دعوت')
+                                    ? { Icon: Mail, cls: 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300', bar: 'border-s-2 border-s-sky-500' }
+                                    : { Icon: CheckCircle2, cls: 'bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300', bar: 'border-s-2 border-s-teal-500' };
+
+                        const NotifIcon = visual.Icon;
+                        const displayBody = localizeBody();
+                        return (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => {
+                              if (!n.isRead) {
+                                apiFetch(`/notifications/${n.id}/read`, { method: 'PATCH' }).catch(() => {});
+                                setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, isRead: true } : x)));
+                                setUnreadCount((c) => Math.max(0, c - 1));
+                              }
+                              setNotifOpen(false);
+                              const targetHref =
+                                n.link ||
+                                (combined.includes('decision') || combined.includes('تصمیم')
+                                  ? '/decisions'
+                                  : combined.includes('review') || combined.includes('invitation') || combined.includes('داوری') || combined.includes('دعوت')
+                                    ? '/reviewer'
+                                    : '/inbox');
+                              router.push(targetHref);
+                            }}
+                            className={cn(
+                              'flex w-full items-start gap-2.5 px-2.5 py-2.5 text-start transition-colors hover:bg-surface-muted/60',
+                              visual.bar,
+                              !n.isRead && 'bg-primary-soft/35',
+                            )}
+                          >
+                            <span className={cn('mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg', visual.cls)}>
+                              <NotifIcon className="h-3.5 w-3.5" />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-start justify-between gap-1.5">
+                                <span className="font-semibold leading-snug text-foreground">{localizeTitle()}</span>
+                                {!n.isRead && <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-primary" />}
+                              </div>
+                              {displayBody && (
+                                <div className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">{displayBody}</div>
+                              )}
+                              {n.createdAt && (
+                                <div className="mt-1 text-[10px] text-subtle-foreground tabular-nums">{formatDate(n.createdAt, lang)}</div>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })
                     ) : (
-                      <div className="px-2.5 py-6 text-center text-muted-foreground">
+                      <div className="px-2.5 py-8 text-center text-muted-foreground">
                         {fa ? 'اعلان جدیدی وجود ندارد' : 'No new notifications'}
                       </div>
                     )}

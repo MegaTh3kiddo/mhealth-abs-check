@@ -56,6 +56,8 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
         include: { reviewer: true, round: { include: { article: true } } },
       });
       for (const a of upcoming) {
+        const artTitleFa = a.round.article.titleFa || a.round.article.title;
+        const dueStr = a.dueDate.toISOString().slice(0, 10);
         if (
           await this.sendIdempotent(
             tenantId,
@@ -66,7 +68,10 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
             a.reviewer.email,
             `REVIEW_DUE_SOON:${a.id}:${dateBucket}`,
             `Review deadline approaching: ${a.round.article.trackingCode}`,
-            `Your review for "${a.round.article.title}" is due on ${a.dueDate.toISOString().slice(0, 10)}.`,
+            `Your review for "${a.round.article.title}" is due on ${dueStr}.`,
+            `نزدیک شدن به مهلت داوری مقاله ${a.round.article.trackingCode}`,
+            `مهلت داوری مقاله «${artTitleFa}» نزدیک است (سررسید: ${dueStr}).`,
+            '/reviewer',
           )
         ) {
           sent++;
@@ -85,6 +90,8 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
         include: { reviewer: true, round: { include: { article: true } } },
       });
       for (const a of overdue) {
+        const artTitleFa = a.round.article.titleFa || a.round.article.title;
+        const dueStr = a.dueDate.toISOString().slice(0, 10);
         if (
           await this.sendIdempotent(
             tenantId,
@@ -95,7 +102,10 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
             a.reviewer.email,
             `REVIEW_OVERDUE:${a.id}:${dateBucket}`,
             `Review overdue: ${a.round.article.trackingCode}`,
-            `Your review for "${a.round.article.title}" was due on ${a.dueDate.toISOString().slice(0, 10)}.`,
+            `Your review for "${a.round.article.title}" was due on ${dueStr}.`,
+            `گذشتن از مهلت داوری مقاله ${a.round.article.trackingCode}`,
+            `مهلت داوری مقاله «${artTitleFa}» به پایان رسیده است (سررسید: ${dueStr}).`,
+            '/reviewer',
           )
         ) {
           sent++;
@@ -114,6 +124,7 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
         include: { reviewer: true, round: { include: { article: true } } },
       });
       for (const inv of pending) {
+        const artTitleFa = inv.round.article.titleFa || inv.round.article.title;
         if (
           await this.sendIdempotent(
             tenantId,
@@ -125,6 +136,9 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
             `INVITATION_PENDING:${inv.id}:${dateBucket}`,
             `Pending review invitation: ${inv.round.article.trackingCode}`,
             `Please accept or decline the review invitation for "${inv.round.article.title}".`,
+            `دعوت‌نامه داوری در انتظار پاسخ: ${inv.round.article.trackingCode}`,
+            `لطفاً به دعوت‌نامه داوری مقاله «${artTitleFa}» پاسخ دهید.`,
+            '/reviewer',
           )
         ) {
           sent++;
@@ -145,6 +159,7 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
       });
       for (const art of awaiting) {
         if (!art.assignedEditor) continue;
+        const artTitleFa = art.titleFa || art.title;
         if (
           await this.sendIdempotent(
             tenantId,
@@ -156,6 +171,9 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
             `DECISION_PENDING:${art.id}:${dateBucket}`,
             `Editorial decision pending: ${art.trackingCode}`,
             `Reviews are complete for "${art.title}". Please record an editorial decision.`,
+            `تصمیم نهایی هیئت تحریریه در انتظار ثبت: ${art.trackingCode}`,
+            `داوری‌های مقاله «${artTitleFa}» تکمیل شده است؛ لطفاً تصمیم نهایی را ثبت فرمایید.`,
+            '/decisions',
           )
         ) {
           sent++;
@@ -176,18 +194,28 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
     idempotencyKey: string,
     subject: string,
     body: string,
+    titleFa?: string,
+    bodyFa?: string,
+    link = '/reviewer',
   ): Promise<boolean> {
     const existing = await this.prisma.reminderLog.findUnique({ where: { idempotencyKey } });
     if (existing) return false;
 
     try {
       await this.prisma.notification.create({
-        data: { userId: recipientId, title: subject, body, link: '/reviewer' },
+        data: {
+          userId: recipientId,
+          title: subject,
+          titleFa: titleFa || subject,
+          body,
+          bodyFa: bodyFa || body,
+          link,
+        },
       });
       await this.queue.enqueueEmail({
         to: recipientEmail,
-        subject,
-        html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;line-height:1.8;"><p>${escapeHtml(body)}</p></div>`,
+        subject: titleFa || subject,
+        html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;line-height:1.8;"><p>${escapeHtml(bodyFa || body)}</p></div>`,
         eventType: 'REVIEW_REMINDER',
         tenantId,
       });
