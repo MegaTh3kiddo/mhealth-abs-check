@@ -45,11 +45,19 @@ export class NotificationsController {
   ) {}
 
   @Get()
-  listMyNotifications(@CurrentUser('userId') userId: string) {
+  listMyNotifications(
+    @CurrentUser('userId') userId: string,
+    @Query('status') status?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const take = Math.min(500, Math.max(1, Number(limit || 100)));
+    const where: any = { userId };
+    if (status === 'unread') where.isRead = false;
+    else if (status === 'read') where.isRead = true;
     return this.prisma.notification.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
+      where,
+      orderBy: [{ isRead: 'asc' }, { createdAt: 'desc' }],
+      take,
     });
   }
 
