@@ -128,12 +128,18 @@ export class AuditController {
   @Get('system-settings')
   @RequirePermissions('system:manage')
   listSettings() {
-    return this.prisma.systemSetting.findMany({ orderBy: { key: 'asc' } });
+    return this.prisma.systemSetting.findMany({
+      where: { key: { notIn: ['smtp_config'] } },
+      orderBy: { key: 'asc' },
+    });
   }
 
   @Put('system-settings/:key')
   @RequirePermissions('system:manage')
   upsertSetting(@Param('key') key: string, @Body() body: { value: any }) {
+    if (key === 'smtp_config') {
+      throw new ForbiddenException('Manage SMTP settings via /notifications/smtp/config');
+    }
     return this.prisma.systemSetting.upsert({
       where: { key },
       update: { value: body.value },

@@ -20,3 +20,40 @@ export function sha256Hex(input: Buffer | string): string {
 export function randomToken(bytes = 32): string {
   return crypto.randomBytes(bytes).toString('hex');
 }
+
+export function encryptSecret(plain: string, keyMaterial: string): string {
+  const key = crypto.createHash('sha256').update(keyMaterial).digest();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `v1:${iv.toString('hex')}:${tag.toString('hex')}:${encrypted.toString('hex')}`;
+}
+
+export function decryptSecret(encoded: string, keyMaterial: string): string {
+  if (!encoded || !encoded.startsWith('v1:')) return '';
+  const parts = encoded.split(':');
+  if (parts.length !== 4) return '';
+  const [, ivHex, tagHex, dataHex] = parts;
+  const key = crypto.createHash('sha256').update(keyMaterial).digest();
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'));
+  decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+  const decrypted = Buffer.concat([
+    decipher.update(Buffer.from(dataHex, 'hex')),
+    decipher.final(),
+  ]);
+  return decrypted.toString('utf8');
+}
+
+export function escapeHtml(input: unknown): string {
+  return String(input ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function sanitizeEmailHeader(input: unknown): string {
+  return String(input ?? '').replace(/[\r\n]+/g, ' ').trim();
+}

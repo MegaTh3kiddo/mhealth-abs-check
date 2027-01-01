@@ -1050,6 +1050,26 @@ model SystemSetting {
   updatedAt DateTime @updatedAt
 }
 
+model EmailLog {
+  id           String    @id @default(uuid())
+  tenantId     String?
+  eventType    String
+  to           String
+  subject      String
+  htmlBody     String?
+  isSensitive  Boolean   @default(false)
+  status       String
+  messageId    String?
+  errorMessage String?
+  attempts     Int       @default(0)
+  sentAt       DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@index([eventType, createdAt])
+  @@index([to])
+}
+
 model BatchJob {
   id               String    @id @default(uuid())
   tenantId         String

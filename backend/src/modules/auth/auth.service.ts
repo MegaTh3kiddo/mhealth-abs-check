@@ -10,7 +10,7 @@ import { authenticator } from 'otplib';
 import * as QRCode from 'qrcode';
 import { PrismaService } from '../../prisma/prisma.service';
 import { QueueService } from '../../queue/queue.service';
-import { hashSecret, randomToken, verifySecret } from '../../common/utils/crypto.util';
+import { escapeHtml, hashSecret, randomToken, verifySecret } from '../../common/utils/crypto.util';
 import {
   ChangePasswordDto,
   ForgotPasswordDto,
@@ -102,8 +102,9 @@ export class AuthService {
 
     await this.queue.enqueueEmail({
       to: user.email,
-      subject: 'Verify your Academic Peer Review account',
-      html: `<p>Welcome ${user.firstName}! Verification token: <b>${emailVerifyToken}</b></p>`,
+      subject: 'تایید حساب کاربری سامانه داوری',
+      html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;line-height:1.8;"><p>خوش آمدید ${escapeHtml(user.firstName)}! کد تایید ایمیل شما: <b>${escapeHtml(emailVerifyToken)}</b></p></div>`,
+      eventType: 'AUTH_VERIFICATION',
     });
 
     await this.prisma.auditLog.create({
@@ -315,8 +316,10 @@ export class AuthService {
       });
       await this.queue.enqueueEmail({
         to: user.email,
-        subject: 'Password Reset Request',
-        html: `<p>Your password reset token: <b>${token}</b></p>`,
+        subject: 'درخواست بازیابی رمز عبور سامانه داوری',
+        html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;line-height:1.8;"><p>کد بازیابی رمز عبور شما: <b>${escapeHtml(token)}</b></p></div>`,
+        eventType: 'AUTH_PASSWORD_RESET',
+        isSensitive: true,
       });
     }
     return { message: 'If an account exists, password reset instructions have been sent.' };

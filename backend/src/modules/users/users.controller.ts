@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsArray, IsBoolean, IsEmail, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
+import { IsArray, IsBoolean, IsEmail, IsInt, IsOptional, IsString, Min, MinLength, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { TenantId } from '../../common/decorators/tenant.decorator';
@@ -20,6 +21,30 @@ class CreateUserDto {
   @IsOptional() @IsString() discipline?: string;
   @IsOptional() @IsString() roleCode?: string;
   @IsOptional() @IsInt() @Min(1) maxConcurrent?: number;
+  @IsOptional() @IsString() tenantId?: string;
+  @IsOptional() @IsBoolean() sendWelcomeEmail?: boolean;
+}
+
+class BulkUserItemDto {
+  @IsEmail() email: string;
+  @IsString() firstName: string;
+  @IsString() lastName: string;
+  @IsOptional() @IsString() firstNameFa?: string;
+  @IsOptional() @IsString() lastNameFa?: string;
+  @IsOptional() @IsString() university?: string;
+  @IsOptional() @IsString() discipline?: string;
+  @IsOptional() @IsString() roleCode?: string;
+  @IsOptional() @IsString() @MinLength(8) password?: string;
+}
+
+class BulkCreateUsersDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => BulkUserItemDto)
+  users: BulkUserItemDto[];
+
+  @IsOptional() @IsString() defaultRoleCode?: string;
+  @IsOptional() @IsBoolean() sendWelcomeEmail?: boolean;
   @IsOptional() @IsString() tenantId?: string;
 }
 
@@ -41,6 +66,11 @@ class SetActiveDto {
   @IsBoolean() isActive: boolean;
 }
 
+class AdminResetPasswordDto {
+  @IsOptional() @IsString() password?: string;
+  @IsOptional() @IsBoolean() sendEmail?: boolean;
+}
+
 class AdminUpdateUserDto extends UpdateProfileDto {
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @IsInt() @Min(1) maxAssignments?: number;
@@ -55,8 +85,22 @@ export class UsersController {
 
   @Post()
   @RequirePermissions('users:manage')
-  createUser(@Body() dto: CreateUserDto, @TenantId() tenantId?: string) {
-    return this.users.createUser({ ...dto, tenantId: dto.tenantId || tenantId });
+  createUser(
+    @Body() dto: CreateUserDto,
+    @CurrentUser() actor: AuthUser,
+    @TenantId() tenantId?: string,
+  ) {
+    return this.users.createUser({ ...dto, tenantId: dto.tenantId || tenantId }, actor);
+  }
+
+  @Post('bulk')
+  @RequirePermissions('users:manage')
+  bulkCreateUsers(
+    @Body() dto: BulkCreateUsersDto,
+    @CurrentUser() actor: AuthUser,
+    @TenantId() tenantId?: string,
+  ) {
+    return this.users.bulkCreateUsers({ ...dto, tenantId: dto.tenantId || tenantId }, actor);
   }
 
   @Get()
@@ -96,10 +140,10 @@ export class UsersController {
   @RequirePermissions('users:manage')
   adminResetPassword(
     @Param('id') id: string,
-    @Body('password') password: string | undefined,
+    @Body() dto: AdminResetPasswordDto,
     @CurrentUser() actor: AuthUser,
   ) {
-    return this.users.adminResetPassword(id, password, actor);
+    return this.users.adminResetPassword(id, dto?.password, actor, Boolean(dto?.sendEmail));
   }
 
   @Get('reviewers')

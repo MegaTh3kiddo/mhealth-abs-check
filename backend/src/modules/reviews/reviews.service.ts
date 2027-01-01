@@ -11,6 +11,7 @@ import {
   ReviewMode,
 } from '@prisma/client';
 import { AuthUser, hasTenantPermission } from '../../common/decorators/current-user.decorator';
+import { escapeHtml } from '../../common/utils/crypto.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { QueueService } from '../../queue/queue.service';
 import {
@@ -207,8 +208,10 @@ export class ReviewsService {
 
     await this.queue.enqueueEmail({
       to: reviewer.email,
-      subject: `Review Invitation: ${article.trackingCode}`,
-      html: `<p>You are invited to review <b>${article.title}</b>. Due date: ${dueDate.toISOString().slice(0, 10)}</p>`,
+      subject: `دعوت به داوری مقاله ${article.trackingCode}`,
+      html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;line-height:1.8;"><p>شما به داوری مقاله <b>${escapeHtml(article.titleFa || article.title)}</b> (${escapeHtml(article.trackingCode)}) دعوت شده‌اید.</p><p>مهلت داوری: ${dueDate.toISOString().slice(0, 10)}</p></div>`,
+      eventType: 'REVIEW_INVITATION',
+      tenantId,
     });
 
     return invitation;
@@ -786,8 +789,10 @@ export class ReviewsService {
 
     await this.queue.enqueueEmail({
       to: article.submitter.email,
-      subject: `Editorial Decision for ${article.trackingCode}: ${dto.decision}`,
-      html: `<p>Decision: <b>${dto.decision}</b></p><p>${dto.rationale}</p>`,
+      subject: `تصمیم نهایی هیئت تحریریه برای مقاله ${article.trackingCode}`,
+      html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;line-height:1.8;"><p>نتیجه تصمیم کمیته علمی: <b>${escapeHtml(dto.decision)}</b></p><p>${escapeHtml(dto.rationale)}</p></div>`,
+      eventType: 'EDITORIAL_DECISION',
+      tenantId,
     });
 
     return result;
@@ -830,8 +835,10 @@ export class ReviewsService {
     });
     await this.queue.enqueueEmail({
       to: assignment.reviewer.email,
-      subject: `Reminder: Review due for ${assignment.round.article.trackingCode}`,
-      html: `<p>Please complete your review for <b>${assignment.round.article.title}</b>.</p>`,
+      subject: `یادآوری مهلت داوری مقاله ${assignment.round.article.trackingCode}`,
+      html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;line-height:1.8;"><p>لطفاً داوری مقاله <b>${escapeHtml(assignment.round.article.titleFa || assignment.round.article.title)}</b> (${escapeHtml(assignment.round.article.trackingCode)}) را تکمیل فرمایید.</p></div>`,
+      eventType: 'REVIEW_REMINDER',
+      tenantId,
     });
     return { reminded: true };
   }
@@ -890,7 +897,10 @@ export class ReviewsService {
   async reopenReview(tenantId: string, reviewId: string, actorId: string, reason: string) {
     const review = await this.prisma.review.findUnique({
       where: { id: reviewId },
-      include: { round: { include: { article: true } } },
+      include: {
+        reviewer: { select: { email: true } },
+        round: { include: { article: true } },
+      },
     });
     if (!review || review.round.article.tenantId !== tenantId) {
       throw new NotFoundException('Review not found');
@@ -919,6 +929,15 @@ export class ReviewsService {
         link: '/reviewer',
       },
     });
+    if (review.reviewer?.email) {
+      await this.queue.enqueueEmail({
+        to: review.reviewer.email,
+        subject: `بازگشایی داوری مقاله ${review.round.article.trackingCode} جهت اصلاح`,
+        html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;line-height:1.8;"><p>داوری شما برای مقاله <b>${escapeHtml(review.round.article.titleFa || review.round.article.title)}</b> (${escapeHtml(review.round.article.trackingCode)}) جهت ویرایش و ثبت مجدد بازگشایی شد.</p><p><strong>دلیل:</strong> ${escapeHtml(reason)}</p></div>`,
+        eventType: 'REVIEW_REOPENED',
+        tenantId,
+      });
+    }
     return updated;
   }
 

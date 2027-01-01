@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Activity, ExternalLink, RefreshCw, StopCircle, Trash2, UserCog, UserPlus } from 'lucide-react';
+import { Activity, ExternalLink, Mail, RefreshCw, StopCircle, Trash2, Upload, UserCog, UserPlus } from 'lucide-react';
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { labelStatus } from '@/i18n/dictionaries';
 import { apiFetch, getApiBaseUrl, getStoredTokens } from '@/lib/api';
@@ -11,10 +11,12 @@ import { formatDate } from '@/lib/date';
 import { useAuth } from '@/lib/auth-context';
 import { ExcelImportWizard } from '@/components/ExcelImportWizard';
 import { AdminOversightPanel } from '@/components/AdminOversightPanel';
+import { AdminSmtpPanel } from '@/components/AdminSmtpPanel';
+import { BulkUserImportModal } from '@/components/BulkUserImportModal';
 import { Alert, Badge, Button, Card, CardContent, CardHeader, FloatingActionBar, FormField, Input, Modal, PageContainer,
   PageHeader, SearchInput, Select, StatusBadge, Switch, Tabs, Textarea } from '@/components/ui';
 
-type TabKey = 'users' | 'oversight' | 'rbac' | 'tenants' | 'forms' | 'automations' | 'templates' | 'reports' | 'system';
+type TabKey = 'users' | 'oversight' | 'smtp' | 'rbac' | 'tenants' | 'forms' | 'automations' | 'templates' | 'reports' | 'system';
 
 const REMINDER_EVENTS = [
   { key: 'INVITATION_PENDING', labelFa: 'یادآور دعوت‌نامه داوری معوق', labelEn: 'Pending Reviewer Invitation', defaultDays: 2 },
@@ -23,7 +25,7 @@ const REMINDER_EVENTS = [
   { key: 'DECISION_PENDING', labelFa: 'تأخیر در ثبت تصمیم نهایی دبیر', labelEn: 'Editorial Decision Pending', defaultDays: 3 },
 ];
 
-const VALID_TABS: TabKey[] = ['users', 'oversight', 'rbac', 'tenants', 'forms', 'automations', 'templates', 'reports', 'system'];
+const VALID_TABS: TabKey[] = ['users', 'oversight', 'smtp', 'rbac', 'tenants', 'forms', 'automations', 'templates', 'reports', 'system'];
 
 function AdminPageContent() {
   const { activeTenantId, tenants, hasPermission, refreshMe, lang } = useAuth();
@@ -57,7 +59,7 @@ function AdminPageContent() {
 
   // Forms states
   const [newUser, setNewUser] = useState({
-    email: '', password: '', firstName: '', lastName: '', university: '', discipline: '', roleCode: 'REVIEWER',
+    email: '', password: '', firstName: '', lastName: '', university: '', discipline: '', roleCode: 'REVIEWER', sendWelcomeEmail: true,
   });
   const [newRole, setNewRole] = useState({ code: '', name: '', nameFa: '' });
   const [newCategory, setNewCategory] = useState({ name: '', nameFa: '', slug: '' });
@@ -75,6 +77,7 @@ function AdminPageContent() {
   const [userSearch, setUserSearch] = useState('');
   const [inspectUser, setInspectUser] = useState<any>(null);
   const [createUserOpen, setCreateUserOpen] = useState(false);
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [inspectTab, setInspectTab] = useState<'profile' | 'articles' | 'reviews' | 'stages'>('profile');
   const [userEditForm, setUserEditForm] = useState<any>({});
@@ -224,10 +227,12 @@ function AdminPageContent() {
   };
 
   const canViewOversight = hasPermission('article:view_all') && hasPermission('review:invite');
+  const canManageSmtp = hasPermission('system:manage');
 
   const tabs: Array<{ key: TabKey; label: string }> = [
     { key: 'users', label: lang === 'fa' ? 'کاربران و نقش‌ها' : 'Users & Roles' },
     ...(canViewOversight ? [{ key: 'oversight' as TabKey, label: lang === 'fa' ? 'گزارش داوران و نمرات' : 'Reviewer & Score Oversight' }] : []),
+    ...(canManageSmtp ? [{ key: 'smtp' as TabKey, label: lang === 'fa' ? 'ایمیل و SMTP' : 'Email & SMTP' }] : []),
     { key: 'rbac', label: lang === 'fa' ? 'سطوح دسترسی (RBAC)' : 'RBAC & Permissions' },
     { key: 'tenants', label: lang === 'fa' ? 'دوره‌ها و محورها' : 'Conferences & Categories' },
     { key: 'forms', label: lang === 'fa' ? 'فرم‌های داوری و ورود اکسل' : 'Review Forms & MHealth Import' },
@@ -257,6 +262,7 @@ function AdminPageContent() {
       <div className="rounded-lg border border-border bg-surface-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
         {tab === 'users' && (fa ? 'در این بخش می‌توانید حساب پژوهشگران، داوران و دبیران را ایجاد کرده و نقش هر کاربر را مدیریت کنید.' : 'Create researcher, reviewer, and editor accounts and manage their role assignments.')}
         {tab === 'oversight' && (fa ? 'گزارش کامل عناوین و وضعیت مقالات برای هر داور (همراه با آخرین ورود، پیش‌نویس‌های رهاشده و پیام یادآور) و جدول نمرات ثبت‌شده هر مقاله.' : 'Per-reviewer article tracking (with last login, stale drafts & reminder messages) and per-article submitted scores.')}
+        {tab === 'smtp' && (fa ? 'تنظیمات امن سرور SMTP خارجی، کنترل دقیق رویدادهای ارسال ایمیل و مشاهده تاریخچه کامل ایمیل‌های ارسالی (فقط مدیر کل سامانه).' : 'Encrypted SMTP settings, per-event email triggers, and full email delivery logs (SUPER_ADMIN only).')}
         {tab === 'rbac' && (fa ? 'ماتریس کنترل دسترسی مبتنی بر نقش (RBAC): مجوزهای دقیق هر نقش را برای مشاهده، داوری، تخصیص و تصمیم‌گیری علمی تنظیم کنید.' : 'Role-Based Access Control matrix: configure granular permissions per role.')}
         {tab === 'tenants' && (fa ? 'مدیریت دوره‌های همایش و محورهای علمی: حالت داوری (دوسوکور/تک‌سوکور)، مهلت پیش‌فرض داوری و محورهای موضوعی را پیکربندی کنید.' : 'Configure conference editions, blind review mode, default review deadlines, and scientific tracks.')}
         {tab === 'forms' && (fa ? 'فرم‌های رسمی داوری علمی و ورود گروهی مقالات از اکسل: معیارها و سقف امتیازهای ارزیابی را تنظیم یا دسته‌ای وارد کنید.' : 'Configure official peer-review scoring forms and batch-import manuscripts from Excel.')}
@@ -290,15 +296,18 @@ function AdminPageContent() {
                         if (navigator?.clipboard?.writeText) {
                           navigator.clipboard.writeText(created.generatedPassword).catch(() => {});
                         }
+                        const emailSuffix = created.emailStatus === 'QUEUED' || created.emailStatus === 'SENT'
+                          ? (fa ? ' • ایمیل اطلاعات ورود در صف ارسال قرار گرفت' : ' • Welcome email queued')
+                          : '';
                         notify(
                           fa
-                            ? `حساب ${newUser.email} ایجاد شد — رمز تصادفی (کپی شد): ${created.generatedPassword}`
-                            : `Created ${newUser.email} — Generated password (copied): ${created.generatedPassword}`,
+                            ? `حساب ${newUser.email} ایجاد شد — رمز تصادفی (کپی شد): ${created.generatedPassword}${emailSuffix}`
+                            : `Created ${newUser.email} — Generated password (copied): ${created.generatedPassword}${emailSuffix}`,
                         );
                       } else {
                         notify(fa ? `حساب کاربری ${newUser.email} ایجاد شد` : `Created account ${newUser.email}`);
                       }
-                      setNewUser({ email: '', password: '', firstName: '', lastName: '', university: '', discipline: '', roleCode: 'REVIEWER' });
+                      setNewUser({ email: '', password: '', firstName: '', lastName: '', university: '', discipline: '', roleCode: 'REVIEWER', sendWelcomeEmail: true });
                       setCreateUserOpen(false);
                       await loadAll();
                     } catch (e: any) {
@@ -345,8 +354,26 @@ function AdminPageContent() {
                   <Input value={newUser.discipline} onChange={(e) => setNewUser({ ...newUser, discipline: e.target.value })} />
                 </FormField>
               )}
+              <div className="sm:col-span-2 pt-1">
+                <Switch
+                  checked={Boolean(newUser.sendWelcomeEmail)}
+                  onCheckedChange={(v) => setNewUser({ ...newUser, sendWelcomeEmail: v })}
+                  label={fa ? 'ارسال ایمیل اطلاعات ورود (ایمیل، رمز عبور و لینک سامانه) به کاربر' : 'Send welcome email with login credentials'}
+                />
+              </div>
             </div>
           </Modal>
+
+          <BulkUserImportModal
+            open={bulkImportOpen}
+            onClose={() => setBulkImportOpen(false)}
+            tenantId={activeTenantId}
+            lang={lang}
+            onDone={async (m) => {
+              notify(m);
+              await loadAll();
+            }}
+          />
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <Card className="lg:col-span-4">
@@ -395,6 +422,10 @@ function AdminPageContent() {
                     onClear={() => setUserSearch('')}
                     placeholder={fa ? 'جستجوی ایمیل یا نام...' : 'Search email or name...'}
                   />
+                  <Button size="sm" variant="outline" onClick={() => setBulkImportOpen(true)}>
+                    <Upload className="h-3.5 w-3.5" />
+                    {fa ? 'افزودن گروهی (اکسل/CSV)' : 'Bulk Import'}
+                  </Button>
                   <Button size="sm" onClick={() => setCreateUserOpen(true)}>
                     <UserPlus className="h-3.5 w-3.5" />
                     {fa ? 'کاربر جدید' : 'New User'}
@@ -585,22 +616,26 @@ function AdminPageContent() {
                             try {
                               const res = await apiFetch<any>(`/users/${inspectUser.id}/reset-password`, {
                                 method: 'POST',
-                                body: JSON.stringify({}),
+                                body: JSON.stringify({ sendEmail: true }),
                               });
                               if (res?.generatedPassword && navigator?.clipboard?.writeText) {
                                 navigator.clipboard.writeText(res.generatedPassword).catch(() => {});
                               }
+                              const emailInfo = res?.emailStatus === 'QUEUED' || res?.emailStatus === 'SENT'
+                                ? (fa ? ' و ایمیل جدید در صف ارسال قرار گرفت' : ' and email queued')
+                                : '';
                               notify(
                                 fa
-                                  ? `رمز جدید برای ${res.email} ساخته و کپی شد: ${res.generatedPassword}`
-                                  : `New password generated & copied for ${res.email}: ${res.generatedPassword}`,
+                                  ? `رمز جدید برای ${res.email} ساخته و کپی شد: ${res.generatedPassword}${emailInfo}`
+                                  : `New password generated & copied for ${res.email}: ${res.generatedPassword}${emailInfo}`,
                               );
                             } catch (e: any) {
                               setErr(e.message || 'Reset password failed');
                             }
                           }}
                         >
-                          {fa ? 'بازنشانی رمز عبور' : 'Reset Password'}
+                          <Mail className="h-3.5 w-3.5" />
+                          {fa ? 'بازنشانی رمز و ارسال ایمیل' : 'Reset & Email Password'}
                         </Button>
                         <Button
                           loading={savingUser}
@@ -778,6 +813,10 @@ function AdminPageContent() {
           lang={lang}
           onNotify={notify}
         />
+      )}
+
+      {tab === 'smtp' && canManageSmtp && (
+        <AdminSmtpPanel lang={lang} onNotify={notify} />
       )}
 
       {tab === 'rbac' && (

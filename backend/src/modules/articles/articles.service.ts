@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ArticleStatus, FileKind, ReviewMode, ScanStatus } from '@prisma/client';
 import { AuthUser, hasTenantPermission } from '../../common/decorators/current-user.decorator';
+import { escapeHtml } from '../../common/utils/crypto.util';
 import { sanitizeFilename, validateMagicBytes } from '../../common/utils/security.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from '../../storage/storage.service';
@@ -166,8 +167,10 @@ export class ArticlesService {
 
     await this.queue.enqueueEmail({
       to: article.submitter.email,
-      subject: `Submission Confirmation: ${article.trackingCode}`,
-      html: `<p>Your article <b>${article.title}</b> (${article.trackingCode}) has been submitted.</p>`,
+      subject: `تایید دریافت مقاله ${article.trackingCode}`,
+      html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;line-height:1.8;"><p>مقاله شما با عنوان <b>${escapeHtml(article.titleFa || article.title)}</b> (${escapeHtml(article.trackingCode)}) با موفقیت ثبت شد.</p></div>`,
+      eventType: 'ARTICLE_SUBMITTED',
+      tenantId,
     });
 
     return updated;

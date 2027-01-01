@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ArticleStatus, InvitationStatus } from '@prisma/client';
+import { escapeHtml } from '../../common/utils/crypto.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { QueueService } from '../../queue/queue.service';
 
@@ -183,7 +184,13 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
       await this.prisma.notification.create({
         data: { userId: recipientId, title: subject, body, link: '/reviewer' },
       });
-      await this.queue.enqueueEmail({ to: recipientEmail, subject, html: `<p>${body}</p>` });
+      await this.queue.enqueueEmail({
+        to: recipientEmail,
+        subject,
+        html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;line-height:1.8;"><p>${escapeHtml(body)}</p></div>`,
+        eventType: 'REVIEW_REMINDER',
+        tenantId,
+      });
       await this.prisma.reminderLog.create({
         data: {
           tenantId,
