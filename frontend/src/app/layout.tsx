@@ -3,6 +3,7 @@ import { Inter, Vazirmatn } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/lib/auth-context';
 import { AppShell } from '@/components/AppShell';
+import { BuildVersionWatcher } from '@/components/BuildVersionWatcher';
 import { ToastProvider } from '@/design-system/components/feedback';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
@@ -38,6 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen bg-background text-foreground">
         <AuthProvider>
           <ToastProvider>
+            <BuildVersionWatcher />
             <AppShell>{children}</AppShell>
           </ToastProvider>
         </AuthProvider>
