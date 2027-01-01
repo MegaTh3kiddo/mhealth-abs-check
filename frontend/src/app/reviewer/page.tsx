@@ -399,7 +399,7 @@ export default function ReviewerWorkspacePage() {
   if (loading) return <LoadingState rows={6} />;
 
   const manuscriptPane = activeAssignment && (
-    <Card className="flex flex-col lg:max-h-[calc(100vh-14.5rem)]">
+    <Card className={`flex flex-col ${fullScreenDoc ? 'lg:h-[94dvh]' : 'lg:h-[calc(95dvh-3.75rem)]'}`}>
       <CardHeader className="shrink-0">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -628,7 +628,7 @@ export default function ReviewerWorkspacePage() {
   );
 
   const evaluationPane = activeAssignment && activeForm && (
-    <Card className="flex flex-col lg:max-h-[calc(100vh-14.5rem)]">
+    <Card className="flex flex-col lg:h-[calc(95dvh-3.75rem)]">
       <CardHeader className="shrink-0">
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
